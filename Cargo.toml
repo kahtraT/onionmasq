@@ -1,0 +1,14 @@
+[package]
+name = "onionmasq"
+description = ""
+version = "0.1.0"
+edition = "2021"
+authors = ["Alexander Færøy <ahf@torproject.org>"]
+license = "BSD-2-Clause"
+repository = "https://gitlab.torproject.org/ahf/onionmasq"
+
+[dependencies]
+clap = "2"
+log = "0.4"
+simple_logger = "1"
+smoltcp = { version = "0.8.0", default-features = true, git = "https://github.com/smoltcp-rs/smoltcp", rev = "c8141bbe698cea7ce5bedf78114fc62d23fc460b" }
