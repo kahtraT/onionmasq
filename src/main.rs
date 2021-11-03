@@ -1,21 +1,31 @@
+use core::cell::RefCell;
+
 use std::collections::BTreeMap;
-use std::fs::File;
+use std::os::unix::io::AsRawFd;
 
 use simple_logger::SimpleLogger;
 
 extern crate clap;
 use clap::{App, Arg};
 
+extern crate log;
+use log::debug;
+
 extern crate smoltcp;
 use smoltcp::iface::{InterfaceBuilder, NeighborCache};
-use smoltcp::phy::{Medium, PcapMode, PcapWriter, TunTapInterface};
-use smoltcp::wire::{EthernetAddress, IpAddress, IpCidr};
+use smoltcp::phy::{wait as phy_wait, Medium, TunTapInterface};
+use smoltcp::socket::SocketSet;
+use smoltcp::time::Instant;
+use smoltcp::wire::EthernetAddress;
 
 mod mac;
 use mac::*;
 
 mod devices;
 use devices::*;
+
+mod observer;
+use observer::*;
 
 fn main() {
     // Setup our logger.
@@ -73,20 +83,16 @@ fn main() {
 
     // Create our device.
     let device = TunTapInterface::new(&interface_name, interface_type).unwrap();
+    let device_fd = device.as_raw_fd();
 
-    /*
-    // Do we need to store a PCAP trace?
-    if let Some(pcap_filename) = matches.value_of("pcap") {
-        let pcap_writer = File::create(pcap_filename).expect("Unable to create PCAP file");
+    // Create our packet observer.
+    let observer = RefCell::new(DevicePacketObserver::new());
 
-        device = PcapWriter::new(device, pcap_writer, PcapMode::Both);
-    }
-    */
+    // Create our virtual device.
+    let device = VirtualDevice::new(device, observer);
 
     // Create our interface.
-    let mut interface_builder = InterfaceBuilder::new(device)
-        .ip_addrs([IpCidr::new(IpAddress::v4(192, 168, 69, 1), 24)])
-        .any_ip(true);
+    let mut interface_builder = InterfaceBuilder::new(device).ip_addrs([]).any_ip(true);
 
     // Create a BTreeMap-backed NeighborCache for ARP.
     let neighbor_cache = NeighborCache::new(BTreeMap::new());
@@ -108,38 +114,37 @@ fn main() {
     }
 
     // Finalize our interface.
-    let interface = interface_builder.finalize();
+    let mut interface = interface_builder.finalize();
 
-    /*
-    let interface_ip_addresses = [
-    ];
-    let tap_interface = TapInterface::new(interface_name).unwrap();
-    let tap_interface_fd = tap_interface.as_raw_fd();
-
-    let mut interface = EthernetInterfaceBuilder::new(tap_interface)
-        .ethernet_addr(ethernet_address)
-        .neighbor_cache(neighbor_cache)
-        .ip_addrs(interface_ip_addresses)
-        .any_ip(true)
-        .finalize();
-
+    // Our sockets.
     let mut sockets = SocketSet::new(vec![]);
 
-    println!("Listening on {}", interface_name);
+    log::info!("Starting main loop");
 
     loop {
         let timestamp = Instant::now();
 
+        // The first poll stores the packets in the device buffers.
+        log::info!("First poll");
+
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
             Err(error) => {
-                log::debug!("poll error: {}", error);
+                debug!("Poll error: {}", error)
             }
         }
 
-        log::info!("Loop ...");
+        // The second poll actually moves things forward.
+        log::info!("Second poll");
 
-        wait(tap_interface_fd, interface.poll_delay(&sockets, timestamp)).expect("wait error");
+        match interface.poll(&mut sockets, timestamp) {
+            Ok(_) => {}
+            Err(error) => {
+                debug!("Poll error: {}", error)
+            }
+        }
+
+        log::info!("Wait");
+        phy_wait(device_fd, interface.poll_delay(&sockets, timestamp)).expect("wait error");
     }
-    */
 }
