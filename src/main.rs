@@ -21,8 +21,8 @@ use smoltcp::wire::EthernetAddress;
 mod mac;
 use mac::*;
 
-mod devices;
-use devices::*;
+mod net;
+use net::*;
 
 mod observer;
 use observer::*;
