@@ -24,9 +24,6 @@ use mac::*;
 mod net;
 use net::*;
 
-mod observer;
-use observer::*;
-
 fn main() {
     // Setup our logger.
     SimpleLogger::new().env().init().unwrap();

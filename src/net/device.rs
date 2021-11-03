@@ -9,7 +9,7 @@ use smoltcp::phy::{Device, DeviceCapabilities, RxToken, TxToken};
 use smoltcp::time::Instant;
 use smoltcp::{Error};
 
-use crate::observer::{DevicePacketObserver};
+use crate::{DevicePacketObserver};
 
 trait VirtualDevicePacketObserver {
     fn notify_incoming_packet(&self, packet: &[u8]) -> bool;

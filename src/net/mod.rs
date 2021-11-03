@@ -3,3 +3,6 @@
 
 mod device;
 pub use device::*;
+
+mod observer;
+pub use observer::*;
