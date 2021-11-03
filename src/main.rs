@@ -1,6 +1,5 @@
 use core::cell::RefCell;
 
-use std::collections::BTreeMap;
 use std::os::unix::io::AsRawFd;
 
 use simple_logger::SimpleLogger;
@@ -12,14 +11,10 @@ extern crate log;
 use log::debug;
 
 extern crate smoltcp;
-use smoltcp::iface::{InterfaceBuilder, NeighborCache};
+use smoltcp::iface::{InterfaceBuilder};
 use smoltcp::phy::{wait as phy_wait, Medium, TunTapInterface};
 use smoltcp::socket::SocketSet;
 use smoltcp::time::Instant;
-use smoltcp::wire::EthernetAddress;
-
-mod mac;
-use mac::*;
 
 mod net;
 use net::*;
@@ -71,15 +66,8 @@ fn main() {
     // Which interface do we use?
     let interface_name = matches.value_of("interface").unwrap();
 
-    // Do we prefer TAP over TUN as interface? Use Tun as default.
-    let interface_type = if matches.is_present("tap") {
-        Medium::Ethernet
-    } else {
-        Medium::Ip
-    };
-
     // Create our device.
-    let device = TunTapInterface::new(&interface_name, interface_type).unwrap();
+    let device = TunTapInterface::new(&interface_name, Medium::Ip).unwrap();
     let device_fd = device.as_raw_fd();
 
     // Create our packet observer.
@@ -89,26 +77,7 @@ fn main() {
     let device = VirtualDevice::new(device, observer);
 
     // Create our interface.
-    let mut interface_builder = InterfaceBuilder::new(device).ip_addrs([]).any_ip(true);
-
-    // Create a BTreeMap-backed NeighborCache for ARP.
-    let neighbor_cache = NeighborCache::new(BTreeMap::new());
-
-    if interface_type == Medium::Ethernet {
-        // Enable the NeighborCache if we are an ethernet device.
-        interface_builder = interface_builder.neighbor_cache(neighbor_cache);
-
-        // Configure our Ethernet address (MAC address).
-        let mac = matches
-            .value_of("mac")
-            .unwrap()
-            .parse::<MacAddress>()
-            .unwrap();
-
-        let ethernet_address = EthernetAddress(mac.address());
-
-        interface_builder = interface_builder.hardware_addr(ethernet_address.into());
-    }
+    let interface_builder = InterfaceBuilder::new(device).ip_addrs([]).any_ip(true);
 
     // Finalize our interface.
     let mut interface = interface_builder.finalize();
