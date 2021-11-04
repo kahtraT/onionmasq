@@ -30,30 +30,6 @@ fn main() {
         .version(env!("CARGO_PKG_VERSION"))
         .author(env!("CARGO_PKG_AUTHORS"))
         .arg(
-            Arg::with_name("mac")
-                .long("mac")
-                .value_name("ADDRESS")
-                .help("Specify MAC address to use for the virtual Ethernet interface")
-                .default_value("02:00:00:00:00:01")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("driver")
-                .long("driver")
-                .help("Specify interface driver to use")
-                .takes_value(true)
-                .default_value("tun")
-                .possible_values(&["tun", "tap"])
-                .value_name("DRIVER"),
-        )
-        .arg(
-            Arg::with_name("pcap")
-                .long("pcap")
-                .help("Specify filename for PCAP packet trace")
-                .takes_value(true)
-                .value_name("FILENAME"),
-        )
-        .arg(
             Arg::with_name("interface")
                 .required(true)
                 .takes_value(true)
