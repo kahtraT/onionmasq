@@ -46,11 +46,8 @@ fn main() {
     let device = TunTapInterface::new(&interface_name, Medium::Ip).unwrap();
     let device_fd = device.as_raw_fd();
 
-    // Create our packet observer.
-    let observer = RefCell::new(DevicePacketObserver::new());
-
     // Create our virtual device.
-    let device = VirtualDevice::new(device, observer);
+    let device = VirtualDevice::new(device);
 
     // Create our interface.
     let interface_builder = InterfaceBuilder::new(device).ip_addrs([]).any_ip(true);
@@ -74,6 +71,11 @@ fn main() {
             Err(error) => {
                 debug!("Poll error: {}", error)
             }
+        }
+
+        // Handle incoming packet.
+        if let(packet) = interface.device().incoming_packet() {
+            log::debug!("Incoming packet: {:?}", packet);
         }
 
         // The second poll actually moves things forward.
