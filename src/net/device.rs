@@ -9,8 +9,9 @@ use smoltcp::phy::{Device, DeviceCapabilities, RxToken, TxToken};
 use smoltcp::time::Instant;
 use smoltcp::{Error};
 
-pub struct VirtualDeviceState {
-    incoming_packet: Option<Vec<u8>>,
+pub struct VirtualDeviceState
+{
+    incoming_packet: Option<(Vec<u8>, XXX TxToken XXX)>,
 }
 
 impl VirtualDeviceState {
@@ -103,17 +104,26 @@ where
     }
 
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
-        if let Some((rx_token, tx_token)) = self.device.receive() {
-            log::info!("self.device.receive() returned data");
+        if self.state.borrow().incoming_packet.is_none() {
+            if let Some((rx_token, tx_token)) = self.device.receive() {
+                log::info!("self.device.receive() returned data");
 
-            let rx_packet = rx_token.consume(Instant::now(), |packet| {
-                Ok(Vec::from(packet))
-            }).unwrap();
+                let rx_packet = rx_token.consume(Instant::now(), |packet| {
+                    Ok(Vec::from(packet))
+                }).unwrap();
 
-            assert!(self.state.borrow().incoming_packet.is_none());
-            self.state.borrow_mut().incoming_packet = Some(rx_packet);
+                self.state.borrow_mut().incoming_packet = Some((rx_packet, tx_token));
 
-            return None
+                return None;
+            }
+
+            return None;
+        } else {
+            assert!(self.state.borrow().incoming_packet.is_some());
+
+            let Some((rx, tx)) = self.state.borrow().incoming_packet();
+
+            return 
         }
 
         return None;
