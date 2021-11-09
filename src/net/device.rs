@@ -103,8 +103,6 @@ where
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
         if self.state.borrow().incoming_packet.is_none() {
             if let Some((rx_token, _)) = self.device.receive() {
-                log::info!("self.device.receive() returned data");
-
                 let rx_packet = rx_token.consume(Instant::now(), |packet| {
                     Ok(Vec::from(packet))
                 }).unwrap();

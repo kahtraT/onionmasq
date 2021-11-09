@@ -63,14 +63,10 @@ fn main() {
     // Our sockets.
     let mut sockets = SocketSet::new(vec![]);
 
-    log::info!("Starting main loop");
-
     loop {
         let timestamp = Instant::now();
 
         // The first poll stores the packets in the device buffers.
-        log::info!("First poll");
-
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
             Err(error) => {
@@ -82,8 +78,6 @@ fn main() {
         if let Some(packet) = interface.device().incoming_packet() {
             match Ipv4Packet::new_checked(&packet[..]) {
                 Ok(packet) => {
-                    log::info!("Bueno: {:?}", packet);
-
                     match packet.protocol() {
                         IpProtocol::Tcp => {
                             match TcpPacket::new_checked(packet.payload()) {
@@ -94,7 +88,7 @@ fn main() {
                                         let dst_addr = packet.dst_addr();
                                         let dst_port = tcp_packet.dst_port();
 
-                                        log::info!("Incoming connection: {}:{} -> {}:{}",
+                                        log::info!("New incoming TCP connection: {}:{} -> {}:{}",
                                                    src_addr,
                                                    src_port,
                                                    dst_addr,
@@ -135,8 +129,6 @@ fn main() {
         }
 
         // The second poll actually moves things forward.
-        log::info!("Second poll");
-
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
             Err(error) => {
@@ -149,8 +141,6 @@ fn main() {
                 Socket::Tcp(ref mut tcp_socket) => {
                     if tcp_socket.may_send() {
                         tcp_socket.send_slice(&"Hello from onionmasq!\n".as_bytes());
-
-                        log::info!("CLOSING");
                         tcp_socket.close();
                     }
                 },
@@ -159,7 +149,7 @@ fn main() {
             }
         }
 
-        log::info!("Wait");
+        // Wait for next iteration.
         phy_wait(device_fd, interface.poll_delay(&sockets, timestamp)).expect("wait error");
     }
 }
