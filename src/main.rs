@@ -1,4 +1,5 @@
 use core::cell::RefCell;
+use std::collections::BTreeMap;
 
 use std::os::unix::io::AsRawFd;
 use std::net::{SocketAddr, IpAddr};
@@ -12,11 +13,11 @@ extern crate log;
 use log::debug;
 
 extern crate smoltcp;
-use smoltcp::iface::{InterfaceBuilder};
+use smoltcp::iface::{InterfaceBuilder, Routes};
 use smoltcp::phy::{wait as phy_wait, Medium, TunTapInterface};
-use smoltcp::socket::{SocketSet, TcpSocketBuffer, TcpSocket};
+use smoltcp::socket::{Socket, SocketSet, TcpSocketBuffer, TcpSocket};
 use smoltcp::time::Instant;
-use smoltcp::wire::{Ipv4Packet, TcpPacket, IpProtocol};
+use smoltcp::wire::{Ipv4Packet, TcpPacket, IpProtocol, Ipv4Address, IpAddress, IpCidr};
 
 mod net;
 use net::*;
@@ -52,7 +53,9 @@ fn main() {
     let device = VirtualDevice::new(device);
 
     // Create our interface.
-    let interface_builder = InterfaceBuilder::new(device).ip_addrs([]).any_ip(true);
+    let mut routes = Routes::new(BTreeMap::new());
+    routes.add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1)).unwrap();
+    let interface_builder = InterfaceBuilder::new(device).ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)]).routes(routes).any_ip(true);
 
     // Finalize our interface.
     let mut interface = interface_builder.finalize();
@@ -102,8 +105,14 @@ fn main() {
                                             TcpSocketBuffer::new(vec![0; 4096]),
                                             TcpSocketBuffer::new(vec![0; 4096]));
 
+                                        let handle = sockets.add(socket);
+                                        let mut socket = sockets.get::<TcpSocket>(handle);
+
+                                        assert!(! socket.is_open());
+                                        assert!(! socket.is_active());
+
                                         socket.listen((dst_addr, dst_port)).unwrap();
-                                        let _handle = sockets.add(socket);
+                                        socket.set_ack_delay(None);
                                     }
                                 },
 
@@ -132,6 +141,21 @@ fn main() {
             Ok(_) => {}
             Err(error) => {
                 debug!("Poll error: {}", error)
+            }
+        }
+
+        for mut socket in sockets.iter_mut() {
+            match *socket {
+                Socket::Tcp(ref mut tcp_socket) => {
+                    if tcp_socket.may_send() {
+                        tcp_socket.send_slice(&"Hello from onionmasq!\n".as_bytes());
+
+                        log::info!("CLOSING");
+                        tcp_socket.close();
+                    }
+                },
+
+                _ => { continue },
             }
         }
 
