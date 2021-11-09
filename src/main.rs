@@ -2,7 +2,6 @@ use core::cell::RefCell;
 use std::collections::BTreeMap;
 
 use std::os::unix::io::AsRawFd;
-use std::net::{SocketAddr, IpAddr};
 
 use simple_logger::SimpleLogger;
 
@@ -117,7 +116,7 @@ fn main() {
                         },
 
                         _ => {
-                            log::error!("Ignoring ...");
+                            // log::error!("Ignoring ...");
                         }
                     }
                 },
