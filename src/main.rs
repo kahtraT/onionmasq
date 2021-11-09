@@ -139,7 +139,7 @@ fn main() {
             match *socket {
                 Socket::Tcp(ref mut tcp_socket) => {
                     if tcp_socket.may_send() {
-                        tcp_socket.send_slice(&"Hello from onionmasq!\n".as_bytes());
+                        tcp_socket.send_slice(&"Hello from onionmasq!\n".as_bytes()).unwrap();
                         tcp_socket.close();
                     }
                 },
