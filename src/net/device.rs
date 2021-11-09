@@ -29,8 +29,8 @@ impl VirtualDeviceState {
         self.poll_mode
     }
 
-    pub fn push_packet(&mut self, packet: &[u8]) {
-        self.incoming_packets.push_back(packet.to_vec());
+    pub fn push_packet(&mut self, packet: Vec<u8>) {
+        self.incoming_packets.push_back(packet);
     }
 
     pub fn pop_packet(&mut self) -> Option<Vec<u8>> {
@@ -84,7 +84,7 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
             let rx_packet = rx_token.consume(Instant::now(), |packet| Ok(Vec::from(packet))).unwrap();
 
             // Append the packet to our queue.
-            self.state.borrow_mut().push_packet(&rx_packet);
+            self.state.borrow_mut().push_packet(rx_packet);
         }
     }
 
