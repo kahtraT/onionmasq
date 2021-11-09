@@ -2,21 +2,46 @@
 // See LICENSE for licensing information.
 
 use core::cell::RefCell;
+use std::collections::VecDeque;
 
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken, TxToken};
 use smoltcp::time::Instant;
 
 pub struct VirtualDeviceState
 {
-    incoming_packet: Option<Vec<u8>>,
+    incoming_packets: VecDeque<Vec<u8>>,
+    poll_mode: VirtualDevicePollMode,
 }
 
 impl VirtualDeviceState {
     pub fn new() -> VirtualDeviceState {
         VirtualDeviceState {
-            incoming_packet: None,
+            incoming_packets: VecDeque::new(),
+            poll_mode: VirtualDevicePollMode::QueuePackets,
         }
     }
+
+    pub fn set_poll_mode(&mut self, poll_mode: VirtualDevicePollMode) {
+        self.poll_mode = poll_mode;
+    }
+
+    pub fn poll_mode(&self) -> VirtualDevicePollMode {
+        self.poll_mode
+    }
+
+    pub fn push_packet(&mut self, packet: &[u8]) {
+        self.incoming_packets.push_back(packet.to_vec());
+    }
+
+    pub fn pop_packet(&mut self) -> Option<Vec<u8>> {
+        self.incoming_packets.pop_front()
+    }
+}
+
+#[derive(Copy, Clone)]
+pub enum VirtualDevicePollMode {
+    QueuePackets,
+    ProcessPackets,
 }
 
 pub struct VirtualDevice<D>
@@ -27,7 +52,7 @@ where
     state: RefCell<VirtualDeviceState>,
 }
 
-impl<D: for<'a> Device<'a>> VirtualDevice<D> {
+impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
     pub fn new(device: D) -> VirtualDevice<D> {
         VirtualDevice {
             device,
@@ -35,8 +60,49 @@ impl<D: for<'a> Device<'a>> VirtualDevice<D> {
         }
     }
 
-    pub fn incoming_packet(&self) -> Option<Vec<u8>> {
-        self.state.borrow().incoming_packet.clone()
+    pub fn incoming_packets(&self) -> VecDeque<Vec<u8>> {
+        self.state.borrow().incoming_packets.clone()
+    }
+
+    pub fn set_poll_mode(&self, poll_mode: VirtualDevicePollMode) {
+        self.state.borrow_mut().set_poll_mode(poll_mode);
+    }
+
+    pub fn poll_mode(&self) -> VirtualDevicePollMode {
+        self.state.borrow().poll_mode()
+    }
+
+    fn queue_packets(&mut self) {
+        log::trace!("Queuing packets from Tun interface");
+
+
+        // We receive packets from our internal device and discard the Tx-token since we can
+        // regenerate that from the transmit() method later.
+        if let Some((rx_token, _tx_token)) = self.device.receive() {
+            // We consume the Rx-token to extract the packet content for inspection. The call to
+            // unwrap() should be safe here since we return Ok(...) explicitly.
+            let rx_packet = rx_token.consume(Instant::now(), |packet| Ok(Vec::from(packet))).unwrap();
+
+            // Append the packet to our queue.
+            self.state.borrow_mut().push_packet(&rx_packet);
+        }
+    }
+
+    fn process_packets(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
+        log::trace!("Processing queued packets from Tun interface");
+
+        self.state.borrow_mut().pop_packet().map(|packet| {
+            // We create a Tx token from our parent device's transmit() method. On TunTapInterface
+            // this should never fail and thus the unwrap() call should be safe.
+            let device_tx_token = self.device.transmit().unwrap();
+
+            // Create our virtual Rx and Tx tokens.
+            let rx_token = VirtualRxToken::new(&self.state, packet);
+            let tx_token = VirtualTxToken::new(&self.state, device_tx_token);
+
+            // Return values.
+            (rx_token, tx_token)
+        })
     }
 }
 
@@ -57,7 +123,7 @@ impl<'a> VirtualRxToken<'a> {
 impl<'a> RxToken for VirtualRxToken<'a> {
     fn consume<R, F: FnOnce(&mut [u8]) -> smoltcp::Result<R>>(
         mut self,
-        timestamp: Instant,
+        _timestamp: Instant,
         f: F,
     ) -> smoltcp::Result<R> {
         f(&mut self.packet[..])
@@ -101,24 +167,19 @@ where
     }
 
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
-        if self.state.borrow().incoming_packet.is_none() {
-            if let Some((rx_token, _)) = self.device.receive() {
-                let rx_packet = rx_token.consume(Instant::now(), |packet| {
-                    Ok(Vec::from(packet))
-                }).unwrap();
-                self.state.borrow_mut().incoming_packet = Some(rx_packet);
-                return None;
-            }
-        } else {
-            assert!(self.state.borrow().incoming_packet.is_some());
-            let data = self.state.borrow().incoming_packet.as_ref().unwrap().clone();
-            let rx_token = VirtualRxToken::new(&self.state, data);
-            let tx_token = VirtualTxToken::new(&self.state, self.device.transmit().unwrap());
-            self.state.borrow_mut().incoming_packet = None;
-            return Some((rx_token, tx_token));
-        }
+        let poll_mode = self.poll_mode();
 
-        return None;
+        match poll_mode {
+            VirtualDevicePollMode::QueuePackets => {
+                self.queue_packets();
+
+                // Always return None here.
+                None
+            },
+            VirtualDevicePollMode::ProcessPackets => {
+                self.process_packets()
+            }
+        }
     }
 
     fn transmit(&'a mut self) -> Option<Self::TxToken> {

@@ -1,4 +1,3 @@
-use core::cell::RefCell;
 use std::collections::BTreeMap;
 
 use std::os::unix::io::AsRawFd;
@@ -65,7 +64,9 @@ fn main() {
     loop {
         let timestamp = Instant::now();
 
-        // The first poll stores the packets in the device buffers.
+        // The first poll we do queue packets in the receive queue.
+        interface.device().set_poll_mode(VirtualDevicePollMode::QueuePackets);
+
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
             Err(error) => {
@@ -74,7 +75,7 @@ fn main() {
         }
 
         // Handle incoming packet.
-        if let Some(packet) = interface.device().incoming_packet() {
+        for packet in interface.device().incoming_packets().iter() {
             match Ipv4Packet::new_checked(&packet[..]) {
                 Ok(packet) => {
                     match packet.protocol() {
@@ -127,7 +128,9 @@ fn main() {
             }
         }
 
-        // The second poll actually moves things forward.
+        // The second poll we do processes packets in the receive queue from the first poll.
+        interface.device().set_poll_mode(VirtualDevicePollMode::ProcessPackets);
+
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
             Err(error) => {
