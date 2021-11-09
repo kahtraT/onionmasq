@@ -1,17 +1,14 @@
 // Copyright (c) 2021, The Tor Project, Inc.
 // See LICENSE for licensing information.
 
-use std::collections::VecDeque;
-
 use core::cell::RefCell;
 
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken, TxToken};
 use smoltcp::time::Instant;
-use smoltcp::{Error};
 
 pub struct VirtualDeviceState
 {
-    incoming_packet: Option<(Vec<u8>, XXX TxToken XXX)>,
+    incoming_packet: Option<Vec<u8>>,
 }
 
 impl VirtualDeviceState {
@@ -33,7 +30,7 @@ where
 impl<D: for<'a> Device<'a>> VirtualDevice<D> {
     pub fn new(device: D) -> VirtualDevice<D> {
         VirtualDevice {
-            device: device,
+            device,
             state: RefCell::new(VirtualDeviceState::new()),
         }
     }
@@ -51,8 +48,8 @@ pub struct VirtualRxToken<'a> {
 impl<'a> VirtualRxToken<'a> {
     pub fn new(state: &'a RefCell<VirtualDeviceState>, packet: Vec<u8>) -> VirtualRxToken<'a> {
         VirtualRxToken {
-            state: state,
-            packet: packet,
+            state,
+            packet,
         }
     }
 }
@@ -75,8 +72,8 @@ pub struct VirtualTxToken<'a, Tx: TxToken> {
 impl<'a, Tx: TxToken> VirtualTxToken<'a, Tx> {
     pub fn new(state: &'a RefCell<VirtualDeviceState>, token: Tx) -> VirtualTxToken<'a, Tx> {
         VirtualTxToken {
-            state: state,
-            token: token,
+            state,
+            token,
         }
     }
 }
@@ -105,25 +102,22 @@ where
 
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
         if self.state.borrow().incoming_packet.is_none() {
-            if let Some((rx_token, tx_token)) = self.device.receive() {
+            if let Some((rx_token, _)) = self.device.receive() {
                 log::info!("self.device.receive() returned data");
 
                 let rx_packet = rx_token.consume(Instant::now(), |packet| {
                     Ok(Vec::from(packet))
                 }).unwrap();
-
-                self.state.borrow_mut().incoming_packet = Some((rx_packet, tx_token));
-
+                self.state.borrow_mut().incoming_packet = Some(rx_packet);
                 return None;
             }
-
-            return None;
         } else {
             assert!(self.state.borrow().incoming_packet.is_some());
-
-            let Some((rx, tx)) = self.state.borrow().incoming_packet();
-
-            return 
+            let data = self.state.borrow().incoming_packet.as_ref().unwrap().clone();
+            let rx_token = VirtualRxToken::new(&self.state, data);
+            let tx_token = VirtualTxToken::new(&self.state, self.device.transmit().unwrap());
+            self.state.borrow_mut().incoming_packet = None;
+            return Some((rx_token, tx_token));
         }
 
         return None;
