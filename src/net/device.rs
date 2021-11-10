@@ -73,23 +73,28 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
     }
 
     fn queue_packets(&mut self) {
-        log::trace!("Queuing packets from Tun interface");
-
+        // Keep track of how many packets we queued.
+        let mut packet_counter = 0;
 
         // We receive packets from our internal device and discard the Tx-token since we can
         // regenerate that from the transmit() method later.
-        if let Some((rx_token, _tx_token)) = self.device.receive() {
+        while let Some((rx_token, _tx_token)) = self.device.receive() {
             // We consume the Rx-token to extract the packet content for inspection. The call to
             // unwrap() should be safe here since we return Ok(...) explicitly.
             let rx_packet = rx_token.consume(Instant::now(), |packet| Ok(Vec::from(packet))).unwrap();
 
             // Append the packet to our queue.
             self.state.borrow_mut().push_packet(rx_packet);
+
+            // Increment our packet counter.
+            packet_counter += 1;
         }
+
+        log::trace!("Queued {} packets from the Tun interface", packet_counter);
     }
 
     fn process_packets(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
-        log::trace!("Processing queued packets from Tun interface");
+        log::trace!("Processing queued packet from Tun interface");
 
         self.state.borrow_mut().pop_packet().map(|packet| {
             // We create a Tx token from our parent device's transmit() method. On TunTapInterface
