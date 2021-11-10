@@ -64,8 +64,13 @@ fn main() {
     // Finalize our interface.
     let mut interface = interface_builder.finalize();
 
+    // Our DNS Manager.
+    let mut dns_manager = DnsManager::new();
+
     // Our sockets.
     let mut sockets = SocketSet::new(vec![]);
+
+    dns_manager.register_udp_listener(IpAddress::v4(10, 42, 42, 2), 53, &mut sockets);
 
     loop {
         let timestamp = Instant::now();
@@ -143,6 +148,10 @@ fn main() {
             }
         }
 
+        // Handle DNS.
+        dns_manager.process_sockets(&mut sockets);
+
+        // Say hello to TCP connections and close them.
         for mut socket in sockets.iter_mut() {
             match *socket {
                 Socket::Tcp(ref mut tcp_socket) => {

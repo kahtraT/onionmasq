@@ -8,7 +8,9 @@ license = "BSD-2-Clause"
 repository = "https://gitlab.torproject.org/ahf/onionmasq"
 
 [dependencies]
+bytes = "~1.1.0"
 clap = "2"
+dns-message-parser = "~0.6.0"
 log = "0.4"
 simple_logger = "1"
 smoltcp = { version = "0.8.0", default-features = true, git = "https://github.com/smoltcp-rs/smoltcp", rev = "c8141bbe698cea7ce5bedf78114fc62d23fc460b" }

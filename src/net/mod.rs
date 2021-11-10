@@ -3,3 +3,6 @@
 
 mod device;
 pub use device::*;
+
+mod dns;
+pub use dns::*;
