@@ -94,9 +94,9 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
     }
 
     fn process_packets(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
-        log::trace!("Processing queued packet from Tun interface");
-
         self.state.borrow_mut().pop_packet().map(|packet| {
+            log::trace!("Processing queued packet from Tun interface");
+
             // We create a Tx token from our parent device's transmit() method. On TunTapInterface
             // this should never fail and thus the unwrap() call should be safe.
             let device_tx_token = self.device.transmit().unwrap();
