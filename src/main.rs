@@ -129,7 +129,7 @@ fn main() {
         }
 
         // The second poll we do processes packets in the receive queue from the first poll.
-        interface.device().set_poll_mode(VirtualDevicePollMode::ProcessPackets);
+        interface.device().set_poll_mode(VirtualDevicePollMode::ProcessQueuedPackets);
 
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}

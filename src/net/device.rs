@@ -41,7 +41,7 @@ impl VirtualDeviceState {
 #[derive(Copy, Clone)]
 pub enum VirtualDevicePollMode {
     QueuePackets,
-    ProcessPackets,
+    ProcessQueuedPackets,
 }
 
 pub struct VirtualDevice<D>
@@ -72,7 +72,7 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
         self.state.borrow().poll_mode()
     }
 
-    fn queue_packets(&mut self) {
+    fn receive_and_queue_packets(&mut self) {
         // Keep track of how many packets we queued.
         let mut packet_counter = 0;
 
@@ -90,10 +90,13 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
             packet_counter += 1;
         }
 
-        log::trace!("Queued {} packet(s) from the Tun interface", packet_counter);
+        // The first loop iteration is always zero.
+        if packet_counter > 0 {
+            log::trace!("Queued {} packet(s) from the Tun interface", packet_counter);
+        }
     }
 
-    fn process_packets(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
+    fn process_one_queued_packet(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
         self.state.borrow_mut().pop_packet().map(|packet| {
             log::trace!("Processing queued packet from Tun interface");
 
@@ -174,13 +177,13 @@ where
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
         match self.poll_mode() {
             VirtualDevicePollMode::QueuePackets => {
-                self.queue_packets();
+                self.receive_and_queue_packets();
 
                 // Always return None here.
                 None
             },
-            VirtualDevicePollMode::ProcessPackets => {
-                self.process_packets()
+            VirtualDevicePollMode::ProcessQueuedPackets => {
+                self.process_one_queued_packet()
             }
         }
     }
