@@ -90,7 +90,7 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
             packet_counter += 1;
         }
 
-        log::trace!("Queued {} packets from the Tun interface", packet_counter);
+        log::trace!("Queued {} packet(s) from the Tun interface", packet_counter);
     }
 
     fn process_packets(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
