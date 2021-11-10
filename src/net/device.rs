@@ -172,9 +172,7 @@ where
     }
 
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
-        let poll_mode = self.poll_mode();
-
-        match poll_mode {
+        match self.poll_mode() {
             VirtualDevicePollMode::QueuePackets => {
                 self.queue_packets();
 
