@@ -20,6 +20,9 @@ use smoltcp::wire::{Ipv4Packet, TcpPacket, IpProtocol, Ipv4Address, IpAddress, I
 mod net;
 use net::*;
 
+// Our version.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn main() {
     // Setup our logger.
     SimpleLogger::new().env().init().unwrap();
@@ -28,7 +31,7 @@ fn main() {
     let matches = App::new("Onionmasq")
         .bin_name("onionmasq")
         .about(env!("CARGO_PKG_DESCRIPTION"))
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(VERSION)
         .author(env!("CARGO_PKG_AUTHORS"))
         .arg(
             Arg::with_name("interface")
@@ -39,6 +42,9 @@ fn main() {
                 .help("Specify the interface to listen on"),
         )
         .get_matches();
+
+    // Starting up.
+    log::info!("Onionmasq {} starting", VERSION);
 
     // Which interface do we use?
     let interface_name = matches.value_of("interface").unwrap();
