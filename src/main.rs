@@ -112,7 +112,6 @@ fn main() {
                                         assert!(! socket.is_active());
 
                                         socket.listen((dst_addr, dst_port)).unwrap();
-                                        socket.set_ack_delay(None);
                                     }
                                 },
 
