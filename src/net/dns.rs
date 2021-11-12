@@ -3,12 +3,12 @@
 
 use bytes::Bytes;
 
-use dns_message_parser::{Dns};
+use dns_message_parser::Dns;
 
 use smoltcp::socket::{SocketHandle, SocketSet};
 // use smoltcp::socket::{TcpSocketBuffer, TcpSocket};
-use smoltcp::socket::{UdpPacketMetadata, UdpSocketBuffer, UdpSocket};
-use smoltcp::wire::{IpAddress};
+use smoltcp::socket::{UdpPacketMetadata, UdpSocket, UdpSocketBuffer};
+use smoltcp::wire::IpAddress;
 
 pub struct DnsManager {
     sockets: Vec<SocketHandle>,
@@ -21,8 +21,17 @@ impl DnsManager {
         }
     }
 
-    pub fn register_udp_listener(&mut self, address: IpAddress, port: u16, sockets: &mut SocketSet) {
-        log::info!("Registering new DNS-over-UDP listener on {}:{}", address, port);
+    pub fn register_udp_listener(
+        &mut self,
+        address: IpAddress,
+        port: u16,
+        sockets: &mut SocketSet,
+    ) {
+        log::info!(
+            "Registering new DNS-over-UDP listener on {}:{}",
+            address,
+            port
+        );
 
         let rx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
@@ -53,13 +62,13 @@ impl DnsManager {
                         log::trace!("DNS question: {:?}", question);
 
                         // socket.send_slice(question.as_bytes(), endpoint).unwrap();
-                    },
+                    }
                     Err(error) => {
                         log::error!("Unable to parse DNS request: {}", error);
-                    },
+                    }
                 }
-            },
-            Err(_) => { },
+            }
+            Err(_) => {}
         }
     }
 }

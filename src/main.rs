@@ -13,9 +13,9 @@ use log::debug;
 extern crate smoltcp;
 use smoltcp::iface::{InterfaceBuilder, Routes};
 use smoltcp::phy::{wait as phy_wait, Medium, TunTapInterface};
-use smoltcp::socket::{Socket, SocketSet, TcpSocketBuffer, TcpSocket};
+use smoltcp::socket::{Socket, SocketSet, TcpSocket, TcpSocketBuffer};
 use smoltcp::time::Instant;
-use smoltcp::wire::{Ipv4Packet, TcpPacket, IpProtocol, Ipv4Address, IpAddress, IpCidr};
+use smoltcp::wire::{IpAddress, IpCidr, IpProtocol, Ipv4Address, Ipv4Packet, TcpPacket};
 
 mod net;
 use net::*;
@@ -58,8 +58,13 @@ fn main() {
 
     // Create our interface.
     let mut routes = Routes::new(BTreeMap::new());
-    routes.add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1)).unwrap();
-    let interface_builder = InterfaceBuilder::new(device).ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)]).routes(routes).any_ip(true);
+    routes
+        .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
+        .unwrap();
+    let interface_builder = InterfaceBuilder::new(device)
+        .ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)])
+        .routes(routes)
+        .any_ip(true);
 
     // Finalize our interface.
     let mut interface = interface_builder.finalize();
@@ -76,7 +81,9 @@ fn main() {
         let timestamp = Instant::now();
 
         // The first poll we do queue packets in the receive queue.
-        interface.device().set_poll_mode(VirtualDevicePollMode::QueuePackets);
+        interface
+            .device()
+            .set_poll_mode(VirtualDevicePollMode::QueuePackets);
 
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
@@ -90,39 +97,39 @@ fn main() {
             match Ipv4Packet::new_checked(&packet[..]) {
                 Ok(packet) => {
                     match packet.protocol() {
-                        IpProtocol::Tcp => {
-                            match TcpPacket::new_checked(packet.payload()) {
-                                Ok(tcp_packet) => {
-                                    if tcp_packet.syn() && ! tcp_packet.ack() {
-                                        let src_addr = packet.src_addr();
-                                        let src_port = tcp_packet.src_port();
-                                        let dst_addr = packet.dst_addr();
-                                        let dst_port = tcp_packet.dst_port();
+                        IpProtocol::Tcp => match TcpPacket::new_checked(packet.payload()) {
+                            Ok(tcp_packet) => {
+                                if tcp_packet.syn() && !tcp_packet.ack() {
+                                    let src_addr = packet.src_addr();
+                                    let src_port = tcp_packet.src_port();
+                                    let dst_addr = packet.dst_addr();
+                                    let dst_port = tcp_packet.dst_port();
 
-                                        log::info!("New incoming TCP connection: {}:{} -> {}:{}",
-                                                   src_addr,
-                                                   src_port,
-                                                   dst_addr,
-                                                   dst_port
-                                                   );
+                                    log::info!(
+                                        "New incoming TCP connection: {}:{} -> {}:{}",
+                                        src_addr,
+                                        src_port,
+                                        dst_addr,
+                                        dst_port
+                                    );
 
-                                        let mut socket = TcpSocket::new(
-                                            TcpSocketBuffer::new(vec![0; 4096]),
-                                            TcpSocketBuffer::new(vec![0; 4096]));
+                                    let mut socket = TcpSocket::new(
+                                        TcpSocketBuffer::new(vec![0; 4096]),
+                                        TcpSocketBuffer::new(vec![0; 4096]),
+                                    );
 
-                                        let handle = sockets.add(socket);
-                                        let mut socket = sockets.get::<TcpSocket>(handle);
+                                    let handle = sockets.add(socket);
+                                    let mut socket = sockets.get::<TcpSocket>(handle);
 
-                                        assert!(! socket.is_open());
-                                        assert!(! socket.is_active());
+                                    assert!(!socket.is_open());
+                                    assert!(!socket.is_active());
 
-                                        socket.listen((dst_addr, dst_port)).unwrap();
-                                    }
-                                },
+                                    socket.listen((dst_addr, dst_port)).unwrap();
+                                }
+                            }
 
-                                Err(err) => {
-                                    log::error!("Unable to create TCP packet: {}", err);
-                                },
+                            Err(err) => {
+                                log::error!("Unable to create TCP packet: {}", err);
                             }
                         },
 
@@ -130,16 +137,18 @@ fn main() {
                             // log::error!("Ignoring ...");
                         }
                     }
-                },
+                }
 
                 Err(err) => {
                     log::error!("Error: {}", err);
-                },
+                }
             }
         }
 
         // The second poll we do processes packets in the receive queue from the first poll.
-        interface.device().set_poll_mode(VirtualDevicePollMode::ProcessQueuedPackets);
+        interface
+            .device()
+            .set_poll_mode(VirtualDevicePollMode::ProcessQueuedPackets);
 
         match interface.poll(&mut sockets, timestamp) {
             Ok(_) => {}
@@ -156,12 +165,14 @@ fn main() {
             match *socket {
                 Socket::Tcp(ref mut tcp_socket) => {
                     if tcp_socket.may_send() {
-                        tcp_socket.send_slice(&"Hello from onionmasq!\n".as_bytes()).unwrap();
+                        tcp_socket
+                            .send_slice(&"Hello from onionmasq!\n".as_bytes())
+                            .unwrap();
                         tcp_socket.close();
                     }
-                },
+                }
 
-                _ => { continue },
+                _ => continue,
             }
         }
 

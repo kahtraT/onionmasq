@@ -7,8 +7,7 @@ use std::collections::VecDeque;
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken, TxToken};
 use smoltcp::time::Instant;
 
-pub struct VirtualDeviceState
-{
+pub struct VirtualDeviceState {
     incoming_packets: VecDeque<Vec<u8>>,
     poll_mode: VirtualDevicePollMode,
 }
@@ -81,7 +80,9 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
         while let Some((rx_token, _tx_token)) = self.device.receive() {
             // We consume the Rx-token to extract the packet content for inspection. The call to
             // unwrap() should be safe here since we return Ok(...) explicitly.
-            let rx_packet = rx_token.consume(Instant::now(), |packet| Ok(Vec::from(packet))).unwrap();
+            let rx_packet = rx_token
+                .consume(Instant::now(), |packet| Ok(Vec::from(packet)))
+                .unwrap();
 
             // Append the packet to our queue.
             self.state.borrow_mut().push_packet(rx_packet);
@@ -96,7 +97,12 @@ impl<'b, D: for<'a> Device<'a>> VirtualDevice<D> {
         }
     }
 
-    fn process_one_queued_packet(&'b mut self) -> Option<(<VirtualDevice<D> as Device<'b>>::RxToken, <VirtualDevice<D> as Device<'b>>::TxToken     )> {
+    fn process_one_queued_packet(
+        &'b mut self,
+    ) -> Option<(
+        <VirtualDevice<D> as Device<'b>>::RxToken,
+        <VirtualDevice<D> as Device<'b>>::TxToken,
+    )> {
         self.state.borrow_mut().pop_packet().map(|packet| {
             log::trace!("Processing queued packet from Tun interface");
 
@@ -121,10 +127,7 @@ pub struct VirtualRxToken<'a> {
 
 impl<'a> VirtualRxToken<'a> {
     pub fn new(state: &'a RefCell<VirtualDeviceState>, packet: Vec<u8>) -> VirtualRxToken<'a> {
-        VirtualRxToken {
-            state,
-            packet,
-        }
+        VirtualRxToken { state, packet }
     }
 }
 
@@ -145,10 +148,7 @@ pub struct VirtualTxToken<'a, Tx: TxToken> {
 
 impl<'a, Tx: TxToken> VirtualTxToken<'a, Tx> {
     pub fn new(state: &'a RefCell<VirtualDeviceState>, token: Tx) -> VirtualTxToken<'a, Tx> {
-        VirtualTxToken {
-            state,
-            token,
-        }
+        VirtualTxToken { state, token }
     }
 }
 
@@ -181,14 +181,14 @@ where
 
                 // Always return None here.
                 None
-            },
-            VirtualDevicePollMode::ProcessQueuedPackets => {
-                self.process_one_queued_packet()
             }
+            VirtualDevicePollMode::ProcessQueuedPackets => self.process_one_queued_packet(),
         }
     }
 
     fn transmit(&'a mut self) -> Option<Self::TxToken> {
-        self.device.transmit().map(|token| VirtualTxToken::new(&self.state, token))
+        self.device
+            .transmit()
+            .map(|token| VirtualTxToken::new(&self.state, token))
     }
 }
