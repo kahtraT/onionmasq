@@ -1,0 +1,13 @@
+stages:
+  - build
+
+rust-latest:
+  stage: build
+  image: rust:latest
+  tags:
+    - amd64
+  script:
+    - cargo build --vebose
+    - cargo test --verbose
+    - rustup component add rustfmt
+    - cargo fmt -- --check
