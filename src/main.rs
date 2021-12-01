@@ -113,7 +113,7 @@ fn main() {
                                         dst_port
                                     );
 
-                                    let mut socket = TcpSocket::new(
+                                    let socket = TcpSocket::new(
                                         TcpSocketBuffer::new(vec![0; 4096]),
                                         TcpSocketBuffer::new(vec![0; 4096]),
                                     );
