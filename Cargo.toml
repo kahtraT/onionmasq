@@ -13,4 +13,4 @@ clap = "2"
 dns-message-parser = "~0.6.0"
 log = "0.4"
 simple_logger = "1"
-smoltcp = { version = "0.8.0", default-features = true, git = "https://github.com/smoltcp-rs/smoltcp", rev = "c8141bbe698cea7ce5bedf78114fc62d23fc460b" }
+smoltcp = { version = "0.8.0", default-features = true, git = "https://github.com/smoltcp-rs/smoltcp", rev = "7d633aa3204cbaaa4659395621e1239efece03ca" }

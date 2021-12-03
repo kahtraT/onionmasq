@@ -13,7 +13,7 @@ use log::debug;
 extern crate smoltcp;
 use smoltcp::iface::{InterfaceBuilder, Routes};
 use smoltcp::phy::{wait as phy_wait, Medium, TunTapInterface};
-use smoltcp::socket::{Socket, SocketSet, TcpSocket, TcpSocketBuffer};
+use smoltcp::socket::{Socket, TcpSocket, TcpSocketBuffer};
 use smoltcp::time::Instant;
 use smoltcp::wire::{IpAddress, IpCidr, IpProtocol, Ipv4Address, Ipv4Packet, TcpPacket};
 
@@ -61,7 +61,7 @@ fn main() {
     routes
         .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
         .unwrap();
-    let interface_builder = InterfaceBuilder::new(device)
+    let interface_builder = InterfaceBuilder::new(device, Vec::new())
         .ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)])
         .routes(routes)
         .any_ip(true);
@@ -71,11 +71,7 @@ fn main() {
 
     // Our DNS Manager.
     let mut dns_manager = DnsManager::new();
-
-    // Our sockets.
-    let mut sockets = SocketSet::new(vec![]);
-
-    dns_manager.register_udp_listener(IpAddress::v4(10, 42, 42, 2), 53, &mut sockets);
+    dns_manager.register_udp_listener(IpAddress::v4(10, 42, 42, 2), 53, &mut interface);
 
     loop {
         let timestamp = Instant::now();
@@ -85,7 +81,7 @@ fn main() {
             .device()
             .set_poll_mode(VirtualDevicePollMode::QueuePackets);
 
-        match interface.poll(&mut sockets, timestamp) {
+        match interface.poll(timestamp) {
             Ok(_) => {}
             Err(error) => {
                 debug!("Poll error: {}", error)
@@ -118,8 +114,8 @@ fn main() {
                                         TcpSocketBuffer::new(vec![0; 4096]),
                                     );
 
-                                    let handle = sockets.add(socket);
-                                    let mut socket = sockets.get::<TcpSocket>(handle);
+                                    let handle = interface.add_socket(socket);
+                                    let socket = interface.get_socket::<TcpSocket>(handle);
 
                                     assert!(!socket.is_open());
                                     assert!(!socket.is_active());
@@ -150,7 +146,7 @@ fn main() {
             .device()
             .set_poll_mode(VirtualDevicePollMode::ProcessQueuedPackets);
 
-        match interface.poll(&mut sockets, timestamp) {
+        match interface.poll(timestamp) {
             Ok(_) => {}
             Err(error) => {
                 debug!("Poll error: {}", error)
@@ -158,12 +154,12 @@ fn main() {
         }
 
         // Handle DNS.
-        dns_manager.process_sockets(&mut sockets);
+        dns_manager.process_sockets(&mut interface);
 
         // Say hello to TCP connections and close them.
-        for mut socket in sockets.iter_mut() {
-            match *socket {
-                Socket::Tcp(ref mut tcp_socket) => {
+        for value in interface.sockets_mut() {
+            match value  {
+                (_, Socket::Tcp(ref mut tcp_socket)) => {
                     if tcp_socket.may_send() {
                         tcp_socket
                             .send_slice(&"Hello from onionmasq!\n".as_bytes())
@@ -177,6 +173,6 @@ fn main() {
         }
 
         // Wait for next iteration.
-        phy_wait(device_fd, interface.poll_delay(&sockets, timestamp)).expect("wait error");
+        phy_wait(device_fd, interface.poll_delay(timestamp)).expect("wait error");
     }
 }

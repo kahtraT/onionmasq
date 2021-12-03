@@ -5,8 +5,8 @@ use bytes::Bytes;
 
 use dns_message_parser::Dns;
 
-use smoltcp::socket::{SocketHandle, SocketSet};
-// use smoltcp::socket::{TcpSocketBuffer, TcpSocket};
+use smoltcp::phy::Device;
+use smoltcp::iface::{Interface, SocketHandle};
 use smoltcp::socket::{UdpPacketMetadata, UdpSocket, UdpSocketBuffer};
 use smoltcp::wire::IpAddress;
 
@@ -21,11 +21,11 @@ impl DnsManager {
         }
     }
 
-    pub fn register_udp_listener(
+    pub fn register_udp_listener<DeviceT: for<'d> Device<'d>>(
         &mut self,
         address: IpAddress,
         port: u16,
-        sockets: &mut SocketSet,
+        interface: &mut Interface<DeviceT>,
     ) {
         log::info!(
             "Registering new DNS-over-UDP listener on {}:{}",
@@ -37,21 +37,21 @@ impl DnsManager {
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let socket = UdpSocket::new(rx_buffer, tx_buffer);
 
-        let handle = sockets.add(socket);
-        let mut socket = sockets.get::<UdpSocket>(handle);
+        let handle = interface.add_socket(socket);
+        let socket = interface.get_socket::<UdpSocket>(handle);
         socket.bind((address, port)).unwrap();
 
         self.sockets.push(handle);
     }
 
-    pub fn process_sockets(&self, sockets: &mut SocketSet) {
+    pub fn process_sockets<DeviceT: for<'d> Device<'d>>(&self, interface: &mut Interface<DeviceT>) {
         for handle in self.sockets.iter() {
-            self.process_socket(*handle, sockets);
+            self.process_socket(*handle, interface);
         }
     }
 
-    fn process_socket(&self, handle: SocketHandle, sockets: &mut SocketSet) {
-        let mut socket = sockets.get::<UdpSocket>(handle);
+    fn process_socket<DeviceT: for<'d> Device<'d>>(&self, handle: SocketHandle, interface: &mut Interface<DeviceT>) {
+        let socket = interface.get_socket::<UdpSocket>(handle);
 
         match socket.recv() {
             Ok((data, endpoint)) => {
