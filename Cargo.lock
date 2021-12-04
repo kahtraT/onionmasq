@@ -182,7 +182,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "onionmasq"
+name = "onionmasq-prototype"
 version = "0.1.0"
 dependencies = [
  "bytes",
