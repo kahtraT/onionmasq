@@ -158,7 +158,7 @@ fn main() {
 
         // Say hello to TCP connections and close them.
         for value in interface.sockets_mut() {
-            match value  {
+            match value {
                 (_, Socket::Tcp(ref mut tcp_socket)) => {
                     if tcp_socket.may_send() {
                         tcp_socket

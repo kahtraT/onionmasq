@@ -5,8 +5,8 @@ use bytes::Bytes;
 
 use dns_message_parser::Dns;
 
-use smoltcp::phy::Device;
 use smoltcp::iface::{Interface, SocketHandle};
+use smoltcp::phy::Device;
 use smoltcp::socket::{UdpPacketMetadata, UdpSocket, UdpSocketBuffer};
 use smoltcp::wire::IpAddress;
 
@@ -50,7 +50,11 @@ impl DnsManager {
         }
     }
 
-    fn process_socket<DeviceT: for<'d> Device<'d>>(&self, handle: SocketHandle, interface: &mut Interface<DeviceT>) {
+    fn process_socket<DeviceT: for<'d> Device<'d>>(
+        &self,
+        handle: SocketHandle,
+        interface: &mut Interface<DeviceT>,
+    ) {
         let socket = interface.get_socket::<UdpSocket>(handle);
 
         match socket.recv() {
