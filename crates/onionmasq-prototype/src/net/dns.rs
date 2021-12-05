@@ -72,7 +72,10 @@ impl DnsManager {
                     }
                 }
             }
-            Err(_) => {}
+
+            Err(_) => {
+                log::error!("Read error when reading from DNS listener");
+            }
         }
     }
 }
