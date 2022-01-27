@@ -1,4 +1,4 @@
-mod device;
+mod tun;
 
 use log::{debug, info};
 use smoltcp::{
@@ -7,35 +7,18 @@ use smoltcp::{
     socket::{TcpSocket, TcpSocketBuffer},
     wire::{IpAddress, IpCidr, IpProtocol, Ipv4Address, Ipv4Packet, TcpPacket},
 };
-use std::os::unix::{io::AsRawFd, prelude::RawFd};
+use tun::{VirtualTun, VirtualTunPollMode};
 use std::{cell::RefCell, collections::BTreeMap};
-use tokio::io::unix::AsyncFd;
-
-use device::VirtualDevice;
-
-use crate::device::VirtualDevicePollMode;
-
-struct AsyncTun<'a> {
-    inner: AsyncFd<&'a OnionTunnel<'a>>,
-}
 
 pub struct OnionTunnel<'a> {
     iface_name: String,
-    iface_fd: i32,
-    iface: RefCell<Interface<'a, VirtualDevice<TunTapInterface>>>,
-}
-
-impl<'a> AsRawFd for &OnionTunnel<'a> {
-    fn as_raw_fd(&self) -> RawFd {
-        self.iface_fd
-    }
+    iface: RefCell<Interface<'a, VirtualTun>>,
 }
 
 impl<'a> OnionTunnel<'a> {
     pub fn new(iface_name: &str) -> Self {
         let tun = TunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
-        let iface_fd = tun.as_raw_fd();
-        let device = VirtualDevice::new(tun);
+        let device = VirtualTun::new(tun);
 
         // Create our iface.
         let mut routes = Routes::new(BTreeMap::new());
@@ -49,7 +32,6 @@ impl<'a> OnionTunnel<'a> {
 
         Self {
             iface_name: iface_name.to_string(),
-            iface_fd,
             iface: RefCell::new(iface_builder.finalize()),
         }
     }
@@ -107,7 +89,7 @@ impl<'a> OnionTunnel<'a> {
         }
     }
 
-    fn iface_poll(&self, timestamp: smoltcp::time::Instant, mode: VirtualDevicePollMode) {
+    fn iface_poll(&self, timestamp: smoltcp::time::Instant, mode: VirtualTunPollMode) {
         self.iface.borrow().device().set_poll_mode(mode);
         match self.iface.borrow_mut().poll(timestamp) {
             Ok(_) => {}
@@ -124,7 +106,7 @@ impl<'a> OnionTunnel<'a> {
             let timestamp = smoltcp::time::Instant::now();
 
             // The first poll we queue packets in the receive queue.
-            self.iface_poll(timestamp, VirtualDevicePollMode::QueuePackets);
+            self.iface_poll(timestamp, VirtualTunPollMode::Queuing);
 
             // Handle incoming packet.
             for packet in self.iface.borrow().device().incoming_packets().iter() {
@@ -134,16 +116,14 @@ impl<'a> OnionTunnel<'a> {
             }
 
             // The second poll we do process packets in the receive queue from the first poll.
-            self.iface_poll(timestamp, VirtualDevicePollMode::ProcessQueuedPackets);
+            self.iface_poll(timestamp, VirtualTunPollMode::Processing);
 
             // XXX: This is very hackish but also unclear if that is the right way to work.
             //
             // Essentially, we build the AsyncTun() object with ourself and then set a tokio
             // timeout on the future before restarting the loop.
-            let async_tun = AsyncTun {
-                inner: AsyncFd::new(self).unwrap(),
-            };
-            let read_fut = async_tun.inner.readable();
+            let iface = self.iface.borrow();
+            let read_fut = iface.device().async_device().readable();
 
             let timeout = if let Some(delay) = self.iface.borrow().poll_delay(timestamp) {
                 delay
