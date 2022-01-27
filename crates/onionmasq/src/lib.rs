@@ -118,10 +118,8 @@ impl<'a> OnionTunnel<'a> {
             // The second poll we do process packets in the receive queue from the first poll.
             self.iface_poll(timestamp, VirtualTunPollMode::Processing);
 
-            // XXX: This is very hackish but also unclear if that is the right way to work.
-            //
-            // Essentially, we build the AsyncTun() object with ourself and then set a tokio
-            // timeout on the future before restarting the loop.
+            // XXX: There is probably a cleaner way to poll on the VirtualTun then directly
+            // acessing the AsynFd object.
             let iface = self.iface.borrow();
             let read_fut = iface.device().async_device().readable();
 
