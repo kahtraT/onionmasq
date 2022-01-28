@@ -1,5 +1,5 @@
 [package]
-name = "onionmasq"
+name = "onion-tunnel"
 version = "0.1.0"
 edition = "2021"
 

@@ -2,8 +2,7 @@ cargo-features = ["resolver"]
 
 [workspace]
 members = [
-    "crates/onionmasq",
-    "crates/onionmasq-prototype"
+    "crates/onion-tunnel",
 ]
 
 
