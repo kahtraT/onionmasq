@@ -7,5 +7,5 @@ edition = "2021"
 bytes = "~1.1.0"
 log = "0.4"
 simple_logger = "1"
-smoltcp = { version = "0.8.0", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4"], git = "https://github.com/smoltcp-rs/smoltcp", rev = "7d633aa3204cbaaa4659395621e1239efece03ca" }
-tokio = { version = "1", features = ["net", "rt", "time"] }
+smoltcp = { version = "0.8.0", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "socket", "async"], git = "https://github.com/dgoulet-tor/smoltcp.git", rev = "8cb96670e672dfe6f7ef271ef1a3648734f94bfc" }
+tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }

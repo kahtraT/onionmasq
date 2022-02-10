@@ -1,8 +1,11 @@
 mod device;
 mod parser;
+mod proxy;
+mod socket;
 
 use device::VirtualDevice;
 use log::{debug, info};
+use proxy::ArtiProxy;
 use smoltcp::{
     iface::{Interface, InterfaceBuilder, Routes},
     phy::{Medium, TunTapInterface},
@@ -13,14 +16,14 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::parser::Parser;
+use crate::{parser::Parser, socket::TcpSocket};
 
-pub struct OnionTunnel<'a> {
+pub struct OnionTunnel {
     iface_name: String,
-    iface: Arc<Mutex<Interface<'a, VirtualDevice<TunTapInterface>>>>,
+    iface: Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>,
 }
 
-impl<'a> OnionTunnel<'a> {
+impl OnionTunnel {
     pub fn new(iface_name: &str) -> Self {
         let tun = TunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         let device = VirtualDevice::new(tun);
@@ -50,7 +53,12 @@ impl<'a> OnionTunnel<'a> {
         }
     }
 
-    pub async fn start(&'a self) {
+    fn proxy(&mut self, socket: TcpSocket) {
+        let mut proxy = ArtiProxy::new(socket);
+        tokio::spawn(async move { proxy.start().await });
+    }
+
+    pub async fn start(&mut self) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
 
         loop {
@@ -64,12 +72,31 @@ impl<'a> OnionTunnel<'a> {
             // Handle incoming packet. Drain packets as we process them.
             while let Some(packet) = packets.pop_front() {
                 if let Some(tcp_socket) = Parser::parse(packet).take() {
-                    let _handle = self.iface.lock().unwrap().add_socket(tcp_socket);
+                    let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
+                    self.proxy(socket);
                 }
             }
 
             // The second poll we do process packets in the receive queue from the first poll.
             self.iface_poll(timestamp);
+
+            let fd = self.iface.lock().unwrap().device().as_raw_fd();
+            /*
+            //let fd = self.iface.lock().unwrap().device().as_raw_fd();
+            //let async_fd = AsyncFd::new(fd).unwrap();
+            let iface = self.iface.lock().unwrap();
+            let async_fd = iface.device().device();
+
+            let timeout = if let Some(delay) = iface.poll_delay(timestamp) {
+                delay
+            } else {
+                smoltcp::time::Duration::from_secs(0)
+            };
+
+            let _ = tokio::time::timeout(timeout.into(), async_fd.readable()).await;
+            */
+            let timeout = self.iface.lock().unwrap().poll_delay(timestamp);
+            smoltcp::phy::wait(fd, timeout).expect("wait error");
         }
     }
 }

@@ -38,6 +38,9 @@ impl Parser {
                             dst_port
                         );
 
+                        assert!(!socket.is_open());
+                        assert!(!socket.is_active());
+
                         socket.listen((dst_addr, dst_port)).unwrap();
                     }
                     return tcp_socket;

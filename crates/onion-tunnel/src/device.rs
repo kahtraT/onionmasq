@@ -2,9 +2,12 @@
 // See LICENSE for licensing information.
 
 use std::collections::VecDeque;
+use std::os::unix::prelude::{AsRawFd, RawFd};
 
+use log::info;
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken as SmolRxToken};
 use smoltcp::time::Instant;
+use tokio::io::unix::AsyncFd;
 
 pub type Packet = Vec<u8>;
 
@@ -16,23 +19,31 @@ enum DevicePollState {
 
 pub struct VirtualDevice<D>
 where
-    D: for<'a> smoltcp::phy::Device<'a>,
+    D: for<'a> smoltcp::phy::Device<'a> + AsRawFd,
 {
-    device: D,
+    device: AsyncFd<D>,
     recv_queue: VecDeque<Packet>,
     poll_mode: DevicePollState,
 }
 
 impl<'a, D> VirtualDevice<D>
 where
-    D: for<'d> smoltcp::phy::Device<'d>,
+    D: for<'d> smoltcp::phy::Device<'d> + AsRawFd,
 {
     pub fn new(device: D) -> Self {
         Self {
-            device,
+            device: AsyncFd::new(device).unwrap(),
             recv_queue: VecDeque::new(),
             poll_mode: DevicePollState::Queuing,
         }
+    }
+
+    pub fn device(&self) -> &AsyncFd<D> {
+        &self.device
+    }
+
+    pub fn as_raw_fd(&self) -> RawFd {
+        self.device.get_ref().as_raw_fd()
     }
 
     pub fn take_recv_queue(&mut self) -> VecDeque<Packet> {
@@ -50,7 +61,7 @@ where
 
         // We receive packets from our internal device and discard the Tx-token since we can
         // regenerate that from the transmit() method later.
-        while let Some((rx_token, _tx_token)) = self.device.receive() {
+        while let Some((rx_token, _tx_token)) = self.device.get_mut().receive() {
             // We consume the Rx-token to extract the packet content for inspection. The call to
             // unwrap() should be safe here since we return Ok(...) explicitly.
             let packet = rx_token
@@ -75,7 +86,7 @@ where
         self.poll_mode = DevicePollState::Queuing;
 
         self.recv_queue.pop_front().map(|packet| {
-            let device_tx_token = self.device.transmit().unwrap();
+            let device_tx_token = self.device.get_mut().transmit().unwrap();
 
             let rx_token = RxToken { packet };
             let tx_token = TxToken {
@@ -115,13 +126,13 @@ impl<Tx: smoltcp::phy::TxToken> smoltcp::phy::TxToken for TxToken<Tx> {
 
 impl<'a, D> smoltcp::phy::Device<'a> for VirtualDevice<D>
 where
-    D: for<'d> smoltcp::phy::Device<'d>,
+    D: for<'d> smoltcp::phy::Device<'d> + AsRawFd,
 {
     type RxToken = RxToken;
     type TxToken = TxToken<<D as Device<'a>>::TxToken>;
 
     fn capabilities(&self) -> DeviceCapabilities {
-        self.device.capabilities()
+        self.device.get_ref().capabilities()
     }
 
     fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
@@ -132,6 +143,6 @@ where
     }
 
     fn transmit(&'a mut self) -> Option<Self::TxToken> {
-        self.device.transmit().map(|lower| TxToken { lower })
+        self.device.get_mut().transmit().map(|lower| TxToken { lower })
     }
 }
