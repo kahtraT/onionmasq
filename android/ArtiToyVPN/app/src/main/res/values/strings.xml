@@ -5,4 +5,9 @@
     <string name="title_logs">Logs</string>
     <string name="start">Start VPN</string>
     <string name="stop">Stop VPN</string>
+    <string name="state_description_off">VPN is off</string>
+    <string name="state_description_starting">Starting…</string>
+    <string name="state_description_running">Running</string>
+    <string name="state_description_stopping">Stopping…</string>
+    <string name="state_description_error">"Error occurred. "</string>
 </resources>
