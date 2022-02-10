@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">ArtiToyVPN</string>
+    <string name="title_home">Home</string>
+    <string name="title_dashboard">Dashboard</string>
+    <string name="title_logs">Logs</string>
+    <string name="start">Start VPN</string>
+    <string name="stop">Stop VPN</string>
+</resources>
