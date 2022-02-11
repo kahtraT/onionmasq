@@ -10,4 +10,6 @@
     <string name="state_description_running">Running</string>
     <string name="state_description_stopping">Stopping…</string>
     <string name="state_description_error">"Error occurred. "</string>
+    <string name="notification_channel_name">Arti VPN notifications</string>
+    <string name="notification_channel_description">Shows updates about your ARTI toy VPN.</string>
 </resources>

@@ -59,7 +59,7 @@ public class HomeViewModel extends ViewModel {
                 break;
             case ERROR:
                 stateText.postValue(context.getString(R.string.state_description_error));
-                buttonText.postValue(context.getString(R.string.stop));
+                buttonText.postValue(context.getString(R.string.start));
                 isButtonEnabled.postValue(true);
                 break;
         }
