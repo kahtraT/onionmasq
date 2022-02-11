@@ -2,9 +2,9 @@ cargo-features = ["resolver"]
 
 [workspace]
 members = [
-    "crates/onionmasq-prototype"
+    "crates/onionmasq",
+    "crates/onion-tunnel",
 ]
-
 
 [profile.release]
 codegen-units = 1
