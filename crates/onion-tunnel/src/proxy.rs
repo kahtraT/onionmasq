@@ -16,12 +16,12 @@ impl ArtiProxy {
         info!("Starting Arti Proxy");
 
         loop {
-            let mut buffer = [0;4096];
+            let mut buffer = [0; 4096];
 
             info!("Reading on socket...");
             tokio::select! {
                 r = self.socket.read(&mut buffer[..]) => match r {
-                    Ok(_) => info!("{:?}", buffer),
+                    Ok(_) => break,
                     Err(_) => break,
                 }
             };

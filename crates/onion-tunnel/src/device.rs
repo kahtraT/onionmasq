@@ -4,7 +4,6 @@
 use std::collections::VecDeque;
 use std::os::unix::prelude::{AsRawFd, RawFd};
 
-use log::info;
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken as SmolRxToken};
 use smoltcp::time::Instant;
 use tokio::io::unix::AsyncFd;
@@ -48,6 +47,10 @@ where
 
     pub fn take_recv_queue(&mut self) -> VecDeque<Packet> {
         std::mem::take(&mut self.recv_queue)
+    }
+
+    pub fn put_packet(&mut self, packet: Packet) {
+        self.recv_queue.push_back(packet);
     }
 
     fn queue(
@@ -98,6 +101,7 @@ where
     }
 }
 
+#[derive(Debug)]
 pub struct RxToken {
     packet: Packet,
 }
@@ -143,6 +147,9 @@ where
     }
 
     fn transmit(&'a mut self) -> Option<Self::TxToken> {
-        self.device.get_mut().transmit().map(|lower| TxToken { lower })
+        self.device
+            .get_mut()
+            .transmit()
+            .map(|lower| TxToken { lower })
     }
 }
