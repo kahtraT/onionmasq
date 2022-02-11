@@ -37,7 +37,7 @@ where
         }
     }
 
-    pub fn device(&self) -> &AsyncFd<D> {
+    pub fn _device(&self) -> &AsyncFd<D> {
         &self.device
     }
 

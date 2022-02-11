@@ -71,7 +71,8 @@ impl OnionTunnel {
 
             // Handle incoming packet. Drain packets as we process them.
             while let Some(packet) = packets.pop_front() {
-                if let Some(tcp_socket) = Parser::parse(packet.clone()).take() {
+                if let Some(tcp_socket) = Parser::parse(packet.clone()).take()
+                {
                     let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
                     self.proxy(socket);
                 }

@@ -1,4 +1,5 @@
 use std::{
+    net::IpAddr,
     pin::Pin,
     sync::{Arc, Mutex},
     task::{Context, Poll},
@@ -21,9 +22,15 @@ pub struct TcpSocket {
 }
 
 impl TcpSocket {
-    pub fn new(iface: IFace, s: smoltcp::socket::TcpSocket<'static>) -> Self {
+    pub fn new(
+        iface: IFace,
+        s: smoltcp::socket::TcpSocket<'static>,
+    ) -> Self {
         let handle = iface.lock().unwrap().add_socket(s);
-        Self { handle, iface }
+        Self {
+            handle,
+            iface,
+        }
     }
 
     fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
@@ -32,6 +39,13 @@ impl TcpSocket {
             .lock()
             .unwrap()
             .get_socket::<smoltcp::socket::TcpSocket>(self.handle))
+    }
+
+    pub fn dest(&mut self) -> (IpAddr, u16) {
+        self.with(|s| {
+            let endpoint = s.local_endpoint();
+            (endpoint.addr.into(), endpoint.port)
+        })
     }
 }
 
@@ -47,16 +61,28 @@ impl AsyncRead for TcpSocket {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        self.with(|s| match s.may_recv() {
-            true => match s.recv_slice(buf.initialize_unfilled()) {
-                Err(e) => {
-                    return Poll::Ready(Err(std::io::Error::new(
-                        std::io::ErrorKind::Other,
-                        format!("{}", e),
-                    )))
+        self.with(|s| match s.can_recv() {
+            true => {
+                let rbuf = s.recv(|b| (b.len(), b));
+                match rbuf {
+                    Err(e) => {
+                        return Poll::Ready(Err(std::io::Error::new(
+                            std::io::ErrorKind::Other,
+                            format!("{}", e),
+                        )))
+                    }
+                    Ok(b) => {
+                        if b.len() > 0 {
+                            buf.put_slice(b);
+                            info!("Async Read: {:?}", buf);
+                            Poll::Ready(Ok(()))
+                        } else {
+                            s.register_recv_waker(cx.waker());
+                            Poll::Pending
+                        }
+                    }
                 }
-                Ok(_) => Poll::Ready(Ok(())),
-            },
+            }
             false => {
                 s.register_recv_waker(cx.waker());
                 Poll::Pending
@@ -71,7 +97,7 @@ impl AsyncWrite for TcpSocket {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        self.with(|s| match s.may_send() {
+        self.with(|s| match s.can_send() {
             true => match s.send_slice(buf) {
                 Ok(0) => {
                     s.register_send_waker(cx.waker());
