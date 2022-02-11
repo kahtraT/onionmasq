@@ -22,15 +22,9 @@ pub struct TcpSocket {
 }
 
 impl TcpSocket {
-    pub fn new(
-        iface: IFace,
-        s: smoltcp::socket::TcpSocket<'static>,
-    ) -> Self {
+    pub fn new(iface: IFace, s: smoltcp::socket::TcpSocket<'static>) -> Self {
         let handle = iface.lock().unwrap().add_socket(s);
-        Self {
-            handle,
-            iface,
-        }
+        Self { handle, iface }
     }
 
     fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
