@@ -91,7 +91,7 @@ impl AsyncWrite for TcpSocket {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        self.with(|s| match s.can_send() {
+        let p = self.with(|s| match s.can_send() {
             true => match s.send_slice(buf) {
                 Ok(0) => {
                     s.register_send_waker(cx.waker());
@@ -107,7 +107,19 @@ impl AsyncWrite for TcpSocket {
                 s.register_send_waker(cx.waker());
                 Poll::Pending
             }
-        })
+        });
+        match p {
+            Poll::Ready(_) => {
+                // We need to poll in order to process the ingress packets.
+                let _ = self
+                    .iface
+                    .lock()
+                    .unwrap()
+                    .poll(smoltcp::time::Instant::now());
+            }
+            _ => (),
+        };
+        p
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
