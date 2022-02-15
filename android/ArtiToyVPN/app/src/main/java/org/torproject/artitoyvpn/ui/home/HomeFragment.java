@@ -42,6 +42,8 @@ public class HomeFragment extends Fragment {
                 public void onActivityResult(ActivityResult result) {
                     if (result.getResultCode() == Activity.RESULT_OK) {
                         VpnServiceCommand.startVpn(getContext());
+                    } else {
+                        VpnStatusObservable.update(Status.ERROR);
                     }
                 }
             });
