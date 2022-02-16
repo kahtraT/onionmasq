@@ -21,7 +21,7 @@ impl ArtiProxy {
         let config = TorClientConfig::default();
         let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
 
-        let arti = TorClient::bootstrap(rt, config).await.unwrap();
+        let arti = TorClient::create_bootstrapped(rt, config).await.unwrap();
         info!("Arti bootstrap finalized.");
 
         let dest = self.socket.dest();
