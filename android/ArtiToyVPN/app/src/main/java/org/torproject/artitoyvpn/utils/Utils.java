@@ -48,7 +48,7 @@ public class Utils {
     }
 
     public static String getFormattedDate(long timestamp, Locale locale) {
-        SimpleDateFormat sdf = new SimpleDateFormat("hh:mm:ss", locale);
+        SimpleDateFormat sdf = new SimpleDateFormat("hh:mm:ss:SSS", locale);
         return sdf.format(timestamp);
     }
 

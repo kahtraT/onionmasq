@@ -1,8 +1,6 @@
 package org.torproject.artitoyvpn.ui.logging;
 
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -13,7 +11,6 @@ import android.view.ViewGroup;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -22,9 +19,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.FragmentLogBinding;
 import org.torproject.artitoyvpn.utils.Utils;
-
-import java.io.File;
-import java.util.Locale;
 
 public class LogFragment extends Fragment {
 
