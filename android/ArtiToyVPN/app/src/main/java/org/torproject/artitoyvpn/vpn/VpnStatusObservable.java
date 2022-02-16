@@ -5,6 +5,7 @@ import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
+import org.torproject.artitoyvpn.ui.logging.LogObservable;
 import org.torproject.artitoyvpn.utils.Utils;
 
 public class VpnStatusObservable {
@@ -37,6 +38,7 @@ public class VpnStatusObservable {
         } else {
             instance.statusLiveData.postValue(status);
         }
+        LogObservable.getInstance().addLog(status.toString());
     }
 
     public static LiveData<Status> getStatus() {
