@@ -1,0 +1,130 @@
+package org.torproject.artitoyvpn.vpn;
+
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.ERROR;
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
+
+import android.app.Notification;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.Binder;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.ParcelFileDescriptor;
+import android.system.OsConstants;
+
+import org.torproject.artitoyvpn.utils.VpnNotificationManager;
+
+import java.io.IOException;
+
+public class ArtiVpnService extends VpnService {
+    static final String TAG = ArtiVpnService.class.getSimpleName();
+    public static final String ACTION_START_VPN = TAG + ".start";
+    public static final String ACTION_STOP_VPN = TAG + ".stop";
+    ParcelFileDescriptor fd;
+    Thread thread;
+    private VpnNotificationManager notificationManager;
+    private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
+
+    private final IBinder binder = new ArtiVpnServiceBinder();
+    public class ArtiVpnServiceBinder extends Binder {
+        ArtiVpnService getService() {
+            return ArtiVpnService.this;
+        }
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        notificationManager = new VpnNotificationManager(this);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        Notification notification = notificationManager.buildForegroundServiceNotification();
+        startForeground(VpnNotificationManager.ARTI_NOTIFICATION_ID, notification);
+        String action = intent != null ? intent.getAction() : "";
+        if (action.equals(ACTION_START_VPN) ||
+                action.equals("android.net.VpnService") && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
+                //only always-on feature triggers this
+            thread = new Thread(() -> establishVpn());
+            thread.run();
+        } else if (action.equals(ACTION_STOP_VPN)) {
+            stop();
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onRevoke() {
+        super.onRevoke();
+        closeFd();
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        notificationManager.cancelNotifications();
+        if (VpnStatusObservable.getStatus().getValue() != ERROR) {
+            VpnStatusObservable.update(STOPPED);
+        }
+    }
+
+    private void stop() {
+        if (thread != null) {
+            thread.interrupt();
+        }
+        closeFd();
+        VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
+        stopForeground(true);
+        stopSelf();
+    }
+
+    private void closeFd() {
+        try {
+            if (fd != null)
+                fd.close();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private Builder prepareVpnProfile() {
+        Builder builder = new Builder();
+        builder.setSession("Arti dummy session");
+        builder.addRoute("0.0.0.0", 0);
+        builder.addRoute("::",0);
+        builder.addAddress("10.42.0.8", 16);
+        builder.addAddress("fc00::", 7);
+
+        builder.allowFamily(OsConstants.AF_INET);
+        builder.allowFamily(OsConstants.AF_INET6);
+        builder.setMtu(1500);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            builder.setMetered(false);
+        }
+        return builder;
+    }
+
+    private void establishVpn() {
+        try {
+            Builder builder = prepareVpnProfile();
+            fd = builder.establish();
+
+            //TODO pass file descriptor to arti
+
+            VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+        } catch (Exception e) {
+            // Catch any exception
+            e.printStackTrace();
+            VpnStatusObservable.update(ERROR);
+            stopSelf();
+        }
+    }
+
+}
