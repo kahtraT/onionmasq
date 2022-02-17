@@ -1,5 +1,5 @@
 use arti_client::DangerouslyIntoTorAddr;
-use arti_client::{TorClient, TorClientConfig};
+use arti_client::TorClient;
 use log::info;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime;
@@ -8,25 +8,21 @@ use crate::socket::TcpSocket;
 
 pub struct ArtiProxy {
     socket: TcpSocket,
+    arti: TorClient<TokioNativeTlsRuntime>,
 }
 
 impl ArtiProxy {
-    pub fn new(socket: TcpSocket) -> Self {
-        Self { socket }
+    pub fn new(socket: TcpSocket, arti: TorClient<TokioNativeTlsRuntime>) -> Self {
+        Self { socket, arti }
     }
 
     pub async fn start(&mut self) {
         info!("Starting Arti Proxy");
 
-        let config = TorClientConfig::default();
-        let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
-
-        let arti = TorClient::create_bootstrapped(rt, config).await.unwrap();
-        info!("Arti bootstrap finalized.");
-
         let dest = self.socket.dest();
         info!("Connecting to: {:?}", dest);
-        let mut arti_stream = arti
+        let mut arti_stream = self
+            .arti
             .connect(dest.into_tor_addr_dangerously().unwrap())
             .await
             .unwrap();

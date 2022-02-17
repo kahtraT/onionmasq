@@ -3,6 +3,7 @@ mod parser;
 mod proxy;
 mod socket;
 
+use arti_client::{TorClient, TorClientConfig};
 use device::VirtualDevice;
 use log::{debug, info};
 use proxy::ArtiProxy;
@@ -15,16 +16,18 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
+use tor_rtcompat::tokio::TokioNativeTlsRuntime;
 
 use crate::{parser::Parser, socket::TcpSocket};
 
 pub struct OnionTunnel {
     iface_name: String,
     iface: Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>,
+    arti: TorClient<TokioNativeTlsRuntime>,
 }
 
 impl OnionTunnel {
-    pub fn new(iface_name: &str) -> Self {
+    pub async fn new(iface_name: &str) -> Self {
         let tun = TunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         let device = VirtualDevice::new(tun);
 
@@ -38,9 +41,18 @@ impl OnionTunnel {
             .routes(routes)
             .any_ip(true);
 
+        let config = TorClientConfig::default();
+        let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
+        let arti =
+            TorClient::create_unbootstrapped(rt, config, arti_client::BootstrapBehavior::OnDemand)
+                .expect("Unable to create Tor Client");
+
+        info!("Arti bootstrap finalized.");
+
         Self {
             iface_name: iface_name.to_string(),
             iface: Arc::new(Mutex::new(iface_builder.finalize())),
+            arti,
         }
     }
 
@@ -54,7 +66,7 @@ impl OnionTunnel {
     }
 
     fn proxy(&mut self, socket: TcpSocket) {
-        let mut proxy = ArtiProxy::new(socket);
+        let mut proxy = ArtiProxy::new(socket, self.arti.clone());
         tokio::spawn(async move { proxy.start().await });
     }
 
