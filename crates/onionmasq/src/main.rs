@@ -3,7 +3,7 @@ use simple_logger::SimpleLogger;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    SimpleLogger::new().env().init().unwrap();
+    SimpleLogger::new().with_utc_timestamps().init().unwrap();
 
     let mut onion_tunnel = OnionTunnel::new("onion0").await;
 

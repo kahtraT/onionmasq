@@ -21,6 +21,7 @@ use tor_rtcompat::tokio::TokioNativeTlsRuntime;
 use crate::{parser::Parser, socket::TcpSocket};
 
 pub struct OnionTunnel {
+    iface_fd: i32,
     iface_name: String,
     iface: Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>,
     arti: TorClient<TokioNativeTlsRuntime>,
@@ -47,11 +48,12 @@ impl OnionTunnel {
             TorClient::create_unbootstrapped(rt, config, arti_client::BootstrapBehavior::OnDemand)
                 .expect("Unable to create Tor Client");
 
-        info!("Arti bootstrap finalized.");
+        let iface = iface_builder.finalize();
 
         Self {
+            iface_fd: iface.device().as_raw_fd(),
             iface_name: iface_name.to_string(),
-            iface: Arc::new(Mutex::new(iface_builder.finalize())),
+            iface: Arc::new(Mutex::new(iface)),
             arti,
         }
     }
@@ -93,23 +95,8 @@ impl OnionTunnel {
             // The second poll we do process packets in the receive queue from the first poll.
             self.iface_poll(timestamp);
 
-            let fd = self.iface.lock().unwrap().device().as_raw_fd();
-            /*
-            //let fd = self.iface.lock().unwrap().device().as_raw_fd();
-            //let async_fd = AsyncFd::new(fd).unwrap();
-            let iface = self.iface.lock().unwrap();
-            let async_fd = iface.device().device();
-
-            let timeout = if let Some(delay) = iface.poll_delay(timestamp) {
-                delay
-            } else {
-                smoltcp::time::Duration::from_secs(0)
-            };
-
-            let _ = tokio::time::timeout(timeout.into(), async_fd.readable()).await;
-            */
             let timeout = self.iface.lock().unwrap().poll_delay(timestamp);
-            smoltcp::phy::wait(fd, timeout).expect("wait error");
+            smoltcp::phy::wait(self.iface_fd, timeout).expect("wait error");
         }
     }
 }

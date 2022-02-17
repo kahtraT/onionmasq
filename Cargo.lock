@@ -56,7 +56,7 @@ checksum = "a4c527152e37cf757a3f78aae5a06fbeefdb07ccc535c980a3208ee3060dd544"
 [[package]]
 name = "arti-client"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "derive_builder",
  "derive_more",
@@ -268,7 +268,7 @@ checksum = "c4872d67bab6358e59559027aa3b9157c53d9358c51423c17554809a8858e0f8"
 [[package]]
 name = "caret"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 
 [[package]]
 name = "cc"
@@ -574,6 +574,16 @@ dependencies = [
  "libc",
  "redox_users",
  "winapi",
+]
+
+[[package]]
+name = "dns-parser"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4d33be9473d06f75f58220f71f7a9317aca647dc061dbd3c361b0bef505fbea"
+dependencies = [
+ "byteorder",
+ "quick-error",
 ]
 
 [[package]]
@@ -1219,6 +1229,7 @@ version = "0.1.0"
 dependencies = [
  "arti-client",
  "bytes",
+ "dns-parser",
  "log",
  "simple_logger",
  "smoltcp",
@@ -1432,6 +1443,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-error"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
+
+[[package]]
 name = "quickcheck"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1572,7 +1589,7 @@ checksum = "51dd4445360338dab5116712bee1388dc727991d51969558a8882ab552e6db30"
 [[package]]
 name = "retry-error"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 
 [[package]]
 name = "rsa"
@@ -2007,7 +2024,7 @@ dependencies = [
 [[package]]
 name = "tor-bytes"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "arrayref",
  "bytes",
@@ -2023,7 +2040,7 @@ dependencies = [
 [[package]]
 name = "tor-cell"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "arrayref",
  "bitflags",
@@ -2041,7 +2058,7 @@ dependencies = [
 [[package]]
 name = "tor-cert"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "caret",
  "digest 0.10.3",
@@ -2054,7 +2071,7 @@ dependencies = [
 [[package]]
 name = "tor-chanmgr"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "async-trait",
  "derive_more",
@@ -2073,7 +2090,7 @@ dependencies = [
 [[package]]
 name = "tor-checkable"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "signature",
  "thiserror",
@@ -2083,7 +2100,7 @@ dependencies = [
 [[package]]
 name = "tor-circmgr"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "async-trait",
  "bounded-vec-deque",
@@ -2114,7 +2131,7 @@ dependencies = [
 [[package]]
 name = "tor-config"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "derive_builder",
  "directories",
@@ -2129,7 +2146,7 @@ dependencies = [
 [[package]]
 name = "tor-consdiff"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "digest 0.10.3",
  "hex",
@@ -2140,7 +2157,7 @@ dependencies = [
 [[package]]
 name = "tor-dirclient"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "async-compression",
  "base64",
@@ -2162,7 +2179,7 @@ dependencies = [
 [[package]]
 name = "tor-dirmgr"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "async-trait",
  "base64",
@@ -2200,7 +2217,7 @@ dependencies = [
 [[package]]
 name = "tor-error"
 version = "0.0.1"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "backtrace",
  "derive_more",
@@ -2211,7 +2228,7 @@ dependencies = [
 [[package]]
 name = "tor-guardmgr"
 version = "0.0.5"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "derive_builder",
  "futures",
@@ -2237,7 +2254,7 @@ dependencies = [
 [[package]]
 name = "tor-linkspec"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "tor-bytes",
  "tor-llcrypto",
@@ -2247,7 +2264,7 @@ dependencies = [
 [[package]]
 name = "tor-llcrypto"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "aes",
  "arrayref",
@@ -2275,7 +2292,7 @@ dependencies = [
 [[package]]
 name = "tor-netdir"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "bitflags",
  "derive_builder",
@@ -2297,7 +2314,7 @@ dependencies = [
 [[package]]
 name = "tor-netdoc"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "base64",
  "bitflags",
@@ -2322,7 +2339,7 @@ dependencies = [
 [[package]]
 name = "tor-persist"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "fslock",
  "sanitize-filename",
@@ -2335,7 +2352,7 @@ dependencies = [
 [[package]]
 name = "tor-proto"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "arrayref",
  "asynchronous-codec",
@@ -2369,7 +2386,7 @@ dependencies = [
 [[package]]
 name = "tor-protover"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "caret",
  "thiserror",
@@ -2378,7 +2395,7 @@ dependencies = [
 [[package]]
 name = "tor-rtcompat"
 version = "0.0.4"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "async-native-tls",
  "async-trait",
@@ -2393,7 +2410,7 @@ dependencies = [
 [[package]]
 name = "tor-units"
 version = "0.0.3"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#ce6fbac0d7c7abda2f32d863f529bf27791ddce1"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#a772d025789385ad300ecbaec59dc34fb6ad2a5c"
 dependencies = [
  "derive_more",
  "thiserror",
