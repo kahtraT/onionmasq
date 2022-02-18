@@ -1,10 +1,12 @@
 mod device;
+mod dns;
 mod parser;
 mod proxy;
 mod socket;
 
 use arti_client::{TorClient, TorClientConfig};
 use device::VirtualDevice;
+use dns::DnsManager;
 use log::{debug, info};
 use proxy::ArtiProxy;
 use smoltcp::{
@@ -72,8 +74,16 @@ impl OnionTunnel {
         tokio::spawn(async move { proxy.start().await });
     }
 
+    fn dns(&mut self) {
+        let mut dns_manager = DnsManager::new(self.iface.clone());
+        tokio::spawn(async move { dns_manager.start().await });
+    }
+
     pub async fn start(&mut self) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
+
+        // Spawn the DNS manager service.
+        self.dns();
 
         loop {
             let timestamp = smoltcp::time::Instant::now();

@@ -5,15 +5,18 @@ use std::{
     task::{Context, Poll},
 };
 
+use bytes::Bytes;
+use futures::Stream;
 use smoltcp::{
     iface::{Interface, SocketHandle},
     phy::TunTapInterface,
+    wire::IpEndpoint,
 };
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use crate::device::VirtualDevice;
 
-type IFace = Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>;
+pub type IFace = Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>;
 
 pub struct TcpSocket {
     handle: SocketHandle,
@@ -39,11 +42,21 @@ impl UdpSocket {
             .get_socket::<smoltcp::socket::UdpSocket>(self.handle))
     }
 
-    pub fn dest(&mut self) -> (IpAddr, u16) {
+    pub fn bind(&mut self, addr: smoltcp::wire::IpAddress, port: u16) {
         self.with(|s| {
-            let endpoint = s.endpoint();
-            (endpoint.addr.into(), endpoint.port)
+            s.bind((addr, port)).expect("Unable to UDP bind");
         })
+    }
+
+    pub fn send(&mut self, payload: &[u8], endpoint: IpEndpoint) {
+        self.with(|s| {
+            let _ = s.send_slice(payload, endpoint);
+        });
+        let _ = self
+            .iface
+            .lock()
+            .unwrap()
+            .poll(smoltcp::time::Instant::now());
     }
 }
 
@@ -53,85 +66,22 @@ impl Drop for UdpSocket {
     }
 }
 
-impl AsyncRead for UdpSocket {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<std::io::Result<()>> {
+impl Stream for UdpSocket {
+    type Item = (Bytes, IpEndpoint);
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         self.with(|s| match s.can_recv() {
-            true => {
-                let rbuf = s.recv();
-                match rbuf {
-                    Err(e) => {
-                        return Poll::Ready(Err(std::io::Error::new(
-                            std::io::ErrorKind::Other,
-                            format!("{}", e),
-                        )))
-                    }
-                    Ok((payload, _)) => {
-                        if payload.len() > 0 {
-                            buf.put_slice(payload);
-                            Poll::Ready(Ok(()))
-                        } else {
-                            s.register_recv_waker(cx.waker());
-                            Poll::Pending
-                        }
-                    }
+            true => match s.recv() {
+                Err(_) => Poll::Ready(None),
+                Ok((payload, endpoint)) => {
+                    Poll::Ready(Some((Bytes::copy_from_slice(payload), endpoint.clone())))
                 }
-            }
+            },
             false => {
                 s.register_recv_waker(cx.waker());
                 Poll::Pending
             }
         })
-    }
-}
-
-impl AsyncWrite for UdpSocket {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<std::io::Result<usize>> {
-        let dest = self.dest().into();
-        let p = self.with(|s| match s.can_send() {
-            true => match s.send_slice(buf, dest) {
-                Ok(_) => {
-                    s.register_send_waker(cx.waker());
-                    Poll::Pending
-                }
-                Err(e) => Poll::Ready(Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("{}", e),
-                ))),
-            },
-            false => {
-                s.register_send_waker(cx.waker());
-                Poll::Pending
-            }
-        });
-        match p {
-            Poll::Ready(_) => {
-                // We need to poll in order to process the ingress packets.
-                let _ = self
-                    .iface
-                    .lock()
-                    .unwrap()
-                    .poll(smoltcp::time::Instant::now());
-            }
-            _ => (),
-        };
-        p
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Poll::Ready(Ok(()))
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        self.with(|s| s.close());
-        Poll::Ready(Ok(()))
     }
 }
 
@@ -240,8 +190,7 @@ impl AsyncWrite for TcpSocket {
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        // XXX: Maybe should be close() and then check the state?
-        self.with(|s| s.abort());
+        self.with(|s| s.close());
         Poll::Ready(Ok(()))
     }
 }
