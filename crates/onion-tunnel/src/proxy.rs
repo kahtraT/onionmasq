@@ -1,6 +1,13 @@
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::sync::Mutex;
+
 use arti_client::DangerouslyIntoTorAddr;
+use arti_client::TorAddr;
 use arti_client::TorClient;
 use log::info;
+use smoltcp::wire::IpAddress;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime;
 
@@ -9,23 +16,37 @@ use crate::socket::TcpSocket;
 pub struct ArtiProxy {
     socket: TcpSocket,
     arti: TorClient<TokioNativeTlsRuntime>,
+    cookies: Arc<Mutex<HashMap<IpAddress, String>>>,
 }
 
 impl ArtiProxy {
-    pub fn new(socket: TcpSocket, arti: TorClient<TokioNativeTlsRuntime>) -> Self {
-        Self { socket, arti }
+    pub fn new(
+        socket: TcpSocket,
+        arti: TorClient<TokioNativeTlsRuntime>,
+        cookies: Arc<Mutex<HashMap<IpAddress, String>>>,
+    ) -> Self {
+        Self {
+            socket,
+            arti,
+            cookies,
+        }
     }
 
     pub async fn start(&mut self) {
         info!("Starting Arti Proxy");
 
         let dest = self.socket.dest();
+        let tor_addr;
+
+        if let Some(hostname) = self.cookies.lock().unwrap().get(&dest.0) {
+            tor_addr = TorAddr::from((hostname.clone(), dest.1));
+        } else {
+            let ip_addr: IpAddr = dest.0.into();
+            tor_addr = (ip_addr, dest.1).into_tor_addr_dangerously();
+        }
+
         info!("Connecting to: {:?}", dest);
-        let mut arti_stream = self
-            .arti
-            .connect(dest.into_tor_addr_dangerously().unwrap())
-            .await
-            .unwrap();
+        let mut arti_stream = self.arti.connect(tor_addr.unwrap()).await.unwrap();
         info!("Connected to: {:?}", dest);
 
         loop {

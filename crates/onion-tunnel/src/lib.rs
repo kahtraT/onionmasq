@@ -15,7 +15,7 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
 };
 use tor_rtcompat::tokio::TokioNativeTlsRuntime;
@@ -51,12 +51,14 @@ impl OnionTunnel {
                 .expect("Unable to create Tor Client");
 
         let iface = iface_builder.finalize();
+        let iface_fd = iface.device().as_raw_fd();
+        let iface = Arc::new(Mutex::new(iface));
 
         Self {
-            iface_fd: iface.device().as_raw_fd(),
-            iface_name: iface_name.to_string(),
-            iface: Arc::new(Mutex::new(iface)),
             arti,
+            iface_fd,
+            iface_name: iface_name.to_string(),
+            iface,
         }
     }
 
@@ -69,21 +71,18 @@ impl OnionTunnel {
         }
     }
 
-    fn proxy(&mut self, socket: TcpSocket) {
-        let mut proxy = ArtiProxy::new(socket, self.arti.clone());
+    fn proxy(&mut self, socket: TcpSocket, cookies: Arc<Mutex<HashMap<IpAddress, String>>>) {
+        let mut proxy = ArtiProxy::new(socket, self.arti.clone(), cookies);
         tokio::spawn(async move { proxy.start().await });
-    }
-
-    fn dns(&mut self) {
-        let mut dns_manager = DnsManager::new(self.iface.clone());
-        tokio::spawn(async move { dns_manager.start().await });
     }
 
     pub async fn start(&mut self) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
 
         // Spawn the DNS manager service.
-        self.dns();
+        let mut dns_manager = DnsManager::new(self.iface.clone());
+        let cookies = dns_manager.cookies();
+        tokio::spawn(async move { dns_manager.start().await });
 
         loop {
             let timestamp = smoltcp::time::Instant::now();
@@ -97,7 +96,7 @@ impl OnionTunnel {
             while let Some(packet) = packets.pop_front() {
                 if let Some(tcp_socket) = Parser::parse(packet.clone()).take() {
                     let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
-                    self.proxy(socket);
+                    self.proxy(socket, cookies.clone());
                 }
                 self.iface.lock().unwrap().device_mut().put_packet(packet);
             }

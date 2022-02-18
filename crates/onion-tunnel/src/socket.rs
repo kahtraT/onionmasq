@@ -99,10 +99,10 @@ impl TcpSocket {
             .get_socket::<smoltcp::socket::TcpSocket>(self.handle))
     }
 
-    pub fn dest(&mut self) -> (IpAddr, u16) {
+    pub fn dest(&mut self) -> (smoltcp::wire::IpAddress, u16) {
         self.with(|s| {
             let endpoint = s.local_endpoint();
-            (endpoint.addr.into(), endpoint.port)
+            (endpoint.addr, endpoint.port)
         })
     }
 }

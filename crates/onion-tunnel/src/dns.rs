@@ -1,3 +1,9 @@
+use std::{
+    collections::HashMap,
+    net::Ipv4Addr,
+    sync::{Arc, Mutex},
+};
+
 use futures::stream::StreamExt;
 use log::{error, info};
 use smoltcp::{
@@ -9,6 +15,8 @@ use crate::socket::UdpSocket;
 
 pub struct DnsManager {
     listener_udp_v4: UdpSocket,
+
+    cookies: Arc<Mutex<HashMap<IpAddress, String>>>,
 }
 
 impl DnsManager {
@@ -21,7 +29,14 @@ impl DnsManager {
         let mut listener_udp_v4 = UdpSocket::new(iface, socket);
         listener_udp_v4.bind(IpAddress::v4(10, 42, 42, 53), 53);
 
-        Self { listener_udp_v4 }
+        Self {
+            listener_udp_v4,
+            cookies: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    pub fn cookies(&self) -> Arc<Mutex<HashMap<IpAddress, String>>> {
+        self.cookies.clone()
     }
 
     pub async fn start(&mut self) {
@@ -34,12 +49,13 @@ impl DnsManager {
                         let ret = dns_message_parser::Dns::decode(payload);
                         match ret {
                             Ok(p) => {
+                                let cookie = Ipv4Addr::new(10, 42, 42, 254);
                                 let q = p.questions.get(0).unwrap();
                                 info!("DNS Question: {} from {}", q, endpoint);
                                 let a = dns_message_parser::rr::A {
                                     domain_name: q.domain_name.clone(),
                                     ttl: 10,
-                                    ipv4_addr: "10.42.42.254".parse().unwrap(),
+                                    ipv4_addr: cookie,
                                 };
                                 let rr = dns_message_parser::rr::RR::A(a);
                                 let flags = dns_message_parser::Flags {
@@ -62,6 +78,7 @@ impl DnsManager {
                                     additionals: Vec::new(),
                                 };
                                 let _ = self.listener_udp_v4.send(reply.encode().unwrap().as_ref(), endpoint);
+                                self.cookies.lock().unwrap().insert(cookie.into(), q.domain_name.to_string().clone());
                             }
                             Err(e) => error!("Unable to parse DNS request: {}", e),
                         }
