@@ -13,10 +13,32 @@ use smoltcp::{
 
 use crate::socket::UdpSocket;
 
+pub type LockedDnsCookies = Arc<Mutex<DnsCookies>>;
+
+pub struct DnsCookies {
+    cookies: HashMap<IpAddress, String>,
+}
+
+impl DnsCookies {
+    fn new() -> Self {
+        Self {
+            cookies: HashMap::new(),
+        }
+    }
+
+    fn add(&mut self, addr: IpAddress, cookie: String) {
+        self.cookies.insert(addr, cookie);
+    }
+
+    pub fn get(&self, addr: &IpAddress) -> Option<&String> {
+        self.cookies.get(addr)
+    }
+}
+
 pub struct DnsManager {
     listener_udp_v4: UdpSocket,
 
-    cookies: Arc<Mutex<HashMap<IpAddress, String>>>,
+    cookies: LockedDnsCookies,
 }
 
 impl DnsManager {
@@ -31,11 +53,11 @@ impl DnsManager {
 
         Self {
             listener_udp_v4,
-            cookies: Arc::new(Mutex::new(HashMap::new())),
+            cookies: Arc::new(Mutex::new(DnsCookies::new())),
         }
     }
 
-    pub fn cookies(&self) -> Arc<Mutex<HashMap<IpAddress, String>>> {
+    pub fn cookies(&self) -> Arc<Mutex<DnsCookies>> {
         self.cookies.clone()
     }
 
@@ -78,7 +100,7 @@ impl DnsManager {
                                     additionals: Vec::new(),
                                 };
                                 let _ = self.listener_udp_v4.send(reply.encode().unwrap().as_ref(), endpoint);
-                                self.cookies.lock().unwrap().insert(cookie.into(), q.domain_name.to_string().clone());
+                                self.cookies.lock().unwrap().add(cookie.into(), q.domain_name.to_string().clone());
                             }
                             Err(e) => error!("Unable to parse DNS request: {}", e),
                         }

@@ -1,29 +1,25 @@
-use std::collections::HashMap;
-use std::net::IpAddr;
-use std::sync::Arc;
-use std::sync::Mutex;
-
 use arti_client::DangerouslyIntoTorAddr;
 use arti_client::TorAddr;
 use arti_client::TorClient;
 use log::info;
-use smoltcp::wire::IpAddress;
+use std::net::IpAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime;
 
+use crate::dns::LockedDnsCookies;
 use crate::socket::TcpSocket;
 
 pub struct ArtiProxy {
     socket: TcpSocket,
     arti: TorClient<TokioNativeTlsRuntime>,
-    cookies: Arc<Mutex<HashMap<IpAddress, String>>>,
+    cookies: LockedDnsCookies,
 }
 
 impl ArtiProxy {
     pub fn new(
         socket: TcpSocket,
         arti: TorClient<TokioNativeTlsRuntime>,
-        cookies: Arc<Mutex<HashMap<IpAddress, String>>>,
+        cookies: LockedDnsCookies,
     ) -> Self {
         Self {
             socket,

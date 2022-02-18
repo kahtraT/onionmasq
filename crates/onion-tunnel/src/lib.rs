@@ -6,7 +6,7 @@ mod socket;
 
 use arti_client::{TorClient, TorClientConfig};
 use device::VirtualDevice;
-use dns::DnsManager;
+use dns::{DnsManager, LockedDnsCookies};
 use log::{debug, info};
 use proxy::ArtiProxy;
 use smoltcp::{
@@ -15,7 +15,7 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     sync::{Arc, Mutex},
 };
 use tor_rtcompat::tokio::TokioNativeTlsRuntime;
@@ -27,6 +27,7 @@ pub struct OnionTunnel {
     iface_name: String,
     iface: Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>,
     arti: TorClient<TokioNativeTlsRuntime>,
+    dns_cookies: Option<LockedDnsCookies>,
 }
 
 impl OnionTunnel {
@@ -59,6 +60,7 @@ impl OnionTunnel {
             iface_fd,
             iface_name: iface_name.to_string(),
             iface,
+            dns_cookies: None,
         }
     }
 
@@ -71,18 +73,27 @@ impl OnionTunnel {
         }
     }
 
-    fn proxy(&mut self, socket: TcpSocket, cookies: Arc<Mutex<HashMap<IpAddress, String>>>) {
-        let mut proxy = ArtiProxy::new(socket, self.arti.clone(), cookies);
+    fn proxy(&mut self, socket: TcpSocket) {
+        let mut proxy = ArtiProxy::new(
+            socket,
+            self.arti.clone(),
+            self.dns_cookies.as_ref().unwrap().clone(),
+        );
         tokio::spawn(async move { proxy.start().await });
+    }
+
+    fn dns(&mut self) {
+        // Spawn the DNS manager service.
+        let mut dns_manager = DnsManager::new(self.iface.clone());
+        self.dns_cookies = Some(dns_manager.cookies());
+        tokio::spawn(async move { dns_manager.start().await });
     }
 
     pub async fn start(&mut self) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
 
         // Spawn the DNS manager service.
-        let mut dns_manager = DnsManager::new(self.iface.clone());
-        let cookies = dns_manager.cookies();
-        tokio::spawn(async move { dns_manager.start().await });
+        self.dns();
 
         loop {
             let timestamp = smoltcp::time::Instant::now();
@@ -96,7 +107,7 @@ impl OnionTunnel {
             while let Some(packet) = packets.pop_front() {
                 if let Some(tcp_socket) = Parser::parse(packet.clone()).take() {
                     let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
-                    self.proxy(socket, cookies.clone());
+                    self.proxy(socket);
                 }
                 self.iface.lock().unwrap().device_mut().put_packet(packet);
             }

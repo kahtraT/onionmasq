@@ -1,5 +1,4 @@
 use std::{
-    net::IpAddr,
     pin::Pin,
     sync::{Arc, Mutex},
     task::{Context, Poll},
