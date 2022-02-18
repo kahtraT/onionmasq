@@ -4,6 +4,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use bytes::Bytes;
 use futures::stream::StreamExt;
 use log::{error, info};
 use smoltcp::{
@@ -46,23 +47,32 @@ impl DnsCookies {
 
 pub struct DnsManager {
     listener_udp_v4: UdpSocket,
+    listener_udp_v6: UdpSocket,
     cookies: LockedDnsCookies,
 }
 
 impl DnsManager {
     pub fn new(iface: crate::socket::IFace) -> Self {
+        Self {
+            listener_udp_v4: DnsManager::new_udp_listener(&iface, IpAddress::v4(10, 42, 42, 53)),
+            listener_udp_v6: DnsManager::new_udp_listener(
+                &iface,
+                IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 53),
+            ),
+            cookies: Arc::new(Mutex::new(DnsCookies::new())),
+        }
+    }
+
+    fn new_udp_listener(iface: &crate::socket::IFace, bind_addr: IpAddress) -> UdpSocket {
         let rx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
 
         let socket = smoltcp::socket::UdpSocket::new(rx_buffer, tx_buffer);
 
-        let mut listener_udp_v4 = UdpSocket::new(iface, socket);
-        listener_udp_v4.bind(IpAddress::v4(10, 42, 42, 53), 53);
+        let mut listener = UdpSocket::new(iface.clone(), socket);
+        listener.bind(bind_addr, 53);
 
-        Self {
-            listener_udp_v4,
-            cookies: Arc::new(Mutex::new(DnsCookies::new())),
-        }
+        listener
     }
 
     pub fn cookies(&self) -> Arc<Mutex<DnsCookies>> {
@@ -103,6 +113,20 @@ impl DnsManager {
         }
     }
 
+    fn decode_and_answer(&mut self, payload: Bytes) -> Option<dns_message_parser::Dns> {
+        let ret = dns_message_parser::Dns::decode(payload);
+        match ret {
+            Ok(p) => {
+                info!("DNS question: {}", p);
+                Some(self.build_answer(&p))
+            }
+            Err(e) => {
+                error!("Unable to parse DNS request: {}", e);
+                None
+            }
+        }
+    }
+
     pub async fn start(&mut self) {
         info!("Starting DNS manager");
 
@@ -110,14 +134,16 @@ impl DnsManager {
             tokio::select! {
                 r = self.listener_udp_v4.next() => match r {
                     Some((payload, endpoint)) => {
-                        let ret = dns_message_parser::Dns::decode(payload);
-                        match ret {
-                            Ok(p) => {
-                                info!("DNS Question: {} from {}", p, endpoint);
-                                let reply = self.build_answer(&p);
-                                let _ = self.listener_udp_v4.send(reply.encode().unwrap().as_ref(), endpoint);
-                            }
-                            Err(e) => error!("Unable to parse DNS request: {}", e),
+                        if let Some(reply) = self.decode_and_answer(payload) {
+                            let _ = self.listener_udp_v4.send(reply.encode().unwrap().as_ref(), endpoint);
+                        }
+                    }
+                    None => break,
+                },
+                r = self.listener_udp_v6.next() => match r {
+                    Some((payload, endpoint)) => {
+                        if let Some(reply) = self.decode_and_answer(payload) {
+                            let _ = self.listener_udp_v6.send(reply.encode().unwrap().as_ref(), endpoint);
                         }
                     }
                     None => break,
