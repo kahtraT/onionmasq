@@ -41,9 +41,9 @@ impl ArtiProxy {
             tor_addr = (ip_addr, dest.1).into_tor_addr_dangerously();
         }
 
-        info!("Connecting to: {:?}", dest);
-        let mut arti_stream = self.arti.connect(tor_addr.unwrap()).await.unwrap();
-        info!("Connected to: {:?}", dest);
+        info!("Connecting to: {:?}", tor_addr.as_ref().unwrap());
+        let mut arti_stream = self.arti.connect(tor_addr.as_ref().unwrap()).await.unwrap();
+        info!("Connected to: {:?}", tor_addr.as_ref().unwrap());
 
         loop {
             let mut arti_buf = Vec::new();

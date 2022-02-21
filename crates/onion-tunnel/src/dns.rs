@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    net::Ipv4Addr,
+    net::{Ipv4Addr, IpAddr},
     sync::{Arc, Mutex},
 };
 
@@ -17,7 +17,10 @@ use crate::socket::UdpSocket;
 pub type LockedDnsCookies = Arc<Mutex<DnsCookies>>;
 
 pub struct DnsCookies {
-    cookies: HashMap<IpAddress, String>,
+    cookies: HashMap<IpAddr, String>,
+    // Reverse cookie. This is so when we get a new hostname, we can quickly learn if we have it in
+    // the cookie hashmap or not. XXX: This is not optimal.
+    rev_cookies: HashMap<String, IpAddr>,
     next_v4_cookie: Ipv4Addr,
 }
 
@@ -25,12 +28,28 @@ impl DnsCookies {
     fn new() -> Self {
         Self {
             cookies: HashMap::new(),
-            next_v4_cookie: Ipv4Addr::new(1, 0, 0, 0),
+            rev_cookies: HashMap::new(),
+            next_v4_cookie: Ipv4Addr::new(1, 0, 0, 1),
         }
     }
 
-    fn next_v4(&mut self, cookie: String) -> Ipv4Addr {
-        self.cookies.insert(self.next_v4_cookie.into(), cookie);
+    fn next_v4(&mut self, h: String) -> Ipv4Addr {
+        let mut hostname = h.clone();
+        if hostname.ends_with('.') {
+            hostname.pop();
+        }
+
+        if let Some(ip) = self.rev_cookies.get(&hostname) {
+            match ip {
+                IpAddr::V4(v4) => return v4.clone(),
+                _ => (),
+            }
+        }
+
+        info!("Added hostname cookie: {} -> {}", self.next_v4_cookie, hostname);
+        self.cookies.insert(self.next_v4_cookie.into(), hostname.clone());
+        self.rev_cookies.insert(hostname, self.next_v4_cookie.into());
+
         let current = self.next_v4_cookie;
 
         // XXX: This is obviously problematic, it needs to be bounded.
@@ -41,7 +60,7 @@ impl DnsCookies {
     }
 
     pub fn get(&self, addr: &IpAddress) -> Option<&String> {
-        self.cookies.get(addr)
+        self.cookies.get(&addr.clone().into())
     }
 }
 
@@ -95,10 +114,10 @@ impl DnsManager {
         let flags = dns_message_parser::Flags {
             qr: true,
             opcode: dns_message_parser::Opcode::Query,
-            aa: true,
+            aa: false,
             tc: false,
             rd: true,
-            ra: false,
+            ra: true,
             ad: false,
             cd: false,
             rcode: dns_message_parser::RCode::NoError,
@@ -106,10 +125,10 @@ impl DnsManager {
         dns_message_parser::Dns {
             id: query.id,
             flags,
-            questions: Vec::new(),
+            questions: query.questions.clone(),
             answers: vec![rr],
-            authorities: Vec::new(),
-            additionals: Vec::new(),
+            authorities: query.authorities.clone(),
+            additionals: query.additionals.clone(),
         }
     }
 
