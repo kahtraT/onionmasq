@@ -99,6 +99,10 @@ impl DnsManager {
     }
 
     fn build_answer(&self, query: &dns_message_parser::Dns) -> dns_message_parser::Dns {
+        // XXX: This doesn't handle:
+        //      - Multiple Questions
+        //      - IPv6
+        //      - Additionnals
         let q = query.questions.get(0).unwrap();
         let cookie = self
             .cookies
