@@ -120,7 +120,7 @@ impl AsyncRead for TcpSocket {
     ) -> Poll<std::io::Result<()>> {
         self.with(|s| match s.can_recv() {
             true => {
-                let rbuf = s.recv(|b| (b.len(), b));
+                let rbuf = s.recv(|b| (buf.remaining(), b));
                 match rbuf {
                     Err(e) => {
                         return Poll::Ready(Err(std::io::Error::new(
