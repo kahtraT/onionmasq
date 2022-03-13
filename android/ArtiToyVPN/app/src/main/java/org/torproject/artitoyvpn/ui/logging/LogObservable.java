@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel;
 
 import org.torproject.artitoyvpn.utils.Utils;
 
-import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.Locale;
 

@@ -9,9 +9,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.torproject.artitoyvpn.databinding.LogItemBinding;
 
-import java.util.ArrayList;
 import java.util.LinkedList;
-import java.util.Locale;
 
 
 /**
