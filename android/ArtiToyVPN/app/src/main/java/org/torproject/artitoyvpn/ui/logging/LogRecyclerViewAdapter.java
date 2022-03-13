@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.torproject.artitoyvpn.databinding.LogItemBinding;
 
 import java.util.ArrayList;
+import java.util.LinkedList;
 import java.util.Locale;
 
 
@@ -20,10 +21,10 @@ public class LogRecyclerViewAdapter extends RecyclerView.Adapter<LogRecyclerView
 
     private static final String TAG = LogRecyclerViewAdapter.class.getName();
     private boolean showTimestamps = true;
-    private ArrayList<LogItem> logItems;
+    private LinkedList<LogItem> logItems;
 
     public LogRecyclerViewAdapter() {
-        logItems = new ArrayList<>();
+        logItems = new LinkedList<>();
     }
 
     public void setShowTimeStamps(boolean show) {
@@ -57,7 +58,7 @@ public class LogRecyclerViewAdapter extends RecyclerView.Adapter<LogRecyclerView
         return logItems.size();
     }
 
-    public void updateList(ArrayList<LogItem> list) {
+    public void updateList(LinkedList<LogItem> list) {
         this.logItems = list;
     }
 
