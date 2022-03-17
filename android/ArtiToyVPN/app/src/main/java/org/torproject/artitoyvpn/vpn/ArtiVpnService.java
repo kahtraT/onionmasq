@@ -12,6 +12,7 @@ import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 
+import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 
 import java.io.IOException;
@@ -24,6 +25,9 @@ public class ArtiVpnService extends VpnService {
     Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
+
+    /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
+    private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
 
     private final IBinder binder = new ArtiVpnServiceBinder();
     public class ArtiVpnServiceBinder extends Binder {
@@ -69,6 +73,7 @@ public class ArtiVpnService extends VpnService {
     public void onDestroy() {
         super.onDestroy();
         notificationManager.cancelNotifications();
+        StreamCapture.getInstance().closeIgnoreException();
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {
             VpnStatusObservable.update(STOPPED);
         }
@@ -85,6 +90,7 @@ public class ArtiVpnService extends VpnService {
     }
 
     private void closeFd() {
+        StreamCapture.getInstance().closeIgnoreException();
         try {
             if (fd != null)
                 fd.close();
@@ -114,8 +120,9 @@ public class ArtiVpnService extends VpnService {
     private void establishVpn() {
         try {
             Builder builder = prepareVpnProfile();
-            fd = builder.establish();
-
+            StreamCapture.initPacketUtils(getApplicationContext());
+            StreamCapture.setMTU(1500);
+            fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
             //TODO pass file descriptor to arti
 
             VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
