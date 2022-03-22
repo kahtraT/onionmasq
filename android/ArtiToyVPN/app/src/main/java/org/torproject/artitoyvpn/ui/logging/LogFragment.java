@@ -37,11 +37,11 @@ public class LogFragment extends Fragment {
 
         final RecyclerView logList = binding.logList;
 
-        LinearLayoutManager layoutManager = new LinearLayoutManager(this.getContext());
+        LinearLayoutManager layoutManager = new LinearLayoutManager(container.getContext());
         logList.setLayoutManager(layoutManager);
         recyclerViewAdapter = new LogRecyclerViewAdapter();
         logList.setAdapter(recyclerViewAdapter);
-        DividerItemDecoration dividerItemDecoration = new DividerItemDecoration(this.getContext(), layoutManager.getOrientation());
+        DividerItemDecoration dividerItemDecoration = new DividerItemDecoration(container.getContext(), layoutManager.getOrientation());
         logList.addItemDecoration(dividerItemDecoration);
 
         logViewModel.getLogListData().observe(getViewLifecycleOwner(), logItems -> recyclerViewAdapter.updateList(logItems));
