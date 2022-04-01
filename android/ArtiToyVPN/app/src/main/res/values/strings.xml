@@ -24,6 +24,6 @@
     <string name="title_dnsdaemon">DNS Deamon</string>
     <string name="title_nobody">Nobody</string>
     <string name="unknown">Unknown</string>
-    <string name="info_app_count">Total %1$s applications installed</string>
+    <string name="info_app_count">Total %1$s applications installed (%2$s selected)</string>
 
 </resources>

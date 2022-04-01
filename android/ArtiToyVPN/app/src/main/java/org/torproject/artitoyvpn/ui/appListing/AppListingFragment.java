@@ -1,6 +1,7 @@
 package org.torproject.artitoyvpn.ui.appListing;
 
 import android.os.Bundle;
+import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -48,19 +49,11 @@ public class AppListingFragment extends Fragment {
         mBinding.progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
     }
 
-    private void setAppCount(int count) {
-        mBinding.textView2.setText(getString(R.string.info_app_count, String.valueOf(count)));
+    private void setAppCount(Pair<Integer,Integer> totalAndSelected) {
+        mBinding.textView2.setText(getString(R.string.info_app_count, String.valueOf(totalAndSelected.first), String.valueOf(totalAndSelected.second)));
     }
 
     private void setItemChange(int pos) {
         appListAdapter.notifyItemChanged(pos);
     }
-
-    /*@Override
-    public void onActivityCreated(@Nullable Bundle savedInstanceState) {
-        super.onActivityCreated(savedInstanceState);
-        mViewModel = new ViewModelProvider(this).get(AppListingViewModel.class);
-    }*/
-
-
 }

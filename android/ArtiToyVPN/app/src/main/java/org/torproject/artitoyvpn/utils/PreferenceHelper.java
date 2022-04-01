@@ -11,11 +11,8 @@ public class PreferenceHelper {
     private final String selectedAppSetName = "selectedAppSet";
     SharedPreferences sharedPreferences;
 
-    /**
-     * @param applicationContext Application context is expected, avoid activity context if possible.
-     */
-    public PreferenceHelper(Context applicationContext) {
-        sharedPreferences = applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
+    public PreferenceHelper(Context context) {
+        sharedPreferences = context.getApplicationContext().getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
     }
 
     public Set<String> getSelectedApps() {

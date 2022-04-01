@@ -1,6 +1,5 @@
 package org.torproject.artitoyvpn.ui.appListing;
 
-import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 class AppListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-    private List<DataItem> items = new ArrayList<>();
+    private final List<DataItem> items = new ArrayList<>();
     private final AppListingViewModel viewModel;
     private final int rowTypeHeader = 0;
     private final int rowTypeAppItem = 1;
@@ -56,18 +55,11 @@ class AppListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return items.get(position).packageName == null ? rowTypeHeader : rowTypeAppItem;
     }
 
-    public void setData(Pair<Boolean, List<DataItem>> data) {
-//        items.clear();
-//        DataItem header = DataItem.createHeaderItem(data.first);
-//        items.add(header);
-//        items.addAll(data.second);
-//        notifyDataSetChanged();
-        DataItem header = DataItem.createHeaderItem(data.first);
-        items = data.second;
-        items.add(0, header);
+    public void setData(List<DataItem> data) {
+        items.clear();
+        items.addAll(data);
         notifyDataSetChanged();
     }
-
 
     class AppListViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
         private final ItemAppsBinding mBinding;

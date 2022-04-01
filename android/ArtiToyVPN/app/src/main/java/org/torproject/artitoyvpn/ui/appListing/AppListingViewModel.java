@@ -23,11 +23,10 @@ import java.util.Set;
  * View model fom App list fragment. Used AndroidViewModel as context is required.
  */
 public class AppListingViewModel extends AndroidViewModel {
-    private final MutableLiveData<Pair<Boolean, List<DataItem>>> appList = new MutableLiveData<>();
-    private final MutableLiveData<Integer> installedAppCount = new MutableLiveData<>();
+    private final MutableLiveData<List<DataItem>> appList = new MutableLiveData<>();
+    private final MutableLiveData<Pair<Integer, Integer>> installedAppCount = new MutableLiveData<>();
     private final MutableLiveData<Integer> itemChanged = new MutableLiveData<>();
     private final MutableLiveData<Boolean> isLoading = new MutableLiveData<>();
-    private final MutableLiveData<Boolean> isAllAppsSelected = new MutableLiveData<>();
     private PreferenceHelper preferenceHelper;
 
     public AppListingViewModel(@NonNull Application application) {
@@ -49,21 +48,22 @@ public class AppListingViewModel extends AndroidViewModel {
                 int appUID = appInfos.get(i).uid;
                 String packageName = appInfos.get(i).packageName;
                 boolean isAppSelected = selectedApps.contains(packageName);
-                list.add(DataItem.createAppItem(appName, appIcon,appUID, packageName ,isAppSelected));
+                list.add(DataItem.createAppItem(appName, appIcon, appUID, packageName, isAppSelected));
 
                 //if one of the app installed is not selected, we mark all app selected checkbox false.
-                if (!isAppSelected){
+                if (!isAppSelected) {
                     isAllAppsSelected = false;
                 }
             }
-            installedAppCount.postValue(appInfos.size());
+            installedAppCount.postValue(new Pair<>(appInfos.size(), selectedApps.size()));
             isLoading.postValue(false);
             Collections.sort(list);
-            appList.postValue(new Pair<>(isAllAppsSelected, list));
+            list.add(0, DataItem.createHeaderItem(isAllAppsSelected));
+            appList.postValue(list);
         }).start();
     }
 
-    public LiveData<Pair<Boolean, List<DataItem>>> getList() {
+    public LiveData<List<DataItem>> getList() {
         return appList;
     }
 
@@ -75,34 +75,38 @@ public class AppListingViewModel extends AndroidViewModel {
         return isLoading;
     }
 
-    public LiveData<Integer> getAppCount() {
+    public LiveData<Pair<Integer, Integer>> getAppCount() {
         return installedAppCount;
     }
 
     public void rowClicked(int pos, boolean checked) {
-        appList.getValue().second.get(pos).isSelected = checked;
+        appList.getValue().get(pos).isSelected = checked;
         itemChanged.setValue(pos);
-        saveUserSelection();
+        updateUserSelection();
     }
 
     public void selectAllRowClicked(boolean checked) {
-        List<DataItem> allApps = appList.getValue().second;
+        List<DataItem> allApps = appList.getValue();
         for (int i = 0; i < allApps.size(); i++) {
             allApps.get(i).isSelected = checked;
         }
-        appList.setValue(new Pair<>(checked, allApps));
-        saveUserSelection();
+        appList.setValue(allApps);
+        updateUserSelection();
     }
 
 
-    private void saveUserSelection() {
-        List<DataItem> allApps = appList.getValue().second;
+    private void updateUserSelection() {
+        List<DataItem> allAppsWithHeader = appList.getValue();
         HashSet<String> allAppsSet = new HashSet<>();
-        for (int i = 0; i < allApps.size(); i++) {
-            if (allApps.get(i).packageName != null && allApps.get(i).isSelected) {
-                allAppsSet.add(allApps.get(i).packageName);
+        for (int i = 0; i < allAppsWithHeader.size(); i++) {
+            if (allAppsWithHeader.get(i).packageName != null && allAppsWithHeader.get(i).isSelected) {
+                allAppsSet.add(allAppsWithHeader.get(i).packageName);
             }
         }
+
+        //we have to subtract header row
+        int totalAppsInstalled = allAppsWithHeader.size() - 1;
+        installedAppCount.postValue(new Pair<>(totalAppsInstalled, allAppsSet.size()));
         preferenceHelper.setSelectedApps(allAppsSet);
     }
 
