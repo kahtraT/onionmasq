@@ -4,21 +4,21 @@ use arti_client::TorClient;
 use log::info;
 use std::net::IpAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tor_rtcompat::tokio::TokioNativeTlsRuntime;
 
 use crate::dns::LockedDnsCookies;
+use crate::runtime::OnionTunnelArtiRuntime;
 use crate::socket::TcpSocket;
 
 pub struct ArtiProxy {
     socket: TcpSocket,
-    arti: TorClient<TokioNativeTlsRuntime>,
+    arti: TorClient<OnionTunnelArtiRuntime>,
     cookies: LockedDnsCookies,
 }
 
 impl ArtiProxy {
     pub fn new(
         socket: TcpSocket,
-        arti: TorClient<TokioNativeTlsRuntime>,
+        arti: TorClient<OnionTunnelArtiRuntime>,
         cookies: LockedDnsCookies,
     ) -> Self {
         Self {

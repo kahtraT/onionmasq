@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    net::{Ipv4Addr, IpAddr},
+    net::{IpAddr, Ipv4Addr},
     sync::{Arc, Mutex},
 };
 
@@ -46,9 +46,14 @@ impl DnsCookies {
             }
         }
 
-        info!("Added hostname cookie: {} -> {}", self.next_v4_cookie, hostname);
-        self.cookies.insert(self.next_v4_cookie.into(), hostname.clone());
-        self.rev_cookies.insert(hostname, self.next_v4_cookie.into());
+        info!(
+            "Added hostname cookie: {} -> {}",
+            self.next_v4_cookie, hostname
+        );
+        self.cookies
+            .insert(self.next_v4_cookie.into(), hostname.clone());
+        self.rev_cookies
+            .insert(hostname, self.next_v4_cookie.into());
 
         let current = self.next_v4_cookie;
 

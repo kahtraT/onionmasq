@@ -2,6 +2,7 @@ mod device;
 mod dns;
 mod parser;
 mod proxy;
+mod runtime;
 mod socket;
 
 use arti_client::{TorClient, TorClientConfig};
@@ -9,6 +10,7 @@ use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
 use log::{debug, info};
 use proxy::ArtiProxy;
+use runtime::OnionTunnelArtiRuntime;
 use smoltcp::{
     iface::{Interface, InterfaceBuilder, Routes},
     phy::{Medium, TunTapInterface},
@@ -18,7 +20,6 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
-use tor_rtcompat::tokio::TokioNativeTlsRuntime;
 
 use crate::{parser::Parser, socket::TcpSocket};
 
@@ -26,7 +27,7 @@ pub struct OnionTunnel {
     iface_fd: i32,
     iface_name: String,
     iface: Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>,
-    arti: TorClient<TokioNativeTlsRuntime>,
+    arti: TorClient<OnionTunnelArtiRuntime>,
     dns_cookies: Option<LockedDnsCookies>,
 }
 
@@ -46,7 +47,8 @@ impl OnionTunnel {
             .any_ip(true);
 
         let config = TorClientConfig::default();
-        let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
+        //let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
+        let rt = OnionTunnelArtiRuntime::new();
         let arti_builder = TorClient::with_runtime(rt).config(config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 

@@ -1274,6 +1274,7 @@ name = "onion-tunnel"
 version = "0.1.0"
 dependencies = [
  "arti-client",
+ "async-trait",
  "bytes",
  "dns-message-parser",
  "futures",
