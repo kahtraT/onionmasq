@@ -47,7 +47,6 @@ impl OnionTunnel {
             .any_ip(true);
 
         let config = TorClientConfig::default();
-        //let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
         let rt = OnionTunnelArtiRuntime::new();
         let arti_builder = TorClient::with_runtime(rt).config(config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
