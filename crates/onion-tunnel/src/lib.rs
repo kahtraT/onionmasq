@@ -47,9 +47,8 @@ impl OnionTunnel {
 
         let config = TorClientConfig::default();
         let rt: TokioNativeTlsRuntime = tokio::runtime::Handle::current().into();
-        let arti =
-            TorClient::create_unbootstrapped(rt, config, arti_client::BootstrapBehavior::OnDemand)
-                .expect("Unable to create Tor Client");
+        let arti_builder = TorClient::with_runtime(rt).config(config);
+        let arti = arti_builder.create_unbootstrapped().unwrap();
 
         let iface = iface_builder.finalize();
         let iface_fd = iface.device().as_raw_fd();
