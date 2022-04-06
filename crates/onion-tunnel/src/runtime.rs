@@ -6,7 +6,9 @@ use std::task::{Context, Poll};
 
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
-use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
+use tor_rtcompat::{CompoundRuntime, Runtime, TcpListener, TcpProvider};
+
+use crate::netlink::Netlink;
 
 pub type RuntimeInner = CompoundRuntime<
     ArtiRuntime,
@@ -22,9 +24,12 @@ pub struct OnionTunnelArtiRuntime {
 }
 
 impl OnionTunnelArtiRuntime {
-    pub fn new() -> Self {
+    pub async fn new() -> Self {
         let rt = ArtiRuntime::current().expect("Unable to get runtime");
-        let tcp_provider = OnionTunnelArtiTcpProvider { inner: rt.clone() };
+        let tcp_provider = OnionTunnelArtiTcpProvider {
+            netlink: Netlink::new().await,
+            inner: rt.clone(),
+        };
         Self {
             inner: CompoundRuntime::new(rt.clone(), rt.clone(), tcp_provider, rt.clone(), rt),
         }
@@ -95,6 +100,7 @@ impl tor_rtcompat::UdpProvider for OnionTunnelArtiRuntime {
 }
 
 pub struct OnionTunnelArtiTcpProvider<T> {
+    netlink: Netlink,
     // Underlying TCP provider.
     inner: T,
 }
@@ -114,41 +120,25 @@ pub struct OnionTunnelIncoming<T> {
     inner: T,
 }
 
-impl<T> TcpProvider for OnionTunnelArtiTcpProvider<T>
-where
-    T: TcpProvider,
-{
+#[async_trait::async_trait]
+impl<T: Runtime> TcpProvider for OnionTunnelArtiTcpProvider<T> {
     type TcpStream = OnionTunnelTcpStream<T::TcpStream>;
     type TcpListener = OnionTunnelTcpListener<T::TcpListener>;
 
-    fn connect<'a, 'b, 'c>(
-        &'a self,
-        addr: &'b SocketAddr,
-    ) -> Pin<Box<dyn Future<Output = IoResult<Self::TcpStream>> + Send + 'c>>
-    where
-        'a: 'c,
-        'b: 'c,
-        Self: 'c,
-    {
+    async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::TcpStream> {
         // Use the underlying TCP provider implementation to do the connection, and
         // return our wrapper around it once done.
         println!("tcp connect to {}", addr);
+        let _ = self.netlink.add_passthrough_route(&addr.ip().into()).await;
         self.inner
             .connect(addr)
             .map(move |r| r.map(|stream| OnionTunnelTcpStream { inner: stream }))
             .boxed()
+            .await
     }
 
     // This is also an async trait method (see above).
-    fn listen<'a, 'b, 'c>(
-        &'a self,
-        addr: &'b SocketAddr,
-    ) -> Pin<Box<dyn Future<Output = IoResult<Self::TcpListener>> + Send + 'c>>
-    where
-        'a: 'c,
-        'b: 'c,
-        Self: 'c,
-    {
+    async fn listen(&self, addr: &SocketAddr) -> IoResult<Self::TcpListener> {
         // Use the underlying TCP provider implementation to make the listener, and
         // return our wrapper around it once done.
         println!("tcp listen on {}", addr);
@@ -156,6 +146,7 @@ where
             .listen(addr)
             .map(|l| l.map(|listener| OnionTunnelTcpListener { inner: listener }))
             .boxed()
+            .await
     }
 }
 

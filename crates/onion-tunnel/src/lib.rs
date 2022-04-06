@@ -1,5 +1,6 @@
 mod device;
 mod dns;
+mod netlink;
 mod parser;
 mod proxy;
 mod runtime;
@@ -47,7 +48,7 @@ impl OnionTunnel {
             .any_ip(true);
 
         let config = TorClientConfig::default();
-        let rt = OnionTunnelArtiRuntime::new();
+        let rt = OnionTunnelArtiRuntime::new().await;
         let arti_builder = TorClient::with_runtime(rt).config(config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
