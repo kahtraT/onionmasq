@@ -1,6 +1,6 @@
-#!/bin/sh
+#!/bin/bash
 
-# Building the ndk is not implemented yet, this script just cross-compiles arti for now
+# Creating the jni is not implemented yet, this script just cross-compiles arti for now
 
 # If you want to speed up compilation, you can run this script with your
 # architecture as an argument:
@@ -30,31 +30,38 @@ echo "starting time: `date`"
 
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK_HOME}"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK}"
-if test ! -z "$ANDROID_NDK_ROOT"; then
-    echo Setting CARGO_TARGET environment variables.
-
-    if test -z "$NDK_HOST_TAG"; then
-        KERNEL="$(uname -s | tr '[:upper:]' '[:lower:]')"
-        ARCH="$(uname -m)"
-        NDK_HOST_TAG="$KERNEL-$ARCH"
-        echo $ARCH
-        echo $KERNEL
-        if [[ ${KERNEL} == "darwin" ]]; then
-          TOOLCHAIN_HOST="apple-darwin"
-        else
-          echo "TODO: adapt toolchain host variable for Linux and Windows"
-          TOOLCHAIN_HOST=$KERNEL
-        fi
-    fi
-
-    TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
-
-    echo $TOOLCHAIN
-    export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/bin/armv7a-linux-androideabi21-clang"
-    export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/aarch64-linux-android21-clang"
-    export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/i686-linux-android21-clang"
-    export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/x86_64-linux-android21-clang"
+if test -z "$ANDROID_NDK_ROOT"; then
+    echo "Please set \$ANDROID_NDK_ROOT environment variable"
+    exit -1
 fi
+
+echo Setting CARGO_TARGET environment variables.
+
+if test -z "$NDK_HOST_TAG"; then
+    KERNEL="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    ARCH="$(uname -m)"
+    NDK_HOST_TAG="$KERNEL-$ARCH"
+    echo $ARCH
+    echo $KERNEL
+    if [[ ${KERNEL} == "darwin" ]]; then
+        TOOLCHAIN_HOST="apple-darwin"
+    elif [[ ${KERNEL} == "linux" ]]; then
+        TOOLCHAIN_HOST=$KERNEL-gnu
+    else
+        echo "TODO: adapt toolchain host variable for Windows"
+    fi
+fi
+
+TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
+ROOT_DIR=$PWD
+BUILD_DIR=$ROOT_DIR/build
+CARGO_TARGET_DIRECTORY=$BUILD_DIR/target
+
+export CFLAGS=-D__ANDROID_API__=21
+export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/bin/armv7a-linux-androideabi21-clang"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/aarch64-linux-android21-clang"
+export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/i686-linux-android21-clang"
+export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/x86_64-linux-android21-clang"
 
 # Check if the argument is a correct architecture:
 if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then
@@ -62,15 +69,14 @@ if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then
     exit
 fi
 
-JNI_DIR=$PWD
-rm -f armeabi-v7a/*
-rm -f arm64-v8a/*
-rm -f x86/*
-rm -f x86_64/*
-mkdir -p armeabi-v7a
-mkdir -p arm64-v8a
-mkdir -p x86
-mkdir -p x86_64
+rm -rf $BUILD_DIR
+mkdir -p $BUILD_DIR/armeabi-v7a
+mkdir -p $BUILD_DIR/arm64-v8a
+mkdir -p $BUILD_DIR/x86
+mkdir -p $BUILD_DIR/x86_64
+
+# build openssl
+./build-openssl.sh $1
 
 # fix build on MacOS Catalina
 unset CPATH
@@ -92,34 +98,42 @@ fi
 
 if test -z $1 || test $1 = armeabi-v7a; then
     echo "-- cross compiling to armv7-linux-androideabi (arm) --"
-    export CFLAGS=-D__ANDROID_API__=21
     TARGET_CC=armv7a-linux-androideabi21-clang \
-    cargo +nightly-2022-02-01-$ARCH-$TOOLCHAIN_HOST build $RELEASEFLAG --target armv7-linux-androideabi
-    cp target/armv7-linux-androideabi/$RELEASE/libarti.a $JNI_DIR/armeabi-v7a
+    OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/armeabi-v7a \
+    OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/armeabi-v7a \
+    CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
+    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target armv7-linux-androideabi
+    cp $CARGO_TARGET_DIRECTORY/armv7-linux-androideabi/$RELEASE/onionmasq $BUILD_DIR/armeabi-v7a
 fi
 
 if test -z $1 || test $1 = arm64-v8a; then
     echo "-- cross compiling to aarch64-linux-android (arm64) --"
-    export CFLAGS=-D__ANDROID_API__=21
     TARGET_CC=aarch64-linux-android21-clang \
-    cargo +nightly-2022-02-01-$ARCH-$TOOLCHAIN_HOST build $RELEASEFLAG --target aarch64-linux-android
-    cp target/aarch64-linux-android/$RELEASE/libarti.a $JNI_DIR/arm64-v8a
+    OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/arm64-v8a \
+    OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/arm64-v8a \
+    CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
+    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target aarch64-linux-android
+    cp $CARGO_TARGET_DIRECTORY/aarch64-linux-android/$RELEASE/onionmasq $BUILD_DIR/arm64-v8a
 fi
 
 if test -z $1 || test $1 = x86; then
     echo "-- cross compiling to i686-linux-android (x86) --"
-    export CFLAGS=-D__ANDROID_API__=21
     TARGET_CC=i686-linux-android21-clang \
-    cargo +nightly-2022-02-01-$ARCH-$TOOLCHAIN_HOST  build $RELEASEFLAG --target i686-linux-android
-    cp target/i686-linux-android/$RELEASE/libarti.a $JNI_DIR/x86
+    OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86 \
+    OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86 \
+    CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
+    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target i686-linux-android
+    cp $CARGO_TARGET_DIRECTORY/i686-linux-android/$RELEASE/onionmasq $BUILD_DIR/x86
 fi
 
 if test -z $1 || test $1 = x86_64; then
     echo "-- cross compiling to x86_64-linux-android (x86_64) --"
-    export CFLAGS=-D__ANDROID_API__=21
     TARGET_CC=x86_64-linux-android21-clang \
-    cargo +nightly-2022-02-01-$ARCH-$TOOLCHAIN_HOST  build $RELEASEFLAG --target x86_64-linux-android
-    cp target/x86_64-linux-android/$RELEASE/libarti.a $JNI_DIR/x86_64
+    OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86_64 \
+    OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86_64 \
+    CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
+    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target x86_64-linux-android
+    cp $CARGO_TARGET_DIRECTORY/x86_64-linux-android/$RELEASE/onionmasq $BUILD_DIR/x86_64
 fi
 
 echo TODO: -- ndk-build --
