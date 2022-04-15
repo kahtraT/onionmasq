@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 
 OPENSSL_VERSION=1.1.1n
 
@@ -6,12 +6,20 @@ API_LEVEL=21
 ROOT_DIR=`pwd`
 OUT_DIR=$ROOT_DIR/external/openssl/out
 BUILD_DIR=$ROOT_DIR/external/openssl/build/android
-BUILD_TARGETS="armeabi-v7a arm64-v8a x86 x86_64"
 
- if [ ! ${ANDROID_NDK} ]; then
-     echo "Error: Please set ANDROID_NDK environment variable"
-     exit 1
- fi
+if [[ -z $1 ]]; then
+    BUILD_TARGETS="armeabi-v7a arm64-v8a x86 x86_64"
+else
+    BUILD_TARGETS=$1
+fi
+
+if [[ -z ${ANDROID_NDK} ]]; then
+    echo "Error: Please set ANDROID_NDK environment variable"
+    exit 1
+fi
+
+echo "creating openssl libs"
+echo "specified targets: $BUILD_TARGETS"
 
 cd  $ROOT_DIR/external/openssl
 ##### remove output-directory #####
