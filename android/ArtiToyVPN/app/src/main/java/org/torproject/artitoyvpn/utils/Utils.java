@@ -7,8 +7,8 @@ import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.viewbinding.BuildConfig;
 
+import org.torproject.artitoyvpn.BuildConfig;
 import org.torproject.artitoyvpn.R;
 
 import java.text.SimpleDateFormat;

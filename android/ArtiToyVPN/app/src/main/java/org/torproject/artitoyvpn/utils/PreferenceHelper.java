@@ -15,8 +15,12 @@ public class PreferenceHelper {
         sharedPreferences = context.getApplicationContext().getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
     }
 
+    /**
+     *
+     * @return A Set of strings if selection is done(all selected, some selected or none selected), null otherwise().
+     */
     public Set<String> getSelectedApps() {
-        return sharedPreferences.getStringSet(selectedAppSetName, new HashSet<>());
+        return sharedPreferences.getStringSet(selectedAppSetName, null);
     }
 
     //apply is important, otherwise this may freeze the main thread for few millis.

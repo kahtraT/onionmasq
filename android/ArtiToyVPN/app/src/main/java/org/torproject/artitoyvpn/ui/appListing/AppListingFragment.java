@@ -13,8 +13,11 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.google.android.material.snackbar.Snackbar;
+
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.AppListingFragmentBinding;
+import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 
 public class AppListingFragment extends Fragment {
     private AppListingViewModel mViewModel;
@@ -36,10 +39,13 @@ public class AppListingFragment extends Fragment {
         DividerItemDecoration dividerItemDecoration = new DividerItemDecoration(requireContext(), layoutManager.getOrientation());
         mBinding.appList.addItemDecoration(dividerItemDecoration);
 
+
         mViewModel.getList().observe(getViewLifecycleOwner(), appListAdapter::setData);
         mViewModel.isLoading().observe(getViewLifecycleOwner(), this::toggleProgressBar);
         mViewModel.getAppCount().observe(getViewLifecycleOwner(), this::setAppCount);
         mViewModel.getItemChanged().observe(getViewLifecycleOwner(), this::setItemChange);
+        mViewModel.getRestartVpnHeadsUp().observe(getViewLifecycleOwner(), (unused) -> showVpnRestartSnack());
+        VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> mViewModel.setVpnStatus(status));
 
 
         return mBinding.getRoot();
@@ -49,11 +55,15 @@ public class AppListingFragment extends Fragment {
         mBinding.progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
     }
 
-    private void setAppCount(Pair<Integer,Integer> totalAndSelected) {
+    private void setAppCount(Pair<Integer, Integer> totalAndSelected) {
         mBinding.textView2.setText(getString(R.string.info_app_count, String.valueOf(totalAndSelected.first), String.valueOf(totalAndSelected.second)));
     }
 
     private void setItemChange(int pos) {
         appListAdapter.notifyItemChanged(pos);
+    }
+
+    private void showVpnRestartSnack() {
+        Snackbar.make(mBinding.appListingRoot, "Restart VPN to make new selection effective", Snackbar.LENGTH_LONG).show();
     }
 }

@@ -12,6 +12,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,7 +28,11 @@ public class AppListingViewModel extends AndroidViewModel {
     private final MutableLiveData<Pair<Integer, Integer>> installedAppCount = new MutableLiveData<>();
     private final MutableLiveData<Integer> itemChanged = new MutableLiveData<>();
     private final MutableLiveData<Boolean> isLoading = new MutableLiveData<>();
+    private final MutableLiveData<Void> showVpnRestartRequiredMessage = new MutableLiveData<>();
     private PreferenceHelper preferenceHelper;
+
+    //We need this to show the restart required snack.
+    private boolean isVpnConnected = false;
 
     public AppListingViewModel(@NonNull Application application) {
         super(application);
@@ -47,7 +52,7 @@ public class AppListingViewModel extends AndroidViewModel {
                 Drawable appIcon = appInfos.get(i).loadIcon(pm);
                 int appUID = appInfos.get(i).uid;
                 String packageName = appInfos.get(i).packageName;
-                boolean isAppSelected = selectedApps.contains(packageName);
+                boolean isAppSelected = selectedApps != null && selectedApps.contains(packageName);
                 list.add(DataItem.createAppItem(appName, appIcon, appUID, packageName, isAppSelected));
 
                 //if one of the app installed is not selected, we mark all app selected checkbox false.
@@ -55,7 +60,10 @@ public class AppListingViewModel extends AndroidViewModel {
                     isAllAppsSelected = false;
                 }
             }
-            installedAppCount.postValue(new Pair<>(appInfos.size(), selectedApps.size()));
+
+            int selectedAppsSize = selectedApps != null ? selectedApps.size() : appInfos.size();
+
+            installedAppCount.postValue(new Pair<>(appInfos.size(), selectedAppsSize));
             isLoading.postValue(false);
             Collections.sort(list);
             list.add(0, DataItem.createHeaderItem(isAllAppsSelected));
@@ -77,6 +85,10 @@ public class AppListingViewModel extends AndroidViewModel {
 
     public LiveData<Pair<Integer, Integer>> getAppCount() {
         return installedAppCount;
+    }
+
+    public LiveData<Void> getRestartVpnHeadsUp() {
+        return showVpnRestartRequiredMessage;
     }
 
     public void rowClicked(int pos, boolean checked) {
@@ -108,9 +120,16 @@ public class AppListingViewModel extends AndroidViewModel {
         int totalAppsInstalled = allAppsWithHeader.size() - 1;
         installedAppCount.postValue(new Pair<>(totalAppsInstalled, allAppsSet.size()));
         preferenceHelper.setSelectedApps(allAppsSet);
+
+        if (isVpnConnected) {
+            showVpnRestartRequiredMessage.setValue(null);
+        }
     }
 
 
+    public void setVpnStatus(VpnStatusObservable.Status status) {
+        isVpnConnected = status == VpnStatusObservable.Status.RUNNING;
+    }
 }
 
 
