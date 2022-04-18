@@ -88,5 +88,5 @@ do
     cp -R $DESTDIR/usr/local/include/* $OUT_DIR/inc/$build_target
     mkdir -p $OUT_DIR/lib/$build_target
     cp -R $DESTDIR/usr/local/lib/*.so.1.1 $OUT_DIR/lib/$build_target
-    find $OUT_DIR/lib/$build_target/. -type f -exec rename 's/.so.1.1/.so/' '{}' \;
+    find $OUT_DIR/lib/$build_target/. -type f -exec bash -c 'mv "$0" "${0%\.so.1.1}.so"' {} \;
 done
