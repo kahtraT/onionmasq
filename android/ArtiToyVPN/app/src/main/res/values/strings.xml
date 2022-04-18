@@ -3,6 +3,7 @@
     <string name="title_home">Home</string>
     <string name="title_dashboard">Dashboard</string>
     <string name="title_logs">Logs</string>
+    <string name="title_app_list">App List</string>
     <string name="start">Start VPN</string>
     <string name="stop">Stop VPN</string>
     <string name="state_description_off">VPN is off</string>
@@ -23,4 +24,6 @@
     <string name="title_dnsdaemon">DNS Deamon</string>
     <string name="title_nobody">Nobody</string>
     <string name="unknown">Unknown</string>
+    <string name="info_app_count">Total %1$s applications installed (%2$s selected)</string>
+
 </resources>

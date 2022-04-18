@@ -16,4 +16,12 @@
         android:name="org.torproject.artitoyvpn.ui.logging.LogFragment"
         android:label="@string/title_logs"
         tools:layout="@layout/fragment_log" />
+
+
+    <fragment
+        android:id="@+id/navigation_app_list"
+        android:name="org.torproject.artitoyvpn.ui.appListing.AppListingFragment"
+        android:label="Installed Applications"
+        tools:layout="@layout/app_listing_fragment" />
+
 </navigation>

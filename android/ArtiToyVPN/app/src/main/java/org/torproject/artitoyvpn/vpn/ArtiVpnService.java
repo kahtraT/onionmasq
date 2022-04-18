@@ -5,6 +5,7 @@ import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
 import android.app.Notification;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Binder;
 import android.os.Build;
@@ -13,9 +14,12 @@ import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 
 import org.torproject.artitoyvpn.capture.StreamCapture;
+import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 
 import java.io.IOException;
+import java.util.Set;
 
 public class ArtiVpnService extends VpnService {
     static final String TAG = ArtiVpnService.class.getSimpleName();
@@ -101,6 +105,7 @@ public class ArtiVpnService extends VpnService {
 
     private Builder prepareVpnProfile() {
         Builder builder = new Builder();
+        applyAppFilter(builder);
         builder.setSession("Arti dummy session");
         builder.addRoute("0.0.0.0", 0);
         builder.addRoute("::",0);
@@ -134,4 +139,27 @@ public class ArtiVpnService extends VpnService {
         }
     }
 
+    /**
+     * Adds selected app into 'allowed apps' for current vpn connection. Only selected apps will use VPN.
+     * @param builder VPN Builder
+     */
+    private void applyAppFilter(Builder builder){
+        PreferenceHelper helper = new PreferenceHelper(getApplicationContext());
+        Set<String> selectedApps = helper.getSelectedApps();
+
+        if (selectedApps == null){
+            //No selection done, so we allow all apps.
+            return;
+        }
+
+        PackageManager packageManager = getPackageManager();
+        for (String appPackage: selectedApps){
+            try {
+                packageManager.getPackageInfo(appPackage, 0);
+                builder.addAllowedApplication(appPackage);
+            } catch (PackageManager.NameNotFoundException e) {
+                // The app is selected but isn't installed anymore.
+            }
+        }
+    }
 }
