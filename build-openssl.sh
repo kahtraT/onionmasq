@@ -6,6 +6,7 @@ API_LEVEL=21
 ROOT_DIR=`pwd`
 OUT_DIR=$ROOT_DIR/external/openssl/out
 BUILD_DIR=$ROOT_DIR/external/openssl/build/android
+KERNEL="$(uname -s | tr '[:upper:]' '[:lower:]')"
 
 if [[ -z $1 ]]; then
     BUILD_TARGETS="armeabi-v7a arm64-v8a x86 x86_64"
@@ -30,7 +31,7 @@ export ANDROID_NDK
 
 ##### build-function #####
 build_openssl() {
-    TOOLCHAIN=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64
+    TOOLCHAIN=$ANDROID_NDK/toolchains/llvm/prebuilt/$KERNEL-x86_64
     export PATH=$TOOLCHAIN/$TRIBLE/bin:$TOOLCHAIN/bin:"$PATH"
     make clean
     ./Configure $SSL_TARGET $OPTIONS -fuse-ld="$TOOLCHAIN/$TRIBLE/bin/ld" && \
