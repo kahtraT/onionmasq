@@ -45,8 +45,10 @@ if test -z "$NDK_HOST_TAG"; then
     echo $KERNEL
     if [[ ${KERNEL} == "darwin" ]]; then
         TOOLCHAIN_HOST="apple-darwin"
+        DATE_SPECIFIER=""
     elif [[ ${KERNEL} == "linux" ]]; then
         TOOLCHAIN_HOST=$KERNEL-gnu
+        DATE_SPECIFIER="unknown-"
     else
         echo "TODO: adapt toolchain host variable for Windows"
     fi
@@ -56,6 +58,7 @@ TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
 ROOT_DIR=$PWD
 BUILD_DIR=$ROOT_DIR/build
 CARGO_TARGET_DIRECTORY=$BUILD_DIR/target
+CARGO_TOOLCHAIN=+stable-$ARCH-${DATE_SPECIFIER}${TOOLCHAIN_HOST}
 
 export CFLAGS=-D__ANDROID_API__=21
 export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/bin/armv7a-linux-androideabi21-clang"
@@ -102,7 +105,7 @@ if test -z $1 || test $1 = armeabi-v7a; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/armeabi-v7a \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/armeabi-v7a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target armv7-linux-androideabi
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target armv7-linux-androideabi
     cp $CARGO_TARGET_DIRECTORY/armv7-linux-androideabi/$RELEASE/onionmasq $BUILD_DIR/armeabi-v7a
 fi
 
@@ -112,7 +115,7 @@ if test -z $1 || test $1 = arm64-v8a; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/arm64-v8a \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/arm64-v8a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target aarch64-linux-android
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target aarch64-linux-android
     cp $CARGO_TARGET_DIRECTORY/aarch64-linux-android/$RELEASE/onionmasq $BUILD_DIR/arm64-v8a
 fi
 
@@ -122,7 +125,7 @@ if test -z $1 || test $1 = x86; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86 \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target i686-linux-android
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target i686-linux-android
     cp $CARGO_TARGET_DIRECTORY/i686-linux-android/$RELEASE/onionmasq $BUILD_DIR/x86
 fi
 
@@ -132,7 +135,7 @@ if test -z $1 || test $1 = x86_64; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86_64 \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86_64 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo +stable-$ARCH-unknown-$TOOLCHAIN_HOST build $RELEASEFLAG --target x86_64-linux-android
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target x86_64-linux-android
     cp $CARGO_TARGET_DIRECTORY/x86_64-linux-android/$RELEASE/onionmasq $BUILD_DIR/x86_64
 fi
 
