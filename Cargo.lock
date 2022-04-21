@@ -56,7 +56,7 @@ checksum = "a4c527152e37cf757a3f78aae5a06fbeefdb07ccc535c980a3208ee3060dd544"
 [[package]]
 name = "arti-client"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "derive_builder",
  "derive_more",
@@ -186,9 +186,9 @@ checksum = "d468802bab17cbc0cc575e9b053f41e72aa36bfa6b7f55e3529ffa43161b97fa"
 
 [[package]]
 name = "backtrace"
-version = "0.3.64"
+version = "0.3.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e121dee8023ce33ab248d9ce1493df03c3b38a659b240096fcbd7048ff9c31f"
+checksum = "11a17d453482a265fd5f8479f2a3f405566e6ca627837aaddb85af8b1ab8ef61"
 dependencies = [
  "addr2line",
  "cc",
@@ -273,7 +273,7 @@ checksum = "c4872d67bab6358e59559027aa3b9157c53d9358c51423c17554809a8858e0f8"
 [[package]]
 name = "caret"
 version = "0.1.1"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 
 [[package]]
 name = "cc"
@@ -433,9 +433,9 @@ dependencies = [
 
 [[package]]
 name = "darling"
-version = "0.12.4"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5f2c43f534ea4b0b049015d00269734195e6d3f0f6635cb692251aca6f9f8b3c"
+checksum = "f1a5d2e8b5a94b2261efb20e99a01255b9c5293797d69bbf04600567b2f9b8d7"
 dependencies = [
  "darling_core",
  "darling_macro",
@@ -443,9 +443,9 @@ dependencies = [
 
 [[package]]
 name = "darling_core"
-version = "0.12.4"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e91455b86830a1c21799d94524df0845183fa55bafd9aa137b01c7d1065fa36"
+checksum = "8f1c7d56716be82d9c6adb967cfe700955179ea88806e898483dad6987330a54"
 dependencies = [
  "fnv",
  "ident_case",
@@ -457,9 +457,9 @@ dependencies = [
 
 [[package]]
 name = "darling_macro"
-version = "0.12.4"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29b5acf0dea37a7f66f7b25d2c5e93fd46f8f6968b1a5d7a3e02e97768afc95a"
+checksum = "64dd7e5a75a00cb6799ae9fbbfc3bba0134def6579a9e27564e72c839c837bed"
 dependencies = [
  "darling_core",
  "quote",
@@ -478,18 +478,18 @@ dependencies = [
 
 [[package]]
 name = "derive_builder"
-version = "0.11.1"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11d918e7dabe374a51dae0f29d818fece3b218b8b4eabec3bc4d42c537e7ed8f"
+checksum = "d07adf7be193b71cc36b193d0f5fe60b918a3a9db4dad0449f57bcfd519704a3"
 dependencies = [
  "derive_builder_macro",
 ]
 
 [[package]]
 name = "derive_builder_core"
-version = "0.11.1"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f712c2d4e52d5fcae53584e461dcb92fb2202e144ebf83ab0ba4360d18b767c7"
+checksum = "1f91d4cfa921f1c05904dc3c57b4a32c38aed3340cce209f3a6fd1478babafc4"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -499,9 +499,9 @@ dependencies = [
 
 [[package]]
 name = "derive_builder_macro"
-version = "0.11.1"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8a2ac71b4a9a590dde6cee3ca4687aca5e7ce06f4ee297c5a959de5f1e42b2e"
+checksum = "8f0314b72bed045f3a68671b3c86328386762c93f82d98c65c3cb5e5f573dd68"
 dependencies = [
  "derive_builder_core",
  "syn",
@@ -690,9 +690,9 @@ dependencies = [
 
 [[package]]
 name = "flate2"
-version = "1.0.22"
+version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e6988e897c1c9c485f43b47a529cef42fde0547f9d8d41a7062518f1d8fc53f"
+checksum = "b39522e96686d38f4bc984b9198e3a0613264abaebaff2c5c918bfa6b6da09af"
 dependencies = [
  "cfg-if",
  "crc32fast",
@@ -940,9 +940,9 @@ dependencies = [
 
 [[package]]
 name = "httparse"
-version = "1.6.0"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9100414882e15fb7feccb4897e5f0ff0ff1ca7d1a86a23208ada4d7a18e6c6c4"
+checksum = "6330e8a36bd8c859f3fa6d9382911fbb7147ec39807f63b923933a247240b9ba"
 
 [[package]]
 name = "httpdate"
@@ -994,9 +994,9 @@ dependencies = [
 
 [[package]]
 name = "ipnetwork"
-version = "0.18.0"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4088d739b183546b239688ddbc79891831df421773df95e236daf7867866d355"
+checksum = "1f84f1612606f3753f205a4e9a2efd6fe5b4c573a6269b2cc6c3003d44a0d127"
 dependencies = [
  "serde",
 ]
@@ -1027,9 +1027,9 @@ dependencies = [
 
 [[package]]
 name = "js-sys"
-version = "0.3.56"
+version = "0.3.57"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a38fc24e30fd564ce974c02bf1d337caddff65be6cc4735a1f7eab22a7440f04"
+checksum = "671a26f820db17c2a2750743f1dd03bafd15b98c9f30c7c2628c024c05d73397"
 dependencies = [
  "wasm-bindgen",
 ]
@@ -1051,9 +1051,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.121"
+version = "0.2.124"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efaa7b300f3b5fe8eb6bf21ce3895e1751d9665086af2d64b42f19701015ff4f"
+checksum = "21a41fed9d98f27ab1c6d161da622a4fa35e8a54a8adc24bbf3ddd0ef70b0e50"
 
 [[package]]
 name = "libm"
@@ -1141,12 +1141,11 @@ dependencies = [
 
 [[package]]
 name = "miniz_oxide"
-version = "0.4.4"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a92518e98c078586bc6c934028adcca4c92a53d6a958196de835170a01d84e4b"
+checksum = "d2b29bd4bc3f33391105ebee3589c19197c4271e3e5a9ec9bfe8127eeff8f082"
 dependencies = [
  "adler",
- "autocfg 1.1.0",
 ]
 
 [[package]]
@@ -1358,9 +1357,9 @@ dependencies = [
 
 [[package]]
 name = "object"
-version = "0.27.1"
+version = "0.28.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67ac1d3f9a1d3616fd9a60c8d74296f22406a238b6a72f5cc1e6f314df4ffbf9"
+checksum = "40bec70ba014595f99f7aa110b84331ffe1ee9aece7fe6f387cc7e3ecda4d456"
 dependencies = [
  "memchr",
 ]
@@ -1612,9 +1611,9 @@ dependencies = [
 
 [[package]]
 name = "quote"
-version = "1.0.17"
+version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "632d02bff7f874a36f33ea8bb416cd484b90cc66c1194b1a1110d067a7013f58"
+checksum = "a1feb54ed693b93a84e14094943b84b7c4eae204c512b7ccb95ab0c66d278ad1"
 dependencies = [
  "proc-macro2",
 ]
@@ -1743,7 +1742,7 @@ checksum = "8c31b5c4033f8fdde8700e4657be2c497e7288f01515be52168c631e2e4d4086"
 [[package]]
 name = "retry-error"
 version = "0.1.1"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 
 [[package]]
 name = "rsa"
@@ -2220,7 +2219,7 @@ dependencies = [
 [[package]]
 name = "tor-basic-utils"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "rand 0.8.5",
 ]
@@ -2228,7 +2227,7 @@ dependencies = [
 [[package]]
 name = "tor-bytes"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "arrayref",
  "bytes",
@@ -2244,7 +2243,7 @@ dependencies = [
 [[package]]
 name = "tor-cell"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "arrayref",
  "bitflags",
@@ -2264,7 +2263,7 @@ dependencies = [
 [[package]]
 name = "tor-cert"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "caret",
  "digest 0.10.3",
@@ -2277,7 +2276,7 @@ dependencies = [
 [[package]]
 name = "tor-chanmgr"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "async-trait",
  "derive_more",
@@ -2298,7 +2297,7 @@ dependencies = [
 [[package]]
 name = "tor-checkable"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "signature",
  "thiserror",
@@ -2308,7 +2307,7 @@ dependencies = [
 [[package]]
 name = "tor-circmgr"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "async-trait",
  "bounded-vec-deque",
@@ -2344,7 +2343,7 @@ dependencies = [
 [[package]]
 name = "tor-config"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "derive_builder",
  "directories",
@@ -2359,7 +2358,7 @@ dependencies = [
 [[package]]
 name = "tor-consdiff"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "digest 0.10.3",
  "hex",
@@ -2370,7 +2369,7 @@ dependencies = [
 [[package]]
 name = "tor-dirclient"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "async-compression",
  "base64",
@@ -2394,7 +2393,7 @@ dependencies = [
 [[package]]
 name = "tor-dirmgr"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "async-trait",
  "base64",
@@ -2436,7 +2435,7 @@ dependencies = [
 [[package]]
 name = "tor-error"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "backtrace",
  "derive_more",
@@ -2449,15 +2448,17 @@ dependencies = [
 [[package]]
 name = "tor-guardmgr"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "derive_builder",
  "derive_more",
  "educe",
  "futures",
+ "humantime",
  "humantime-serde",
  "itertools",
  "pin-project",
+ "postage",
  "rand 0.8.5",
  "retain_mut",
  "serde",
@@ -2478,7 +2479,7 @@ dependencies = [
 [[package]]
 name = "tor-linkspec"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "tor-bytes",
  "tor-llcrypto",
@@ -2488,7 +2489,7 @@ dependencies = [
 [[package]]
 name = "tor-llcrypto"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "aes",
  "arrayref",
@@ -2516,7 +2517,7 @@ dependencies = [
 [[package]]
 name = "tor-netdir"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "bitflags",
  "derive_builder",
@@ -2539,7 +2540,7 @@ dependencies = [
 [[package]]
 name = "tor-netdoc"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "base64",
  "bitflags",
@@ -2565,7 +2566,7 @@ dependencies = [
 [[package]]
 name = "tor-persist"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "fslock",
  "sanitize-filename",
@@ -2573,12 +2574,13 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tor-error",
+ "tracing",
 ]
 
 [[package]]
 name = "tor-proto"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "arrayref",
  "asynchronous-codec",
@@ -2614,7 +2616,7 @@ dependencies = [
 [[package]]
 name = "tor-protover"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "caret",
  "thiserror",
@@ -2623,7 +2625,7 @@ dependencies = [
 [[package]]
 name = "tor-rtcompat"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "async-native-tls",
  "async-trait",
@@ -2639,7 +2641,7 @@ dependencies = [
 [[package]]
 name = "tor-units"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/tpo/core/arti.git#d81de1580ba1d723a90e9008783f39c29d19b8c9"
+source = "git+https://gitlab.torproject.org/tpo/core/arti.git#225accd67e751ddc4b60b68519b1a1af0906e5a3"
 dependencies = [
  "derive_more",
  "thiserror",
@@ -2647,9 +2649,9 @@ dependencies = [
 
 [[package]]
 name = "tracing"
-version = "0.1.32"
+version = "0.1.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a1bdf54a7c28a2bbf701e1d2233f6c77f473486b94bee4f9678da5a148dca7f"
+checksum = "5d0ecdcb44a79f0fe9844f0c4f33a342cbcbb5117de8001e6ba0dc2351327d09"
 dependencies = [
  "cfg-if",
  "pin-project-lite",
@@ -2670,9 +2672,9 @@ dependencies = [
 
 [[package]]
 name = "tracing-core"
-version = "0.1.24"
+version = "0.1.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90442985ee2f57c9e1b548ee72ae842f4a9a20e3f417cc38dbc5dc684d9bb4ee"
+checksum = "f54c8ca710e81886d498c2fd3331b56c93aa248d49de2222ad2742247c60072f"
 dependencies = [
  "lazy_static",
 ]
@@ -2748,9 +2750,9 @@ checksum = "9c8d87e72b64a3b4db28d11ce29237c246188f4f51057d65a7eab63b7987e423"
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.79"
+version = "0.2.80"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25f1af7423d8588a3d840681122e72e6a24ddbcb3f0ec385cac0d12d24256c06"
+checksum = "27370197c907c55e3f1a9fbe26f44e937fe6451368324e009cba39e139dc08ad"
 dependencies = [
  "cfg-if",
  "wasm-bindgen-macro",
@@ -2758,9 +2760,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-backend"
-version = "0.2.79"
+version = "0.2.80"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b21c0df030f5a177f3cba22e9bc4322695ec43e7257d865302900290bcdedca"
+checksum = "53e04185bfa3a779273da532f5025e33398409573f348985af9a1cbf3774d3f4"
 dependencies = [
  "bumpalo",
  "lazy_static",
@@ -2773,9 +2775,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.79"
+version = "0.2.80"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f4203d69e40a52ee523b2529a773d5ffc1dc0071801c87b3d270b471b80ed01"
+checksum = "17cae7ff784d7e83a2fe7611cfe766ecf034111b49deb850a3dc7699c08251f5"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -2783,9 +2785,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.79"
+version = "0.2.80"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfa8a30d46208db204854cadbb5d4baf5fcf8071ba5bf48190c3e59937962ebc"
+checksum = "99ec0dc7a4756fffc231aab1b9f2f578d23cd391390ab27f952ae0c9b3ece20b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2796,9 +2798,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.79"
+version = "0.2.80"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d958d035c4438e28c70e4321a2911302f10135ce78a9c7834c0cab4123d06a2"
+checksum = "d554b7f530dee5964d9a9468d95c1f8b8acae4f282807e7d27d4b03099a46744"
 
 [[package]]
 name = "weak-table"
