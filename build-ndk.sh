@@ -28,11 +28,18 @@
 set -e
 echo "starting time: `date`"
 
+EXPECTED_NDK_VERSION="20.1.5948944"
+
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK_HOME}"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK}"
 if test -z "$ANDROID_NDK_ROOT"; then
     echo "Please set \$ANDROID_NDK_ROOT environment variable"
     exit -1
+fi
+
+if [[ ! "${ANDROID_NDK_ROOT##*/}" == $EXPECTED_NDK_VERSION ]]; then
+    echo "Error: Please set ANDROID_NDK to the NDK file path of version $EXPECTED_NDK_VERSION"
+    exit 1
 fi
 
 echo Setting CARGO_TARGET environment variables.

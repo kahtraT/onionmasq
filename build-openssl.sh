@@ -3,6 +3,7 @@
 OPENSSL_VERSION=1.1.1n
 
 API_LEVEL=21
+EXPECTED_NDK_VERSION="20.1.5948944"
 ROOT_DIR=`pwd`
 OUT_DIR=$ROOT_DIR/external/openssl/out
 BUILD_DIR=$ROOT_DIR/external/openssl/build/android
@@ -16,6 +17,11 @@ fi
 
 if [[ -z ${ANDROID_NDK} ]]; then
     echo "Error: Please set ANDROID_NDK environment variable"
+    exit 1
+fi
+
+if [[ ! "${ANDROID_NDK##*/}" == $EXPECTED_NDK_VERSION ]]; then
+    echo "Error: Please set ANDROID_NDK to the NDK file path of version $EXPECTED_NDK_VERSION"
     exit 1
 fi
 
