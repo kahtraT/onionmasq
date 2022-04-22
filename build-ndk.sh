@@ -33,7 +33,7 @@ EXPECTED_NDK_VERSION="20.1.5948944"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK_HOME}"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK}"
 if test -z "$ANDROID_NDK_ROOT"; then
-    echo "Please set \$ANDROID_NDK_ROOT environment variable"
+    echo "Please set \$ANDROID_NDK environment variable"
     exit -1
 fi
 
