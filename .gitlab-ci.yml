@@ -45,7 +45,7 @@ rust-latest:
 rust-android-crosscompile:
   interruptible: true
   stage: cross_compile_rust
-  image : "registry.gitlab.com/ankitgusai/onionmasq_ci:ci-modifications-for-android-builds"
+  image : "registry.0xacab.org/leap/tor/onionmasq:main"
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
@@ -58,7 +58,7 @@ rust-android-crosscompile:
 #Android debug build steps
 android-build-debug:
   interruptible: true
-  image : "registry.gitlab.com/ankitgusai/onionmasq_ci:ci-modifications-for-android-builds"
+  image : "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: build_android
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
