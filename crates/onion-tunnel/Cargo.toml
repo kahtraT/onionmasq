@@ -22,6 +22,7 @@ tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti.git", featur
 [target.'cfg(target_os = "android")'.dependencies]
 # the java native interface
 jni = { version = "0.19", default-features = false }
+rusqlite = { version = "0.27.0", features = ["bundled"] }
 
 # android logging
 android_logger = "0.11"
@@ -34,4 +35,4 @@ libc = "0.2.112"
 [lib]
 name = "onionmasq_mobile"
 # dylib is for Android
-crate-type = ["staticlib"]
+crate-type = ["dylib"]
