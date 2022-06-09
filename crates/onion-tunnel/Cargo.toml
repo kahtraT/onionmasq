@@ -17,3 +17,21 @@ smoltcp = { version = "0.8.0", default-features = false, features = ["log", "phy
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti.git" }
 tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti.git", features = ["tokio"] }
+
+# dependancies specific to Android
+[target.'cfg(target_os = "android")'.dependencies]
+# the java native interface
+jni = { version = "0.19", default-features = false }
+
+# android logging
+android_logger = "0.11"
+log = "0.4"
+
+# dependancy to help implementing lockf, for android < 7.0
+libc = "0.2.112"
+
+
+[lib]
+name = "onionmasq_mobile"
+# dylib is for Android
+crate-type = ["staticlib"]
