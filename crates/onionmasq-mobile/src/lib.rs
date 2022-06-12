@@ -1,34 +1,47 @@
 #![allow(non_snake_case)]
-extern crate android_logger;
 
-mod lib
-
+use onion_tunnel::OnionTunnel;
 use jni::objects::{JClass, JString};
-use jni::sys::jstring;
 use jni::JNIEnv;
 use log::Level;
 use android_logger::Config;
+use log::debug;
+use async_std::task::block_on;
+
 
 #[no_mangle]
 pub extern "C" fn Java_org_tor_OnionMasq_runProxy(
     env: JNIEnv,
     _: JClass,
     fd: i32,
-    interface_name: JString
+    interface_name: JString,
     cache_dir: JString,
-) -> jstring {
-    let mut onion_tunnel = OnionTunnel::new(interface_name, fd: fd).await; //OnionTunnel::new("onion0").await;
+) -> i32 {
+    //TODO: pass cacheDir to arti
 
-    tokio::select! {
-        r = onion_tunnel.start() => match r {
-            Ok() =>  info!("stopped proxy");
-            Err(e) => format!("Error: {}", e) 
-        }
-    };
+    block_on(async move {
+        let mut onion_tunnel = OnionTunnel::create_with_fd(
+            &env.get_string(interface_name)
+            .expect("interface_name is invalid")
+            .to_string_lossy(), fd).await;
+        debug!("starting onionmasq");
+        _ = onion_tunnel.start();
+        debug!("stopped onionmasq");
+    });
 
-    Ok(())
+    0
 }
 
+#[no_mangle]
+pub extern "C" fn Java_net_example_MyClass_initLogging(
+    _env: JNIEnv,
+    _: JClass) {
+    android_logger::init_once(
+        Config::default()
+        .with_min_level(Level::Trace)
+        .with_tag("onionmasq"));
+    debug!("logger initialized");
+}
 
 /// Android 5.0 to 6.0 misses this function, which prevent Arti from running. This is a translation
 /// to Rust of Musl implementation. If you don't plan to support anything below Android 7.0, you
