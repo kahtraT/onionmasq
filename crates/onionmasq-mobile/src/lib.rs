@@ -10,7 +10,7 @@ use async_std::task::block_on;
 
 
 #[no_mangle]
-pub extern "C" fn Java_org_tor_OnionMasq_runProxy(
+pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     env: JNIEnv,
     _: JClass,
     fd: i32,
@@ -33,7 +33,7 @@ pub extern "C" fn Java_org_tor_OnionMasq_runProxy(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_net_example_MyClass_initLogging(
+pub extern "C" fn Java_org_torproject_OnionMasq_initLogging(
     _env: JNIEnv,
     _: JClass) {
     android_logger::init_once(
