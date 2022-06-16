@@ -38,7 +38,7 @@ rust-latest:
     - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - cargo build --bin onionmasq --verbose
-    - cargo test --verbose
+    - cargo test --package onionmasq onion-tunnel --verbose
     - rustup component add rustfmt
     - cargo fmt -- --check
 
