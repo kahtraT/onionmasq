@@ -81,16 +81,6 @@ if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then
     exit
 fi
 
-rm -rf $BUILD_DIR
-rm -rf $CARGO_TARGET_DIR
-mkdir -p $BUILD_DIR/armeabi-v7a
-mkdir -p $BUILD_DIR/arm64-v8a
-mkdir -p $BUILD_DIR/x86
-mkdir -p $BUILD_DIR/x86_64
-
-# build openssl
-./build-openssl.sh $1
-
 # fix build on MacOS Catalina
 unset CPATH
 
