@@ -18,15 +18,18 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     cache_dir: JString,
 ) -> i32 {
     //TODO: pass cacheDir to arti
+    debug!("Onionmasq_runProxy");
 
     block_on(async move {
+        debug!("creating onion_tunnel...");
+
         let mut onion_tunnel = OnionTunnel::create_with_fd(
             &env.get_string(interface_name)
             .expect("interface_name is invalid")
             .to_string_lossy(), fd).await;
-        debug!("starting onionmasq");
+        debug!("starting onionmasq...");
         _ = onion_tunnel.start();
-        debug!("stopped onionmasq");
+        debug!("stopped onionmasq...");
     });
 
     0
