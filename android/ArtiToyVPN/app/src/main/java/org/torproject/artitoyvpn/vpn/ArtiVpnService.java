@@ -13,12 +13,14 @@ import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 
+import org.torproject.OnionMasq;
 import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
-import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 
 import java.io.IOException;
+import java.net.NetworkInterface;
+import java.util.Enumeration;
 import java.util.Set;
 
 public class ArtiVpnService extends VpnService {
@@ -29,6 +31,8 @@ public class ArtiVpnService extends VpnService {
     Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
+    OnionMasq onionmasq;
+    private Thread onionThread;
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
@@ -129,6 +133,12 @@ public class ArtiVpnService extends VpnService {
             StreamCapture.setMTU(1500);
             fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
             //TODO pass file descriptor to arti
+            fd = builder.establish();
+            OnionMasq.initLogging();
+            onionThread = new Thread(() -> {
+                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath());
+            });
+            onionThread.start();
 
             VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
         } catch (Exception e) {
@@ -138,6 +148,21 @@ public class ArtiVpnService extends VpnService {
             stopSelf();
         }
     }
+
+    private String getTunName() {
+        try {
+            for (Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces(); en.hasMoreElements(); ) {
+                NetworkInterface networkInterface = en.nextElement();
+                if (networkInterface.getName().contains("tun")) {
+                    return networkInterface.getName();
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return "";
+    }
+
 
     /**
      * Adds selected app into 'allowed apps' for current vpn connection. Only selected apps will use VPN.
