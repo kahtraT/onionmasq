@@ -1,13 +1,12 @@
 #![allow(non_snake_case)]
 
-use onion_tunnel::OnionTunnel;
+use android_logger::Config;
+use async_std::task::block_on;
 use jni::objects::{JClass, JString};
 use jni::JNIEnv;
-use log::Level;
-use android_logger::Config;
 use log::debug;
-use async_std::task::block_on;
-
+use log::Level;
+use onion_tunnel::OnionTunnel;
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
@@ -25,8 +24,11 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 
         let mut onion_tunnel = OnionTunnel::create_with_fd(
             &env.get_string(interface_name)
-            .expect("interface_name is invalid")
-            .to_string_lossy(), fd).await;
+                .expect("interface_name is invalid")
+                .to_string_lossy(),
+            fd,
+        )
+        .await;
         debug!("starting onionmasq...");
         _ = onion_tunnel.start();
         debug!("stopped onionmasq...");
@@ -36,13 +38,12 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_OnionMasq_initLogging(
-    _env: JNIEnv,
-    _: JClass) {
+pub extern "C" fn Java_org_torproject_OnionMasq_initLogging(_env: JNIEnv, _: JClass) {
     android_logger::init_once(
         Config::default()
-        .with_min_level(Level::Trace)
-        .with_tag("onionmasq"));
+            .with_min_level(Level::Trace)
+            .with_tag("onionmasq"),
+    );
     debug!("logger initialized");
 }
 

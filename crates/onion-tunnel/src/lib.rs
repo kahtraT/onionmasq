@@ -33,7 +33,6 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-
     pub async fn create_with_fd(iface_name: &str, fd: i32) -> Self {
         debug!("OnionTunnel create_with_fd {}", &iface_name);
         let tun = TunTapInterface::new_with_fd(fd, Medium::Ip).expect("unable to create TUN iface");
@@ -59,7 +58,6 @@ impl OnionTunnel {
             iface,
             dns_cookies: None,
         }
-
     }
 
     pub async fn new(iface_name: &str) -> Self {
