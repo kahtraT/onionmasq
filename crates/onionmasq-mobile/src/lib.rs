@@ -1,7 +1,6 @@
 #![allow(non_snake_case)]
 
 use android_logger::Config;
-use async_std::task::block_on;
 use jni::objects::{JClass, JString};
 use jni::JNIEnv;
 use log::debug;
@@ -18,8 +17,8 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 ) {
     //TODO: pass cacheDir to arti
     debug!("Onionmasq_runProxy");
-
-    block_on(async move {
+    let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
+    rt.block_on(async move {
         debug!("creating onion_tunnel...");
 
         let mut onion_tunnel = OnionTunnel::create_with_fd(
