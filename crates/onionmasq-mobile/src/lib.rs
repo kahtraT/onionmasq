@@ -15,7 +15,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     fd: i32,
     interface_name: JString,
     cache_dir: JString,
-) -> i32 {
+) {
     //TODO: pass cacheDir to arti
     debug!("Onionmasq_runProxy");
 
@@ -33,8 +33,6 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
         _ = onion_tunnel.start();
         debug!("stopped onionmasq...");
     });
-
-    0
 }
 
 #[no_mangle]
