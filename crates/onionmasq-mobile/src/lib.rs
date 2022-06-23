@@ -30,7 +30,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
         )
         .await;
         debug!("starting onionmasq...");
-        _ = onion_tunnel.start();
+        _ = onion_tunnel.start().await;
         debug!("stopped onionmasq...");
     });
 }
