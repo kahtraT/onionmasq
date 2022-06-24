@@ -21,13 +21,22 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     rt.block_on(async move {
         debug!("creating onion_tunnel...");
 
-        let mut onion_tunnel = OnionTunnel::create_with_fd(
+        let mut onion_tunnel: OnionTunnel;
+        match OnionTunnel::create_with_fd(
             &env.get_string(interface_name)
                 .expect("interface_name is invalid")
                 .to_string_lossy(),
             fd,
-        )
-        .await;
+        ).await {
+            Ok(v) => {
+                debug!("successfully created tun interface");
+                onion_tunnel = v;
+            },
+            Err(e) => {
+                debug!("couldn't start onionmasq proxy ({})",e);
+                return;
+            }
+        }
         debug!("starting onionmasq...");
         _ = onion_tunnel.start().await;
         debug!("stopped onionmasq...");

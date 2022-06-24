@@ -20,6 +20,7 @@ use smoltcp::{
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
+    io::{Error, ErrorKind}
 };
 
 use crate::{parser::Parser, socket::TcpSocket};
@@ -33,10 +34,19 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-    pub async fn create_with_fd(iface_name: &str, fd: i32) -> Self {
+    pub async fn create_with_fd(iface_name: &str, fd: i32) -> Result<Self, Error> {
         debug!("OnionTunnel create_with_fd {}", &iface_name);
-        let tun = TunTapInterface::new_with_fd(fd, Medium::Ip).expect("unable to create TUN iface");
-        debug!("tun interface created");
+        let tun: TunTapInterface;
+        match TunTapInterface::new_with_fd(fd, Medium::Ip) {
+            Ok(v) => {
+                debug!("successfully created tun interface");
+                tun = v;
+            },
+            Err(_e) => {
+                debug!("couldn't create tun interface");
+                return Err(Error::new(ErrorKind::PermissionDenied, "couldn't create tun interface"))
+            }
+        }
 
         let device = VirtualDevice::new(tun);
 
@@ -51,13 +61,13 @@ impl OnionTunnel {
         let iface_fd = iface.device().as_raw_fd();
         let iface = Arc::new(Mutex::new(iface));
 
-        Self {
+        Ok(Self {
             arti,
             iface_fd,
             iface_name: iface_name.to_string(),
             iface,
             dns_cookies: None,
-        }
+        })
     }
 
     pub async fn new(iface_name: &str) -> Self {
