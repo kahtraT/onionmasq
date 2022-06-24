@@ -13,7 +13,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     _: JClass,
     fd: i32,
     interface_name: JString,
-    cache_dir: JString,
+    _cache_dir: JString,
 ) {
     //TODO: pass cacheDir to arti
     debug!("Onionmasq_runProxy");
