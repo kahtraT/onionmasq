@@ -106,6 +106,7 @@ if test -z $1 || test $1 = armeabi-v7a; then
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/armeabi-v7a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
     cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target armv7-linux-androideabi --lib
+    if [[ ! -f ${BUILD_DIR}/armeabi-v7a ]]; then mkdir -p $BUILD_DIR/armeabi-v7a; fi
     cp $CARGO_TARGET_DIRECTORY/armv7-linux-androideabi/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/armeabi-v7a
 fi
 
@@ -116,6 +117,7 @@ if test -z $1 || test $1 = arm64-v8a; then
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/arm64-v8a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
     cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target aarch64-linux-android --lib
+    if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
     cp $CARGO_TARGET_DIRECTORY/aarch64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/arm64-v8a
 fi
 
@@ -126,6 +128,7 @@ if test -z $1 || test $1 = x86; then
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
     cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target i686-linux-android --lib
+    if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
     cp $CARGO_TARGET_DIRECTORY/i686-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86
 fi
 
@@ -136,6 +139,7 @@ if test -z $1 || test $1 = x86_64; then
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86_64 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
     cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target x86_64-linux-android --lib
+    if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
     cp $CARGO_TARGET_DIRECTORY/x86_64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86_64
 fi
 
