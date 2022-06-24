@@ -27,13 +27,15 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
                 .expect("interface_name is invalid")
                 .to_string_lossy(),
             fd,
-        ).await {
+        )
+        .await
+        {
             Ok(v) => {
                 debug!("successfully created tun interface");
                 onion_tunnel = v;
-            },
+            }
             Err(e) => {
-                debug!("couldn't start onionmasq proxy ({})",e);
+                debug!("couldn't start onionmasq proxy ({})", e);
                 return;
             }
         }

@@ -19,8 +19,8 @@ use smoltcp::{
 };
 use std::{
     collections::BTreeMap,
+    io::{Error, ErrorKind},
     sync::{Arc, Mutex},
-    io::{Error, ErrorKind}
 };
 
 use crate::{parser::Parser, socket::TcpSocket};
@@ -41,10 +41,13 @@ impl OnionTunnel {
             Ok(v) => {
                 debug!("successfully created tun interface");
                 tun = v;
-            },
+            }
             Err(_e) => {
                 debug!("couldn't create tun interface");
-                return Err(Error::new(ErrorKind::PermissionDenied, "couldn't create tun interface"))
+                return Err(Error::new(
+                    ErrorKind::PermissionDenied,
+                    "couldn't create tun interface",
+                ));
             }
         }
 
