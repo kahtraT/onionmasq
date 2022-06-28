@@ -4,6 +4,7 @@ cargo-features = ["resolver"]
 members = [
     "crates/onionmasq",
     "crates/onion-tunnel",
+    "crates/onionmasq-mobile",
 ]
 
 [profile.release]

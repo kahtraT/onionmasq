@@ -1,0 +1,35 @@
+[package]
+name = "onionmasq-mobile"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+anyhow = "1.0"
+onion-tunnel = { path = "../onion-tunnel", version = "0.1.0" }
+simple_logger = "1"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+rusqlite = { version = "0.27.0", features = ["bundled"] }
+async-std = { version = "1.2", features = ["attributes"] }
+openssl = { version = "0.10", features = ["vendored"] }
+
+# dependancies specific to Android
+[target.'cfg(target_os = "android")'.dependencies]
+# the java native interface
+jni = { version = "0.19", default-features = false }
+rusqlite = { version = "0.27.0", features = ["bundled"] }
+
+# android logging
+android_logger = "0.11"
+log = "0.4"
+
+
+# dependancy to help implementing lockf, for android < 7.0
+libc = "0.2.112"
+
+
+[lib]
+name = "onionmasq_mobile"
+# dylib is for Android
+crate-type = ["dylib"]

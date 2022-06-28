@@ -64,7 +64,7 @@ fi
 TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
 ROOT_DIR=$PWD
 BUILD_DIR=$ROOT_DIR/build
-CARGO_TARGET_DIRECTORY=$BUILD_DIR/target
+CARGO_TARGET_DIRECTORY=$ROOT_DIR/target
 CARGO_TOOLCHAIN=+stable-$ARCH-${DATE_SPECIFIER}${TOOLCHAIN_HOST}
 
 LLVM_PREBUILD=$TOOLCHAIN/bin
@@ -80,15 +80,6 @@ if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then
     echo "Architecture '$1' not known, possible values are armeabi-v7a, arm64-v8a, x86 and x86_64."
     exit
 fi
-
-rm -rf $BUILD_DIR
-mkdir -p $BUILD_DIR/armeabi-v7a
-mkdir -p $BUILD_DIR/arm64-v8a
-mkdir -p $BUILD_DIR/x86
-mkdir -p $BUILD_DIR/x86_64
-
-# build openssl
-./build-openssl.sh $1
 
 # fix build on MacOS Catalina
 unset CPATH
@@ -114,8 +105,9 @@ if test -z $1 || test $1 = armeabi-v7a; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/armeabi-v7a \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/armeabi-v7a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target armv7-linux-androideabi
-    cp $CARGO_TARGET_DIRECTORY/armv7-linux-androideabi/$RELEASE/onionmasq $BUILD_DIR/armeabi-v7a
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target armv7-linux-androideabi --lib
+    if [[ ! -f ${BUILD_DIR}/armeabi-v7a ]]; then mkdir -p $BUILD_DIR/armeabi-v7a; fi
+    cp $CARGO_TARGET_DIRECTORY/armv7-linux-androideabi/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/armeabi-v7a
 fi
 
 if test -z $1 || test $1 = arm64-v8a; then
@@ -124,8 +116,9 @@ if test -z $1 || test $1 = arm64-v8a; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/arm64-v8a \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/arm64-v8a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target aarch64-linux-android
-    cp $CARGO_TARGET_DIRECTORY/aarch64-linux-android/$RELEASE/onionmasq $BUILD_DIR/arm64-v8a
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target aarch64-linux-android --lib
+    if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
+    cp $CARGO_TARGET_DIRECTORY/aarch64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/arm64-v8a
 fi
 
 if test -z $1 || test $1 = x86; then
@@ -134,8 +127,9 @@ if test -z $1 || test $1 = x86; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86 \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target i686-linux-android
-    cp $CARGO_TARGET_DIRECTORY/i686-linux-android/$RELEASE/onionmasq $BUILD_DIR/x86
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target i686-linux-android --lib
+    if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
+    cp $CARGO_TARGET_DIRECTORY/i686-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86
 fi
 
 if test -z $1 || test $1 = x86_64; then
@@ -144,8 +138,9 @@ if test -z $1 || test $1 = x86_64; then
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86_64 \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86_64 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target x86_64-linux-android
-    cp $CARGO_TARGET_DIRECTORY/x86_64-linux-android/$RELEASE/onionmasq $BUILD_DIR/x86_64
+    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target x86_64-linux-android --lib
+    if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
+    cp $CARGO_TARGET_DIRECTORY/x86_64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86_64
 fi
 
 echo TODO: -- ndk-build --

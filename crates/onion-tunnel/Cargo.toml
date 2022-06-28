@@ -17,3 +17,4 @@ smoltcp = { version = "0.8.0", default-features = false, features = ["log", "phy
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti.git" }
 tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti.git", features = ["tokio"] }
+

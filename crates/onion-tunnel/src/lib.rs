@@ -19,6 +19,7 @@ use smoltcp::{
 };
 use std::{
     collections::BTreeMap,
+    io::{Error, ErrorKind},
     sync::{Arc, Mutex},
 };
 
@@ -33,6 +34,45 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
+    pub async fn create_with_fd(iface_name: &str, fd: i32) -> Result<Self, Error> {
+        debug!("OnionTunnel create_with_fd {}", &iface_name);
+        let tun: TunTapInterface;
+        match TunTapInterface::new_with_fd(fd, Medium::Ip) {
+            Ok(v) => {
+                debug!("successfully created tun interface");
+                tun = v;
+            }
+            Err(_e) => {
+                debug!("couldn't create tun interface");
+                return Err(Error::new(
+                    ErrorKind::PermissionDenied,
+                    "couldn't create tun interface",
+                ));
+            }
+        }
+
+        let device = VirtualDevice::new(tun);
+
+        let config = TorClientConfig::default();
+        let rt = OnionTunnelArtiRuntime::new().await;
+        let arti_builder = TorClient::with_runtime(rt).config(config);
+        let arti = arti_builder.create_unbootstrapped().unwrap();
+
+        // routes should already be configured
+        let iface_builder = InterfaceBuilder::new(device, Vec::new());
+        let iface = iface_builder.finalize();
+        let iface_fd = iface.device().as_raw_fd();
+        let iface = Arc::new(Mutex::new(iface));
+
+        Ok(Self {
+            arti,
+            iface_fd,
+            iface_name: iface_name.to_string(),
+            iface,
+            dns_cookies: None,
+        })
+    }
+
     pub async fn new(iface_name: &str) -> Self {
         let tun = TunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         let device = VirtualDevice::new(tun);
