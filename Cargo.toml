@@ -6,10 +6,13 @@ edition = "2021"
 [dependencies]
 smoltcp = "0.8.1"
 tokio = { version = "1.0", features = ["full"] }
+log = "0.4"
 bbqueue = "0.5"
 futures = "0.3"
+tokio-util = "0.7"
+
+[dev-dependencies]
+simple_logger = "2.2"
 tokio-tun = "0.5"
 anyhow = "1.0"
-pin-project = "1.0"
-tokio-util = "0.7"
 
