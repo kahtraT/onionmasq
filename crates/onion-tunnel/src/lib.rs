@@ -5,6 +5,7 @@ mod parser;
 mod proxy;
 mod runtime;
 mod socket;
+mod tuntap;
 
 use arti_client::{TorClient, TorClientConfig};
 use device::VirtualDevice;
