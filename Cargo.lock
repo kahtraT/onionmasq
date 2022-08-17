@@ -1689,9 +1689,10 @@ dependencies = [
  "libc",
  "log",
  "netlink-packet-route",
+ "onionmasq-device-testing",
  "rtnetlink",
  "simple_logger 1.16.0",
- "smoltcp 0.8.0",
+ "smoltcp",
  "tokio",
  "tor-rtcompat",
 ]
@@ -1716,7 +1717,7 @@ dependencies = [
  "futures",
  "log",
  "simple_logger 2.2.0",
- "smoltcp 0.8.1",
+ "smoltcp",
  "tokio",
  "tokio-tun",
  "tokio-util",
@@ -2447,19 +2448,6 @@ dependencies = [
  "log",
  "managed",
  "rand_core 0.6.3",
-]
-
-[[package]]
-name = "smoltcp"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72165c4af59f5f19c7fb774b88b95660591b612380305b5f4503157341a9f7ee"
-dependencies = [
- "bitflags",
- "byteorder",
- "libc",
- "log",
- "managed",
 ]
 
 [[package]]

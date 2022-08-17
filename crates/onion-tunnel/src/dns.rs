@@ -76,7 +76,7 @@ pub struct DnsManager {
 }
 
 impl DnsManager {
-    pub fn new(iface: crate::socket::IFace) -> Self {
+    pub fn new(iface: crate::IFace) -> Self {
         Self {
             listener_udp_v4: DnsManager::new_udp_listener(&iface, IpAddress::v4(10, 42, 42, 53)),
             listener_udp_v6: DnsManager::new_udp_listener(
@@ -87,7 +87,7 @@ impl DnsManager {
         }
     }
 
-    fn new_udp_listener(iface: &crate::socket::IFace, bind_addr: IpAddress) -> UdpSocket {
+    fn new_udp_listener(iface: &crate::IFace, bind_addr: IpAddress) -> UdpSocket {
         let rx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
 
