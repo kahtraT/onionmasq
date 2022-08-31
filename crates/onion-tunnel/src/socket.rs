@@ -1,21 +1,14 @@
 use std::{
     pin::Pin,
-    sync::{Arc, Mutex},
     task::{Context, Poll},
 };
 
 use bytes::Bytes;
 use futures::Stream;
-use smoltcp::{
-    iface::{Interface, SocketHandle},
-    phy::TunTapInterface,
-    wire::IpEndpoint,
-};
+use smoltcp::{iface::SocketHandle, wire::IpEndpoint};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::device::VirtualDevice;
-
-pub type IFace = Arc<Mutex<Interface<'static, VirtualDevice<TunTapInterface>>>>;
+use crate::IFace;
 
 pub struct TcpSocket {
     handle: SocketHandle,
