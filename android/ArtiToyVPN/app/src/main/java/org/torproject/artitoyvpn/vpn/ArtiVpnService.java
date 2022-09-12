@@ -15,6 +15,7 @@ import android.system.OsConstants;
 
 import org.torproject.OnionMasq;
 import org.torproject.artitoyvpn.capture.StreamCapture;
+import org.torproject.artitoyvpn.utils.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 
@@ -33,6 +34,7 @@ public class ArtiVpnService extends VpnService {
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
     OnionMasq onionmasq;
     private Thread onionThread;
+    private LogHelper logHelper;
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
@@ -53,6 +55,7 @@ public class ArtiVpnService extends VpnService {
     public void onCreate() {
         super.onCreate();
         notificationManager = new VpnNotificationManager(this);
+        logHelper = new LogHelper();
     }
 
     @Override
@@ -91,6 +94,7 @@ public class ArtiVpnService extends VpnService {
         if (thread != null) {
             thread.interrupt();
         }
+        logHelper.stopLog();
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
@@ -134,6 +138,7 @@ public class ArtiVpnService extends VpnService {
             //fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
             fd = builder.establish();
             OnionMasq.initLogging();
+            logHelper.readLog();
             onionThread = new Thread(() -> {
                 OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath());
             });
