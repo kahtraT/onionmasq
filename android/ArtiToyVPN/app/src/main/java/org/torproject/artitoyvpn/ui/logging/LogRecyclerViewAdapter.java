@@ -18,7 +18,7 @@ import java.util.LinkedList;
 public class LogRecyclerViewAdapter extends RecyclerView.Adapter<LogRecyclerViewAdapter.ViewHolder> {
 
     private static final String TAG = LogRecyclerViewAdapter.class.getName();
-    private boolean showTimestamps = true;
+    private boolean showTimestamps = false;
     private LinkedList<LogItem> logItems;
 
     public LogRecyclerViewAdapter() {

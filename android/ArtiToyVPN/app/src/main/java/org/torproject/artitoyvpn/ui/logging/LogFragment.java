@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -18,6 +19,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.FragmentLogBinding;
+import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.Utils;
 
 public class LogFragment extends Fragment {
@@ -25,8 +27,8 @@ public class LogFragment extends Fragment {
     private FragmentLogBinding binding;
 
     private LogRecyclerViewAdapter recyclerViewAdapter;
-    // duct tape st¥le
-    private boolean showTimestamps = true;
+    private boolean showTimestamps = false;
+    PreferenceHelper preferenceHelper;
 
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
@@ -34,6 +36,9 @@ public class LogFragment extends Fragment {
 
         binding = FragmentLogBinding.inflate(inflater, container, false);
         View root = binding.getRoot();
+
+        preferenceHelper = new PreferenceHelper(container.getContext());
+        showTimestamps = preferenceHelper.getShowLogTimestamps();
 
         final RecyclerView logList = binding.logList;
 
@@ -76,6 +81,7 @@ public class LogFragment extends Fragment {
             showTimestamps = !showTimestamps;
             recyclerViewAdapter.setShowTimeStamps(showTimestamps);
             item.setTitle(showTimestamps ? R.string.hide_timestamps : R.string.show_timestamps);
+            preferenceHelper.showLogTimestamps(showTimestamps);
         }
         return super.onOptionsItemSelected(item);
     }
