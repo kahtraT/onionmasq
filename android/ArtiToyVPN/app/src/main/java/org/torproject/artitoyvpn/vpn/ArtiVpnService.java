@@ -32,7 +32,6 @@ public class ArtiVpnService extends VpnService {
     Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
-    OnionMasq onionmasq;
     private Thread onionThread;
     private LogHelper logHelper;
 
