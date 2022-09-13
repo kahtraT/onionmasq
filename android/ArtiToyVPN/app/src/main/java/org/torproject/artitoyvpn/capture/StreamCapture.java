@@ -184,16 +184,19 @@ public class StreamCapture {
                         int protocol = buffer[9]&0XFF;
                         InetSocketAddress sourceAddress = null;
                         InetSocketAddress destinationAddress = null;
+                        String type = "unknown";
                         switch (protocol) {
                             case PROTOCOL_TCP:
                                 TCPPacket tcpPacket = new TCPPacket(buffer, 0, r);
                                 sourceAddress = new InetSocketAddress(IPPacket.int2ip(tcpPacket.getSourceIP()), tcpPacket.getSourcePort());
                                 destinationAddress = new InetSocketAddress(IPPacket.int2ip(tcpPacket.getDestIP()), tcpPacket.getDestPort());
+                                type = "TCP";
                                 break;
                             case PROTOCOL_UDP:
                                 UDPPacket udpPacket = new UDPPacket(buffer, 0, r);
                                 sourceAddress = new InetSocketAddress(IPPacket.int2ip(udpPacket.getSourceIP()), udpPacket.getSourcePort());
                                 destinationAddress = new InetSocketAddress(IPPacket.int2ip(udpPacket.getDestIP()), udpPacket.getDestPort());
+                                type = "UDP";
                                 break;
                             case PROTOCOL_IPV6_HOPOPT:
                                 IPPacket ipPacket = new IPPacket(buffer, 0, r);
@@ -210,9 +213,9 @@ public class StreamCapture {
                         if (sourceAddress != null) {
                             int uid = packetUtils.getUIDFrom(protocol, version, sourceAddress, destinationAddress);
                             String firstPackage = packetUtils.getPackageNameFromUID(uid);
-                            String msg = "packageID: " + firstPackage + "\nUID: " + uid + "\npacket: " + sourceAddress.toString() + " -> " + destinationAddress.toString();
+                            String msg = type + version + " packageID: " + firstPackage + "\nUID: " + uid + "\npacket: " + sourceAddress.toString() + " -> " + destinationAddress.toString();
                             LogObservable.getInstance().addLog(msg);
-                            Log.i(TAG, msg);
+                            Log.v(TAG, msg);
                         }
                         writeThrough(out, buffer, 0, r);
 

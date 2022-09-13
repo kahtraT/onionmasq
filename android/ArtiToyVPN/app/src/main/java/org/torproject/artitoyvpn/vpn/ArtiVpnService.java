@@ -135,8 +135,8 @@ public class ArtiVpnService extends VpnService {
             Builder builder = prepareVpnProfile();
             StreamCapture.initPacketUtils(getApplicationContext());
             StreamCapture.setMTU(1500);
-            //fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
-            fd = builder.establish();
+            fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
+            //fd = builder.establish();
             OnionMasq.initLogging();
             logHelper.readLog();
             onionThread = new Thread(() -> {
