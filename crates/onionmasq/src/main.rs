@@ -5,7 +5,7 @@ use simple_logger::SimpleLogger;
 async fn main() -> anyhow::Result<()> {
     SimpleLogger::new().with_utc_timestamps().init().unwrap();
 
-    let mut onion_tunnel = OnionTunnel::new("onion0").await;
+    let mut onion_tunnel = OnionTunnel::new("onion0", Default::default()).await;
 
     tokio::select! {
         _ = onion_tunnel.start() => (),

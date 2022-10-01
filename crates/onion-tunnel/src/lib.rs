@@ -7,7 +7,7 @@ mod runtime;
 mod socket;
 mod tuntap;
 
-use arti_client::{TorClient, TorClientConfig};
+use arti_client::TorClient;
 use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
 use futures::future::Either;
@@ -30,7 +30,9 @@ use std::{
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
-const ASYNC_DEVICE_BUFFER_SIZE: usize = 6000; // 1500 × 4
+pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
+
+const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
 pub type IFace =
     Arc<Mutex<Interface<'static, VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>>>>;
@@ -44,7 +46,11 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-    pub async fn create_with_fd(iface_name: &str, fd: i32) -> Result<Self, Error> {
+    pub async fn create_with_fd(
+        iface_name: &str,
+        fd: i32,
+        arti_config: TorClientConfig,
+    ) -> Result<Self, Error> {
         debug!("OnionTunnel create_with_fd {}", &iface_name);
         let (adev, pollable_adev) = match AsyncTunTapInterface::new_from_fd(fd) {
             Ok(v) => {
@@ -60,9 +66,8 @@ impl OnionTunnel {
 
         let device = VirtualDevice::new(adev);
 
-        let config = TorClientConfig::default();
         let rt = OnionTunnelArtiRuntime::new().await;
-        let arti_builder = TorClient::with_runtime(rt).config(config);
+        let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
         // routes should already be configured
@@ -79,7 +84,7 @@ impl OnionTunnel {
         })
     }
 
-    pub async fn new(iface_name: &str) -> Self {
+    pub async fn new(iface_name: &str, arti_config: TorClientConfig) -> Self {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         // FIXME(eta): MTU?
@@ -96,9 +101,8 @@ impl OnionTunnel {
             .routes(routes)
             .any_ip(true);
 
-        let config = TorClientConfig::default();
         let rt = OnionTunnelArtiRuntime::new().await;
-        let arti_builder = TorClient::with_runtime(rt).config(config);
+        let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
         let iface = iface_builder.finalize();
