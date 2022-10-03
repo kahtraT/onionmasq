@@ -52,12 +52,21 @@ public class VpnNotificationManager {
     private PendingIntent getContentPendingIntent() {
         Intent mainActivityIntent = new Intent(context, MainActivity.class);
         mainActivityIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        return PendingIntent.getActivity(context, 0, mainActivityIntent, PendingIntent.FLAG_CANCEL_CURRENT);
+        return PendingIntent.getActivity(context, 0, mainActivityIntent, getDefaultFlags());
     }
     private PendingIntent getStopIntent() {
         Intent stopVpnIntent = new Intent (context, ArtiVpnService.class);
         stopVpnIntent.setAction(ACTION_STOP_VPN);
-        return PendingIntent.getService(context, 0, stopVpnIntent, PendingIntent.FLAG_CANCEL_CURRENT);
+
+        return PendingIntent.getService(context, 0, stopVpnIntent, getDefaultFlags());
+    }
+
+    private int getDefaultFlags() {
+        int flag = PendingIntent.FLAG_CANCEL_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) {
+            flag |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return flag;
     }
 
     private NotificationManager initNotificationManager() {
