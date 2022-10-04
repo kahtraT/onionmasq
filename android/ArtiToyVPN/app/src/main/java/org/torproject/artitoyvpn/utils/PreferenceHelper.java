@@ -9,6 +9,7 @@ import java.util.Set;
 public class PreferenceHelper {
     private final String preferenceName = "ArtyToyVPNPRref";
     private final String selectedAppSetName = "selectedAppSet";
+    private final String showLogTimestamps = "showLogTimestamps";
     SharedPreferences sharedPreferences;
 
     public PreferenceHelper(Context context) {
@@ -26,5 +27,13 @@ public class PreferenceHelper {
     //apply is important, otherwise this may freeze the main thread for few millis.
     public void setSelectedApps(Set<String> selectedApps) {
         sharedPreferences.edit().putStringSet(selectedAppSetName, selectedApps).apply();
+    }
+
+    public void showLogTimestamps(Boolean show) {
+        sharedPreferences.edit().putBoolean(showLogTimestamps, show).apply();
+    }
+
+    public Boolean getShowLogTimestamps() {
+        return sharedPreferences.getBoolean(showLogTimestamps, false);
     }
 }
