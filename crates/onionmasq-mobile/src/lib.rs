@@ -1,23 +1,35 @@
 #![allow(non_snake_case)]
 
+#[cfg(target_os = "android")]
 use android_logger::Config;
+#[cfg(target_os = "android")]
 use jni::objects::{JClass, JString};
+#[cfg(target_os = "android")]
 use jni::JNIEnv;
 use log::debug;
 use log::Level;
 use onion_tunnel::OnionTunnel;
 
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     env: JNIEnv,
     _: JClass,
     fd: i32,
     interface_name: JString,
-    _cache_dir: JString,
+    cache_dir: JString,
 ) {
-    //TODO: pass cacheDir to arti
     debug!("Onionmasq_runProxy");
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
+    let cache_dir = env.get_string(cache_dir).expect("cache_dir is invalid");
+    let cache_dir = cache_dir.to_string_lossy();
+    // TODO arti data should probably be put in the datadir, not the cachedir
+    let config = onion_tunnel::TorClientConfigBuilder::from_directories(
+        format!("{}/arti-data", cache_dir),
+        format!("{}/arti-cache", cache_dir),
+    )
+    .build()
+    .unwrap();
     rt.block_on(async move {
         debug!("creating onion_tunnel...");
 
@@ -27,6 +39,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
                 .expect("interface_name is invalid")
                 .to_string_lossy(),
             fd,
+            config,
         )
         .await
         {
@@ -45,6 +58,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     });
 }
 
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_OnionMasq_initLogging(_env: JNIEnv, _: JClass) {
     android_logger::init_once(
@@ -60,6 +74,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_initLogging(_env: JNIEnv, _: JCl
 /// should probably not copy this code.
 /// It might be possible to support Android 4.4 and below with the same trick applied to more
 /// functions (at least create_epoll1), but this might not be worth the effort.
+#[cfg(target_os = "android")]
 #[no_mangle]
 pub unsafe extern "C" fn lockf(fd: libc::c_int, cmd: libc::c_int, len: libc::off_t) -> libc::c_int {
     use libc::*;

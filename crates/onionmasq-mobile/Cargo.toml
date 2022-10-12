@@ -13,6 +13,7 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 rusqlite = { version = "0.27.0", features = ["bundled"] }
 async-std = { version = "1.2", features = ["attributes"] }
 openssl = { version = "0.10", features = ["vendored"] }
+log = "0.4"
 
 # dependancies specific to Android
 [target.'cfg(target_os = "android")'.dependencies]
@@ -22,7 +23,6 @@ rusqlite = { version = "0.27.0", features = ["bundled"] }
 
 # android logging
 android_logger = "0.11"
-log = "0.4"
 
 
 # dependancy to help implementing lockf, for android < 7.0
