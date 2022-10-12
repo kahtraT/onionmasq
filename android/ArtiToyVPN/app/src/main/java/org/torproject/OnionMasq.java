@@ -1,5 +1,7 @@
 package org.torproject;
 
+import org.torproject.artitoyvpn.utils.OnionmasqHelper;
+
 public class OnionMasq {
     public static native int runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir);
     public static native int initLogging();
@@ -14,7 +16,9 @@ public class OnionMasq {
      * @param destinationPort: the destination IP's port
      * @return an app's UID or -1 if no UID could be found
      */
-    public static native int getConnectionOwnerUid(int protocol, byte[] rawSourceAddress, int sourcePort, byte[] rawDestinationAddress, int destinationPort);
+    public static int getConnectionOwnerUid(int protocol, byte[] rawSourceAddress, int sourcePort, byte[] rawDestinationAddress, int destinationPort) {
+        return OnionmasqHelper.getConnectionOwnerUid(protocol, rawSourceAddress, sourcePort, rawDestinationAddress, destinationPort);
+    }
 
     static {
         System.loadLibrary("onionmasq_mobile");
