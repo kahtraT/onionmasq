@@ -4,7 +4,7 @@ import org.torproject.artitoyvpn.utils.OnionmasqHelper;
 
 public class OnionMasq {
     public static native int runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir);
-    public static native int initLogging();
+    public static native int init();
 
     /**
      * Returns an apps UID from a packets IP source and destination address.

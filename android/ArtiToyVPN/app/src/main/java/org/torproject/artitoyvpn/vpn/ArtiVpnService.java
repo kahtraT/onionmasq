@@ -136,7 +136,7 @@ public class ArtiVpnService extends VpnService {
             StreamCapture.setMTU(1500);
             fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
             //fd = builder.establish();
-            OnionMasq.initLogging();
+
             logHelper.readLog();
             onionThread = new Thread(() -> {
                 OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath());
