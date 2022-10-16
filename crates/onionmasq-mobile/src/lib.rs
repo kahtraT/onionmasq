@@ -77,7 +77,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
                     .with_tag("onionmasq"),
             );
             debug!("logger initialized");
-              // `JNIEnv` cannot be sent across thread boundaries. To be able to use JNI
+            // `JNIEnv` cannot be sent across thread boundaries. To be able to use JNI
             // functions in other threads, we must first obtain the `JavaVM` interface
             // which, unlike `JNIEnv` is `Send`.
             let jvm = env.get_java_vm().unwrap();
@@ -89,12 +89,8 @@ pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
 }
 
 
-
-pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port: i32, destination_address: IpAddr, destination_port: i32)  {
+pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port: i32, destination_address: IpAddr, destination_port: i32) -> i32 {
     unsafe {
-        if !GLOBAL_JVM.is_none() {
-        // Use the `JavaVM` interface to attach a `JNIEnv` to the current thread.
-        
         let local_jvm;
         match &GLOBAL_JVM {
             None => {
@@ -105,8 +101,9 @@ pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port:
             },
         }
 
-        let env = local_jvm.attach_current_thread().unwrap();
-        let class = env.find_class("org/torproject/OnionMasq").expect("Failed to load the target class");
+        // Use the `JavaVM` interface to attach a `JNIEnv` to the current thread.
+        let guard = local_jvm.attach_current_thread().unwrap();
+        let class = guard.find_class("org/torproject/OnionMasq").expect("Failed to load the target class");
 
         let source_ip_bytes = match source_address {
             IpAddr::V4(source_address) => source_address.octets().to_vec(),
@@ -117,17 +114,19 @@ pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port:
             IpAddr::V6(destination_address) => destination_address.octets().to_vec(),
         };
 
-        let source_address_jbyte_array = env.byte_array_from_slice(source_ip_bytes.as_slice()).unwrap();
-        let destination_address_jbyte_array = env.byte_array_from_slice(destination_ip_bytes.as_slice()).unwrap();
+        let source_address_jbyte_array = guard.byte_array_from_slice(source_ip_bytes.as_slice()).unwrap();
+        let destination_address_jbyte_array = guard.byte_array_from_slice(destination_ip_bytes.as_slice()).unwrap();
 
-        env.call_static_method(class, "getConnectionOwnerUid", "(I[BI[BI)V", &[
+        match guard.call_static_method(class, "getConnectionOwnerUid", "(I[BI[BI)I", &[
             JValue::from(protocol), 
             JValue::from(source_address_jbyte_array), 
             JValue::from(source_port), 
             JValue::from(destination_address_jbyte_array), 
-            JValue::from(destination_port)]).expect("failed to call static method getConnectionOwnerUid");
+            JValue::from(destination_port)]) {
+                Ok(result) => result.i().unwrap() as i32,
+                _Error => -1
+            }
         }
-    }
 }
 
 /// Android 5.0 to 6.0 misses this function, which prevent Arti from running. This is a translation
