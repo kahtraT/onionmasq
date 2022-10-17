@@ -3,9 +3,6 @@ These properties form the foundation of the high-level properties that we will
 communicate to users, via our VPN threat model
 (https://gitlab.torproject.org/tpo/applications/vpn/-/issues/1).
 
-Yes, there really are only three (3) properties. Isn't it amazing how many
-meetings we had before we realized this? Here they are:
-
 [[_TOC_]]
 
 We must test these properties early, as any violations of them by
@@ -53,7 +50,7 @@ in to OnionMasq from Android APIs (also link docs)
 
 1. Android Intents
    - Android Intents might allow apps to launch each other in ways that
-     allow them to make connections on behalf of eachother, with identifiers
+     allow them to make connections on behalf of each other, with identifiers
 2. DNS Requests
    - Do DNS requests and system API requests get APP id information in Android
      VPN APIs?
