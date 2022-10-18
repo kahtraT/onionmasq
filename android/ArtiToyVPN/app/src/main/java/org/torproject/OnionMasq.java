@@ -1,5 +1,7 @@
 package org.torproject;
 
+import android.os.Build;
+
 import org.torproject.artitoyvpn.utils.OnionmasqHelper;
 
 public class OnionMasq {
@@ -18,6 +20,11 @@ public class OnionMasq {
      */
     public static int getConnectionOwnerUid(int protocol, byte[] rawSourceAddress, int sourcePort, byte[] rawDestinationAddress, int destinationPort) {
         return OnionmasqHelper.getConnectionOwnerUid(protocol, rawSourceAddress, sourcePort, rawDestinationAddress, destinationPort);
+    }
+
+    @SuppressWarnings("unused")
+    public static int getAndroidAPI() {
+        return Build.VERSION.SDK_INT;
     }
 
     static {

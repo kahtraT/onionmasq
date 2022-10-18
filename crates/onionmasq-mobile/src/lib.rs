@@ -49,7 +49,8 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     cache_dir: JString,
     data_dir: JString,
 ) {
-    debug!("Onionmasq_runProxy");
+    let apiVersion = getAndroidAPI();
+    debug!("Onionmasq_runProxy on Android API {}", apiVersion);
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let cache_dir = env.get_string(cache_dir).expect("cache_dir is invalid");
     let cache_dir = cache_dir.to_string_lossy();
@@ -111,6 +112,15 @@ pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
 }
 
 
+pub fn getAndroidAPI() -> i32 {
+    let local_jvm = JvmProvider::getJavaVM();
+    let guard = local_jvm.attach_current_thread().unwrap();
+    let class = guard.find_class("org/torproject/OnionMasq").expect("Failed to load the target class");
+    match guard.call_static_method(class, "getAndroidAPI", "()I", &[]) {
+            Ok(result) => result.i().unwrap() as i32,
+            _Error => -1
+        }
+}
 pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port: i32, destination_address: IpAddr, destination_port: i32) -> i32 {
     let local_jvm = JvmProvider::getJavaVM();
 
