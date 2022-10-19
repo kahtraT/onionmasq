@@ -18,14 +18,17 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     fd: i32,
     interface_name: JString,
     cache_dir: JString,
+    data_dir: JString,
 ) {
     debug!("Onionmasq_runProxy");
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let cache_dir = env.get_string(cache_dir).expect("cache_dir is invalid");
     let cache_dir = cache_dir.to_string_lossy();
+    let data_dir = env.get_string(data_dir).expect("data_dir is invalid");
+    let data_dir = data_dir.to_string_lossy();
     // TODO arti data should probably be put in the datadir, not the cachedir
     let config = onion_tunnel::TorClientConfigBuilder::from_directories(
-        format!("{}/arti-data", cache_dir),
+        format!("{}/arti-data", data_dir),
         format!("{}/arti-cache", cache_dir),
     )
     .build()
