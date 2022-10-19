@@ -2,9 +2,12 @@ package org.torproject;
 
 import android.os.Build;
 
+import androidx.annotation.WorkerThread;
+
 import org.torproject.artitoyvpn.utils.OnionmasqHelper;
 
 public class OnionMasq {
+    @WorkerThread
     public static native int runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir);
     public static native int init();
 
