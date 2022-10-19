@@ -139,7 +139,7 @@ public class ArtiVpnService extends VpnService {
             OnionMasq.initLogging();
             logHelper.readLog();
             onionThread = new Thread(() -> {
-                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath());
+                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath());
             });
             onionThread.start();
 
