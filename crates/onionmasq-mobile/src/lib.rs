@@ -6,17 +6,17 @@ use android_logger::Config;
 use jni::objects::{JClass, JString, JValue};
 #[cfg(target_os = "android")]
 use jni::{JNIEnv, JavaVM};
-use log::{debug, error};
 use log::Level;
-use onion_tunnel::OnionTunnel;
-use std::net::{IpAddr};
+use log::{debug, error};
 use once_cell::sync::OnceCell;
+use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
+use std::net::IpAddr;
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
 
 pub struct JvmProvider {
-    jvm: JavaVM
+    jvm: JavaVM,
 }
 
 impl Debug for JvmProvider {
@@ -29,7 +29,9 @@ impl Debug for JvmProvider {
 
 impl JvmProvider {
     pub fn getJavaVM() -> &'static JavaVM {
-        let provider = GLOBAL_JVM_PROVIDER.get().expect("JvmProvider is not initialized");
+        let provider = GLOBAL_JVM_PROVIDER
+            .get()
+            .expect("JvmProvider is not initialized");
         &provider.jvm
     }
 
@@ -111,21 +113,30 @@ pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
     }
 }
 
-
 pub fn getAndroidAPI() -> i32 {
     let local_jvm = JvmProvider::getJavaVM();
     let guard = local_jvm.attach_current_thread().unwrap();
-    let class = guard.find_class("org/torproject/OnionMasq").expect("Failed to load the target class");
+    let class = guard
+        .find_class("org/torproject/OnionMasq")
+        .expect("Failed to load the target class");
     match guard.call_static_method(class, "getAndroidAPI", "()I", &[]) {
-            Ok(result) => result.i().unwrap() as i32,
-            _Error => -1
-        }
+        Ok(result) => result.i().unwrap() as i32,
+        _Error => -1,
+    }
 }
-pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port: i32, destination_address: IpAddr, destination_port: i32) -> i32 {
+pub fn getConnectionOwnerUid(
+    protocol: i32,
+    source_address: IpAddr,
+    source_port: i32,
+    destination_address: IpAddr,
+    destination_port: i32,
+) -> i32 {
     let local_jvm = JvmProvider::getJavaVM();
 
     let guard = local_jvm.attach_current_thread().unwrap();
-    let class = guard.find_class("org/torproject/OnionMasq").expect("Failed to load the target class");
+    let class = guard
+        .find_class("org/torproject/OnionMasq")
+        .expect("Failed to load the target class");
 
     let source_ip_bytes = match source_address {
         IpAddr::V4(source_address) => source_address.octets().to_vec(),
@@ -136,18 +147,28 @@ pub fn getConnectionOwnerUid(protocol: i32, source_address: IpAddr, source_port:
         IpAddr::V6(destination_address) => destination_address.octets().to_vec(),
     };
 
-    let source_address_jbyte_array = guard.byte_array_from_slice(source_ip_bytes.as_slice()).unwrap();
-    let destination_address_jbyte_array = guard.byte_array_from_slice(destination_ip_bytes.as_slice()).unwrap();
+    let source_address_jbyte_array = guard
+        .byte_array_from_slice(source_ip_bytes.as_slice())
+        .unwrap();
+    let destination_address_jbyte_array = guard
+        .byte_array_from_slice(destination_ip_bytes.as_slice())
+        .unwrap();
 
-    match guard.call_static_method(class, "getConnectionOwnerUid", "(I[BI[BI)I", &[
-        JValue::from(protocol),
-        JValue::from(source_address_jbyte_array),
-        JValue::from(source_port),
-        JValue::from(destination_address_jbyte_array),
-        JValue::from(destination_port)]) {
-            Ok(result) => result.i().unwrap() as i32,
-            _Error => -1
-        }
+    match guard.call_static_method(
+        class,
+        "getConnectionOwnerUid",
+        "(I[BI[BI)I",
+        &[
+            JValue::from(protocol),
+            JValue::from(source_address_jbyte_array),
+            JValue::from(source_port),
+            JValue::from(destination_address_jbyte_array),
+            JValue::from(destination_port),
+        ],
+    ) {
+        Ok(result) => result.i().unwrap() as i32,
+        _Error => -1,
+    }
 }
 
 /// Android 5.0 to 6.0 misses this function, which prevent Arti from running. This is a translation
