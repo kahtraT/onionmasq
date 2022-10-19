@@ -25,6 +25,14 @@
 #
 #
 
+RED='\033[0;31m'
+NC='\033[0m'
+
+function quit {
+    echo -e "${RED}$1${NC}"
+    exit 1
+}
+
 set -e
 echo "starting time: `date`"
 
@@ -33,13 +41,11 @@ EXPECTED_NDK_VERSION="20.1.5948944"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK_HOME}"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK}"
 if test -z "$ANDROID_NDK_ROOT"; then
-    echo "Please set \$ANDROID_NDK environment variable"
-    exit -1
+    quit "Please set \$ANDROID_NDK environment variable"
 fi
 
 if [[ ! "${ANDROID_NDK_ROOT##*/}" == $EXPECTED_NDK_VERSION ]]; then
-    echo "Error: Please set ANDROID_NDK to the NDK file path of version $EXPECTED_NDK_VERSION"
-    exit 1
+    quit "Error: Please set ANDROID_NDK to the NDK file path of version $EXPECTED_NDK_VERSION"
 fi
 
 echo Setting CARGO_TARGET environment variables.
@@ -77,8 +83,7 @@ export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/x86_64-linux-and
 
 # Check if the argument is a correct architecture:
 if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then
-    echo "Architecture '$1' not known, possible values are armeabi-v7a, arm64-v8a, x86 and x86_64."
-    exit
+    quit "Architecture '$1' not known, possible values are armeabi-v7a, arm64-v8a, x86 and x86_64."
 fi
 
 # fix build on MacOS Catalina
@@ -93,11 +98,14 @@ if test -z $1; then
   RELEASE="release"
   RELEASEFLAG="--release"
 else
-  echo Fast, partial, slow debug build. DO NOT UPLOAD THE APK ANYWHERE.
+  echo Fast, partial debug build. DO NOT UPLOAD THE APK ANYWHERE.
 
   RELEASE="debug"
   RELEASEFLAG=
 fi
+
+# Lint checking
+cargo fmt --check --package onionmasq-mobile || quit "Please fix your formatting"
 
 if test -z $1 || test $1 = armeabi-v7a; then
     echo "-- cross compiling to armv7-linux-androideabi (arm) --"
