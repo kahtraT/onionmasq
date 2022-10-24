@@ -21,10 +21,13 @@ efforts of the VPN industry.
 
 **Definition**: Apps MUST NOT be able to bypass VPN when it is enabled, even
 if it is not connected yet, or if the network is temporarily disconnected. The
-VPN industry calls this property a "Kill Switch", "Always On", or "On Demand".
+VPN industry calls this property a "Kill Switch", "Always On VPN Lockdown", or "On Demand".
 
-**Provided By**: On Android, this is in APIv29 (android 10). (XXX: Link to
-Android Docs)
+Always-on VPN in Android was introduced in Android 7 (API 24) and is a feature that guarantees the VPN is started in the boot sequence before any other application gets a chance to create a network connection. Moreover it assures the VPN service is restarted whenever necessary - e.g. on reboot or after the VPN app was killed. Bypassing traffic by apps is still possible depending on the configuration of the VPN, e.g. [if the default routes for IPv4 and IPv6 are not set](https://developer.android.com/reference/android/net/VpnService.Builder#addRoute(java.lang.String,%20int)), if the [bypass flag](https://developer.android.com/reference/android/net/VpnService.Builder#allowBypass()) is set  or if apps are [extempted from the VPN](https://developer.android.com/reference/android/net/VpnService.Builder#addDisallowedApplication(java.lang.String)).
+
+Always On VPN Lockdown was introduced in Android 8 (API 26) as an additional system setting users can manually enable to block traffic if the VPN is not running and for those apps that are extempted from the VPN.
+
+**Provided By**: On Android, this is in APIv26 (Android 8). (https://developer.android.com/guide/topics/connectivity/vpn#always-on)
 
 ### Known Risk Areas
 
@@ -34,7 +37,8 @@ Android Docs)
 2. System Activity
     - "Always On"/"On Demand" may exempt certain system/platform services. iOS/MacOS
       recently placed their system services under control of Network
-      Extensions in MacOS 10.15/iOS 12. Not sure for Android.
+      Extensions in MacOS 10.15/iOS 12.
+      Recently Mullvad reported that Captive Portal connectivity requests to the are *not* routed over the VPN on Android - even in lockdown mode. ([1](https://issuetracker.google.com/issues/249990229), [2](https://issuetracker.google.com/issues/250529027?pli=1)). The same applies to [priviledged apps or tethered traffic](https://issuetracker.google.com/issues/250529027#comment4)
 3. Platform API Activity
     - Can calls to various platfom services bypass "Always On"?
 4. Exotic networking
@@ -48,6 +52,8 @@ the user chooses to allow this.
 
 **Provided By**: XXX: dgoulet/cyberta/eta/ahf: describe how app-id's are passed
 in to OnionMasq from Android APIs (also link docs)
+Beginning from Android API 29 Android's [ConnectivityManager](https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress)) allows to determine a connection's owner UID.
+Older Android versions allow applications to read and parse /proc/net/* to determine the UID of a given connection.
 
 ### Known Risk Areas
 
@@ -58,8 +64,9 @@ in to OnionMasq from Android APIs (also link docs)
    - Do DNS requests and system API requests get APP id information in Android
      VPN APIs?
    - Does our DNS cookie workaround help here? ISTR it does...
-3. System activity
-   - Platform services activity may get UID 0, and is mixed together
+3. Shared UIDs
+   - System apps may get UID 0, and are mixed together
+   - Applications signed by the same vendor can overwrite the default behavior and [share an UID](https://developer.android.com/guide/topics/manifest/manifest-element.html#uid) as well. This feature was deprecated in Android API 29.
 4. Platform API Activity
    - Can apps call Google Play APIs to cause UID 0 activity?
 
