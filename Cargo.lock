@@ -1730,6 +1730,7 @@ dependencies = [
  "android_logger",
  "anyhow",
  "async-std",
+ "cc",
  "jni",
  "libc",
  "log",

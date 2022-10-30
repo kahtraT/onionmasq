@@ -24,10 +24,11 @@ rusqlite = { version = "0.27.0", features = ["bundled"] }
 # android logging
 android_logger = "0.11"
 
-
 # dependancy to help implementing lockf, for android < 7.0
 libc = "0.2.112"
 
+[build-dependencies]
+cc = "1.0"
 
 [lib]
 name = "onionmasq_mobile"
