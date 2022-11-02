@@ -24,6 +24,8 @@ Always-on VPN in Android was introduced in Android 7 (API 24) and is a feature t
 
 Always On VPN Lockdown was introduced in Android 8 (API 26) as an additional system setting users can manually enable to block traffic if the VPN is not running and for those apps that are extempted from the VPN.
 
+On iOS, network connections that are established before the VPN is run [will leak](https://www.macrumors.com/2022/10/13/ios-16-vpns-leak-data-even-with-lockdown-mode/). Because Apple services will run before the VPN connection can be established, Apple will see your full client IP address history for your hardware-serial-number-linked APN connections, giving them city-level location information via GeoIP. As of this writing, there is no known way with iOS to get around this problem, with the exception of the device always on wifi, with network obfuscation provided upstream.
+
 **Provided By**: On Android, this is in APIv26 (Android 8). (https://developer.android.com/guide/topics/connectivity/vpn#always-on)
 
 ### Known Risk Areas
