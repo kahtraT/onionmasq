@@ -3,12 +3,43 @@
 #[cfg(target_os = "android")]
 use android_logger::Config;
 #[cfg(target_os = "android")]
-use jni::objects::{JClass, JString};
+use jni::objects::{JClass, JString, JValue};
 #[cfg(target_os = "android")]
-use jni::JNIEnv;
-use log::debug;
+use jni::{JNIEnv, JavaVM};
 use log::Level;
+use log::{debug, error};
+use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
+use std::fmt::{Debug, Formatter, Result};
+use std::net::IpAddr;
+
+static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
+
+pub struct JvmProvider {
+    jvm: JavaVM,
+}
+
+impl Debug for JvmProvider {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("JvmProvider")
+            .field("jvm", &"JavaVM")
+            .finish()
+    }
+}
+
+impl JvmProvider {
+    pub fn getJavaVM() -> &'static JavaVM {
+        let provider = GLOBAL_JVM_PROVIDER
+            .get()
+            .expect("JvmProvider is not initialized");
+        &provider.jvm
+    }
+
+    pub fn new(jvm: JavaVM) -> Self {
+        let jvm = jvm;
+        Self { jvm }
+    }
+}
 
 #[cfg(target_os = "android")]
 #[no_mangle]
@@ -20,7 +51,8 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     cache_dir: JString,
     data_dir: JString,
 ) {
-    debug!("Onionmasq_runProxy");
+    let apiVersion = getAndroidAPI();
+    debug!("Onionmasq_runProxy on Android API {}", apiVersion);
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let cache_dir = env.get_string(cache_dir).expect("cache_dir is invalid");
     let cache_dir = cache_dir.to_string_lossy();
@@ -63,13 +95,80 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 
 #[cfg(target_os = "android")]
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_OnionMasq_initLogging(_env: JNIEnv, _: JClass) {
-    android_logger::init_once(
-        Config::default()
-            .with_min_level(Level::Trace)
-            .with_tag("onionmasq"),
-    );
-    debug!("logger initialized");
+pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
+    if GLOBAL_JVM_PROVIDER.get().is_none() {
+        android_logger::init_once(
+            Config::default()
+                .with_min_level(Level::Trace)
+                .with_tag("onionmasq"),
+        );
+        debug!("logger initialized");
+        // `JNIEnv` cannot be sent across thread boundaries. To be able to use JNI
+        // functions in other threads, we must first obtain the `JavaVM` interface
+        // which, unlike `JNIEnv` is `Send`.
+        let jvm = env.get_java_vm().unwrap();
+        GLOBAL_JVM_PROVIDER.set(JvmProvider::new(jvm)).unwrap();
+    } else {
+        error!("init is only allowed to be called once")
+    }
+}
+
+pub fn getAndroidAPI() -> i32 {
+    let local_jvm = JvmProvider::getJavaVM();
+    let guard = local_jvm.attach_current_thread().unwrap();
+    let class = guard
+        .find_class("org/torproject/OnionMasq")
+        .expect("Failed to load the target class");
+    match guard.call_static_method(class, "getAndroidAPI", "()I", &[]) {
+        Ok(result) => result.i().unwrap() as i32,
+        _Error => -1,
+    }
+}
+pub fn getConnectionOwnerUid(
+    protocol: i32,
+    source_address: IpAddr,
+    source_port: i32,
+    destination_address: IpAddr,
+    destination_port: i32,
+) -> i32 {
+    let local_jvm = JvmProvider::getJavaVM();
+
+    let guard = local_jvm.attach_current_thread().unwrap();
+    let class = guard
+        .find_class("org/torproject/OnionMasq")
+        .expect("Failed to load the target class");
+
+    let source_ip_bytes = match source_address {
+        IpAddr::V4(source_address) => source_address.octets().to_vec(),
+        IpAddr::V6(source_address) => source_address.octets().to_vec(),
+    };
+    let destination_ip_bytes = match destination_address {
+        IpAddr::V4(destination_address) => destination_address.octets().to_vec(),
+        IpAddr::V6(destination_address) => destination_address.octets().to_vec(),
+    };
+
+    let source_address_jbyte_array = guard
+        .byte_array_from_slice(source_ip_bytes.as_slice())
+        .unwrap();
+    let destination_address_jbyte_array = guard
+        .byte_array_from_slice(destination_ip_bytes.as_slice())
+        .unwrap();
+
+    match guard.call_static_method(
+        class,
+        "getConnectionOwnerUid",
+        "(I[BI[BI)I",
+        &[
+            JValue::from(protocol),
+            JValue::from(source_address_jbyte_array),
+            JValue::from(source_port),
+            JValue::from(destination_address_jbyte_array),
+            JValue::from(destination_port),
+        ],
+    ) {
+        Ok(result) => result.i().unwrap() as i32,
+        _Error => -1,
+    }
 }
 
 /// Android 5.0 to 6.0 misses this function, which prevent Arti from running. This is a translation
