@@ -3,8 +3,12 @@ package org.torproject.artitoyvpn.utils;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.net.ConnectivityManager;
+import android.net.VpnService;
 import android.os.Build;
 
+import org.torproject.artitoyvpn.ui.logging.LogObservable;
+
+import java.lang.ref.WeakReference;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
@@ -13,6 +17,7 @@ public class OnionmasqHelper {
 
     private static OnionmasqHelper instance;
     private final ConnectivityManager connectivityManager;
+    private WeakReference<VpnService> vpnServiceRef = new WeakReference<>(null);
 
     public static OnionmasqHelper getInstance() throws IllegalStateException {
         if (instance == null) {
@@ -45,5 +50,22 @@ public class OnionmasqHelper {
         }
 
         return -1; // Process.INVALID_UID
+    }
+
+    public static void registerVPN(VpnService service) {
+        getInstance().vpnServiceRef = new WeakReference<>(service);
+    }
+
+    public static void unregisterVPN() {
+        getInstance().vpnServiceRef.clear();
+    }
+
+    public static boolean protect(int socket)  {
+        VpnService service = getInstance().vpnServiceRef.get();
+        if (service == null) {
+            LogObservable.getInstance().addLog("Cannot protect Socket " + socket + ". VpnService is not registered.");
+            return false;
+        }
+        return service.protect(socket);
     }
 }

@@ -16,6 +16,7 @@ import android.system.OsConstants;
 import org.torproject.OnionMasq;
 import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.artitoyvpn.utils.LogHelper;
+import org.torproject.artitoyvpn.utils.OnionmasqHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 
@@ -55,6 +56,7 @@ public class ArtiVpnService extends VpnService {
         super.onCreate();
         notificationManager = new VpnNotificationManager(this);
         logHelper = new LogHelper();
+        OnionmasqHelper.registerVPN(this);
     }
 
     @Override
@@ -82,6 +84,7 @@ public class ArtiVpnService extends VpnService {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        OnionmasqHelper.unregisterVPN();
         notificationManager.cancelNotifications();
         StreamCapture.getInstance().closeIgnoreException();
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {

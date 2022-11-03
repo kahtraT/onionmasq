@@ -124,6 +124,20 @@ pub fn getAndroidAPI() -> i32 {
         _Error => -1,
     }
 }
+
+pub fn protect(socket: i32) -> bool {
+    let local_jvm = JvmProvider::getJavaVM();
+    let guard = local_jvm.attach_current_thread().unwrap();
+    let class = guard
+        .find_class("org/torproject/OnionMasq")
+        .expect("Failed to load the target class");
+
+    match guard.call_static_method(class, "protect", "(I)Z", &[JValue::from(socket)]) {
+        Ok(result) => result.z().unwrap() as bool,
+        _Error => false,
+    }
+}
+
 pub fn getConnectionOwnerUid(
     protocol: i32,
     source_address: IpAddr,
