@@ -41,7 +41,7 @@ public class ArtiVpnService extends VpnService {
 
     private final IBinder binder = new ArtiVpnServiceBinder();
     public class ArtiVpnServiceBinder extends Binder {
-        ArtiVpnService getService() {
+        public ArtiVpnService getService() {
             return ArtiVpnService.this;
         }
     }
