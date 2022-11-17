@@ -56,7 +56,7 @@ public class ArtiVpnService extends VpnService {
         super.onCreate();
         notificationManager = new VpnNotificationManager(this);
         logHelper = new LogHelper();
-        OnionmasqHelper.registerVPN(this);
+        OnionmasqHelper.bindVPNService();
     }
 
     @Override
@@ -84,7 +84,6 @@ public class ArtiVpnService extends VpnService {
     @Override
     public void onDestroy() {
         super.onDestroy();
-        OnionmasqHelper.unregisterVPN();
         notificationManager.cancelNotifications();
         StreamCapture.getInstance().closeIgnoreException();
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {
@@ -100,6 +99,7 @@ public class ArtiVpnService extends VpnService {
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
+        OnionmasqHelper.unbindVPNService();
         stopSelf();
     }
 
