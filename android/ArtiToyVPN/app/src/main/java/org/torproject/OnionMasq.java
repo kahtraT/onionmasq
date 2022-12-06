@@ -41,6 +41,12 @@ public class OnionMasq {
         return OnionmasqHelper.getConnectionOwnerUid(protocol, rawSourceAddress, sourcePort, rawDestinationAddress, destinationPort);
     }
 
+
+    @SuppressWarnings("unused")
+    public static boolean protect(int socket) {
+        return OnionmasqHelper.protect(socket);
+    }
+
     /**
      * Returns the Android SDK Version number.
      * This method can be called from Rust after the Java environment has been initialized ({@link #init()}).
