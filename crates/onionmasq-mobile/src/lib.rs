@@ -12,8 +12,10 @@ use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
 use std::net::IpAddr;
+use futures::channel::oneshot{Receiver, Sender}
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
+const HOLDER_FIELD_NAME: &str = "exitPointer";
 
 pub struct JvmProvider {
     jvm: JavaVM,
@@ -58,6 +60,20 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     let cache_dir = cache_dir.to_string_lossy();
     let data_dir = env.get_string(data_dir).expect("data_dir is invalid");
     let data_dir = data_dir.to_string_lossy();
+
+    // the onshot channel created here is stored on java and is accessible in different methods without storing it globally.
+    let (killSwitchForUiTx, killSwitchForUiRx) = oneshot::channel::<>();
+
+    let _ = match env.set_rust_field(object, HOLDER_FIELD_NAME, killSwitchForUiTx) {
+        Ok(()) => {
+            //debug log
+            println!("kill switch stored on java size");
+        }
+        Err(error) => {
+            println!("Error in storing kill switch on java size");
+        }
+    };
+
     // TODO arti data should probably be put in the datadir, not the cachedir
     let config = onion_tunnel::TorClientConfigBuilder::from_directories(
         format!("{}/arti-data", data_dir),
@@ -88,10 +104,38 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
             }
         }
         debug!("starting onionmasq...");
-        _ = onion_tunnel.start().await;
+        _ = onion_tunnel.start().await,
+        _ = killSwitchForUiRx.await;
         debug!("stopped onionmasq...");
     });
 }
+
+#[no_mangle]
+pub extern "C" fn Java_net_example_MyClass_closeProxy(
+    env: JNIEnv,
+    object: JObject,
+    cache_dir: JString,
+) {
+    debug!("closing proxy...");
+
+    //Retriving sender to trigger close 
+    match env.take_rust_field::<JObject, &str, Sender<i32>>(object, HOLDER_FIELD_NAME) {
+        Ok(sender) => {
+           // debug!("is cancelled {}", sender.is_canceled());
+            match sender.send(()) {
+            Ok(()) => {
+                debug!("send OK");
+            }
+            Err(error) => {
+                debug!("send FAILED");
+                debug!("{:?}", error);
+            }
+        }
+    },
+        Err(error) => debug!("take_rust_field error {:?}", error),
+    }
+}
+
 
 #[cfg(target_os = "android")]
 #[no_mangle]
