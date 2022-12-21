@@ -2,6 +2,7 @@
 
 #[cfg(target_os = "android")]
 use android_logger::Config;
+#[cfg(target_os = "android")]
 use futures::channel::oneshot;
 #[cfg(target_os = "android")]
 use jni::objects::{JClass, JObject, JString, JValue};
@@ -9,6 +10,7 @@ use jni::objects::{JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use log::Level;
 use log::{debug, error};
+#[cfg(target_os = "android")]
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
@@ -111,7 +113,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_net_example_MyClass_closeProxy(
+pub extern "C" fn Java_org_torproject_OnionMasq_closeProxy(
     env: JNIEnv,
     _: JClass,
     exit_pointer: JObject,
