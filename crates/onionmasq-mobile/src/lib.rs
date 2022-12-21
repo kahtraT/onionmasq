@@ -2,8 +2,9 @@
 
 #[cfg(target_os = "android")]
 use android_logger::Config;
+use futures::channel::oneshot;
 #[cfg(target_os = "android")]
-use jni::objects::{JClass, JString, JValue};
+use jni::objects::{JClass, JObject, JString, JValue};
 #[cfg(target_os = "android")]
 use jni::{JNIEnv, JavaVM};
 use log::Level;
@@ -12,7 +13,6 @@ use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
 use std::net::IpAddr;
-use futures::channel::oneshot{Receiver, Sender}
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
 const HOLDER_FIELD_NAME: &str = "exitPointer";
@@ -52,6 +52,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     interface_name: JString,
     cache_dir: JString,
     data_dir: JString,
+    exit_pointer: JObject,
 ) {
     let apiVersion = getAndroidAPI();
     debug!("Onionmasq_runProxy on Android API {}", apiVersion);
@@ -62,19 +63,18 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     let data_dir = data_dir.to_string_lossy();
 
     // the onshot channel created here is stored on java and is accessible in different methods without storing it globally.
-    let (killSwitchForUiTx, killSwitchForUiRx) = oneshot::channel::<>();
+    let (sender, receiver) = oneshot::channel::<i32>();
 
-    let _ = match env.set_rust_field(object, HOLDER_FIELD_NAME, killSwitchForUiTx) {
+    let _ = match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, sender) {
         Ok(()) => {
             //debug log
-            println!("kill switch stored on java size");
+            println!("exit pointer stored in java");
         }
         Err(error) => {
-            println!("Error in storing kill switch on java size");
+            println!("Error in storing exit pointer in java: {:?}", error);
         }
     };
 
-    // TODO arti data should probably be put in the datadir, not the cachedir
     let config = onion_tunnel::TorClientConfigBuilder::from_directories(
         format!("{}/arti-data", data_dir),
         format!("{}/arti-cache", cache_dir),
@@ -99,13 +99,13 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
                 onion_tunnel = v;
             }
             Err(e) => {
-                debug!("couldn't start onionmasq proxy ({})", e);
+                debug!("couldn't start onionmasq proxy ({:?})", e);
                 return;
             }
         }
         debug!("starting onionmasq...");
-        _ = onion_tunnel.start().await,
-        _ = killSwitchForUiRx.await;
+        _ = onion_tunnel.start().await;
+        _ = receiver.await;
         debug!("stopped onionmasq...");
     });
 }
@@ -113,29 +113,31 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 #[no_mangle]
 pub extern "C" fn Java_net_example_MyClass_closeProxy(
     env: JNIEnv,
-    object: JObject,
-    cache_dir: JString,
+    _: JClass,
+    exit_pointer: JObject,
 ) {
     debug!("closing proxy...");
 
-    //Retriving sender to trigger close 
-    match env.take_rust_field::<JObject, &str, Sender<i32>>(object, HOLDER_FIELD_NAME) {
+    // Retriving sender to trigger close
+    match env.take_rust_field::<JObject, &str, futures::channel::oneshot::Sender<i32>>(
+        exit_pointer,
+        HOLDER_FIELD_NAME,
+    ) {
         Ok(sender) => {
-           // debug!("is cancelled {}", sender.is_canceled());
-            match sender.send(()) {
-            Ok(()) => {
-                debug!("send OK");
-            }
-            Err(error) => {
-                debug!("send FAILED");
-                debug!("{:?}", error);
+            // debug!("is cancelled {}", sender.is_canceled());
+            match sender.send(1) {
+                Ok(()) => {
+                    debug!("send OK");
+                }
+                Err(error) => {
+                    debug!("send FAILED");
+                    debug!("{:?}", error);
+                }
             }
         }
-    },
         Err(error) => debug!("take_rust_field error {:?}", error),
     }
 }
-
 
 #[cfg(target_os = "android")]
 #[no_mangle]
