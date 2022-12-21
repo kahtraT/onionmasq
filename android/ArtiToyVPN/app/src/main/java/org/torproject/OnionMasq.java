@@ -15,9 +15,16 @@ public class OnionMasq {
      * @param interfaceName the tun interface name, e.g. tun0
      * @param cacheDir temporary data dir
      * @param dataDir persistent data dir
-     */
+     * @param exitPointer holds a reference to the rust object used to close the proxy, do not copy this reference.
+     * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir);
+    public static native void runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir, long exitPointer);
+
+    /**
+     * Stops the proxy, which needs to be started earlier before.
+     * @param exitPointer reference to the rust object used to close the proxy
+     */
+    public static native void closeProxy(long exitPointer);
 
     /**
      * Initializes the logcat logging and the Java environment in Rust.

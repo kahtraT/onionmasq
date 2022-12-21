@@ -35,6 +35,7 @@ public class ArtiVpnService extends VpnService {
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
     private Thread onionThread;
     private LogHelper logHelper;
+    private long exitPointer = 0;
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
@@ -95,6 +96,7 @@ public class ArtiVpnService extends VpnService {
         if (thread != null) {
             thread.interrupt();
         }
+        OnionMasq.closeProxy(exitPointer);
         logHelper.stopLog();
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
@@ -142,7 +144,7 @@ public class ArtiVpnService extends VpnService {
 
             logHelper.readLog();
             onionThread = new Thread(() -> {
-                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath());
+                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath(), exitPointer);
             });
             onionThread.start();
 
