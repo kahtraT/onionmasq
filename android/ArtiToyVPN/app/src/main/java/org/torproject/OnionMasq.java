@@ -6,25 +6,51 @@ import androidx.annotation.WorkerThread;
 
 import org.torproject.artitoyvpn.utils.OnionmasqHelper;
 
+import java.io.Closeable;
+
 public class OnionMasq {
+
+    /**
+     * Java Holder Class for a rust futures::channel::oneshot::Sender
+     * It's responsible for sending the exit signal to an running onionmasq proxy.
+     */
+    public static class ExitSender implements Closeable {
+        // pointer to the rust sender object
+        public long exitPointer;
+
+        public ExitSender(long reference) {
+            this.exitPointer = reference;
+        }
+
+        /**
+         * Stops the proxy
+         */
+        @Override
+        public void close() {
+            closeProxy(this);
+            this.exitPointer = 0;
+        }
+    }
 
     /**
      * Starts onionmasq to route all packets over the tun interface into the tor network.
      * This method is blocking and should be called from a worker thread.
+     * Always close a running proxy through the ExitSender object.
      * @param filedescriptor the tun interface's filedescriptor
      * @param interfaceName the tun interface name, e.g. tun0
      * @param cacheDir temporary data dir
      * @param dataDir persistent data dir
-     * @param exitPointer holds a reference to the rust object used to close the proxy, do not copy this reference.
+     * @param exitSender holds a reference to the rust object used to close the proxy. Do not clone the java object otherwise you will leak memory.
      * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir, long exitPointer);
+    public static native void runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir, ExitSender exitSender);
 
     /**
-     * Stops the proxy, which needs to be started earlier before.
-     * @param exitPointer reference to the rust object used to close the proxy
+     * Stops the proxy.
+     * This method is called via ExitSender.close(), don't call it manually.
+     * @param exitSender Java holder containing a reference to the rust object used to close the proxy
      */
-    public static native void closeProxy(long exitPointer);
+    public static native void closeProxy(ExitSender exitSender);
 
     /**
      * Initializes the logcat logging and the Java environment in Rust.
