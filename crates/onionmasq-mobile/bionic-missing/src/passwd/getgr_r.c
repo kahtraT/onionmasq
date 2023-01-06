@@ -1,5 +1,6 @@
 //#include "pwf.h"
 #include <pthread.h>
+#include <dlfcn.h>
 
 #define FIX(x) (gr->gr_##x = gr->gr_##x-line+buf)
 
@@ -40,10 +41,31 @@ static int getgr_r(const char *name, gid_t gid, struct group *gr, char *buf, siz
 
 int getgrnam_r(const char *name, struct group *gr, char *buf, size_t size, struct group **res)
 {
+        {
+                static int (*bionic_getgrnam_r)(const char *name, struct group *gr, char *buf, size_t size, struct group **res) = (void*) -1;
+
+                if (bionic_getgrnam_r == (void*) -1) {
+                        bionic_getgrnam_r = dlsym(RTLD_NEXT, "getgrnam_r");
+                }
+                if (bionic_getgrnam_r != NULL) {
+                        return bionic_getgrnam_r(name, gr, buf, size, res);
+                }
+        }
+
 	return getgr_r(name, 0, gr, buf, size, res);
 }
 
 int getgrgid_r(gid_t gid, struct group *gr, char *buf, size_t size, struct group **res)
 {
+        {
+                static int (*bionic_getgrgid_r)(gid_t gid, struct group *gr, char *buf, size_t size, struct group **res) = (void*) -1;
+
+                if (bionic_getgrgid_r == (void*) -1) {
+                        bionic_getgrgid_r = dlsym(RTLD_NEXT, "getgrnam_r");
+                }
+                if (bionic_getgrgid_r != NULL) {
+                        return bionic_getgrgid_r(gid, gr, buf, size, res);
+                }
+        }
 	return getgr_r(0, gid, gr, buf, size, res);
 }

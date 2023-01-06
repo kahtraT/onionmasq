@@ -7,6 +7,7 @@
 #include <syscall.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <dlfcn.h>
 //#include "netlink.h"
 
 #define IFADDRS_HASH_SIZE 64
@@ -46,6 +47,17 @@ struct ifaddrs_ctx {
 
 void freeifaddrs(struct ifaddrs *ifp)
 {
+	{
+		static void (*bionic_freeifaddrs)(struct ifaddrs *ifp) = (void*) -1;
+
+		if (bionic_freeifaddrs == (void*) -1) {
+			bionic_freeifaddrs = dlsym(RTLD_NEXT, "freeifaddrs");
+		}
+		if (bionic_freeifaddrs != NULL) {
+			return bionic_freeifaddrs(ifp);
+		}
+	}
+
 	struct ifaddrs *n;
 	while (ifp) {
 		n = ifp->ifa_next;
@@ -206,6 +218,17 @@ static int netlink_msg_to_ifaddr(void *pctx, struct nlmsghdr *h)
 
 int getifaddrs(struct ifaddrs **ifap)
 {
+	{
+		static int (*bionic_getifaddrs)(struct ifaddrs **ifap) = (void*) -1;
+
+		if (bionic_getifaddrs == (void*) -1) {
+			bionic_getifaddrs = dlsym(RTLD_NEXT, "getifaddrs");
+		}
+		if (bionic_getifaddrs != NULL) {
+			return bionic_getifaddrs(ifap);
+		}
+	}
+
 	struct ifaddrs_ctx _ctx, *ctx = &_ctx;
 	int r;
 	memset(ctx, 0, sizeof *ctx);

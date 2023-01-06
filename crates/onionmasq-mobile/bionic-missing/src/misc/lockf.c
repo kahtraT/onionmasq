@@ -4,6 +4,7 @@
 
 int lockf(int fd, int op, off_t size)
 {
+	// we could delegate to bionic, but this function is really basic so it seems pointless
 	struct flock l = {
 		.l_type = F_WRLCK,
 		.l_whence = SEEK_CUR,
