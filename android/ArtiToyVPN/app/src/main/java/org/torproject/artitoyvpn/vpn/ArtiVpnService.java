@@ -35,6 +35,7 @@ public class ArtiVpnService extends VpnService {
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
     private Thread onionThread;
     private LogHelper logHelper;
+    private OnionMasq.ExitSender exitSender = new OnionMasq.ExitSender(0);
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
@@ -67,8 +68,8 @@ public class ArtiVpnService extends VpnService {
         if (action.equals(ACTION_START_VPN) ||
                 action.equals("android.net.VpnService") && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
                 //only always-on feature triggers this
-            thread = new Thread(() -> establishVpn());
-            thread.run();
+            thread = new Thread(this::establishVpn);
+            thread.start();
         } else if (action.equals(ACTION_STOP_VPN)) {
             stop();
         }
@@ -78,7 +79,7 @@ public class ArtiVpnService extends VpnService {
     @Override
     public void onRevoke() {
         super.onRevoke();
-        closeFd();
+        stop();
     }
 
     @Override
@@ -92,9 +93,7 @@ public class ArtiVpnService extends VpnService {
     }
 
     private void stop() {
-        if (thread != null) {
-            thread.interrupt();
-        }
+        exitSender.close();
         logHelper.stopLog();
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
@@ -142,13 +141,14 @@ public class ArtiVpnService extends VpnService {
 
             logHelper.readLog();
             onionThread = new Thread(() -> {
-                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath());
+                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath(), exitSender);
             });
             onionThread.start();
 
             VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
         } catch (Exception e) {
             // Catch any exception
+            exitSender.close();
             e.printStackTrace();
             VpnStatusObservable.update(ERROR);
             stopSelf();
@@ -168,7 +168,6 @@ public class ArtiVpnService extends VpnService {
         }
         return "";
     }
-
 
     /**
      * Adds selected app into 'allowed apps' for current vpn connection. Only selected apps will use VPN.
