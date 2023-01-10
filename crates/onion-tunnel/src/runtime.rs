@@ -7,6 +7,7 @@ use std::task::{Context, Poll};
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, Runtime, TcpListener, TcpProvider};
+use onionmasq_mobile::protect;
 
 use crate::netlink::Netlink;
 
@@ -67,7 +68,15 @@ impl tor_rtcompat::TcpProvider for OnionTunnelArtiRuntime {
 
     #[inline]
     async fn connect(&self, addr: &std::net::SocketAddr) -> std::io::Result<Self::TcpStream> {
-        self.inner.connect(addr).await
+        let stream = self.inner.connect(addr).await;
+
+        if let Ok(tcp_stream) = stream {
+            let fd = tcp_stream.into_raw_fd();
+            println!("protecting fd: {}", fd);
+            protect(fd);
+        }
+
+        stream
     }
 
     #[inline]
