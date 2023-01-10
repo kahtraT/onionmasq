@@ -71,7 +71,7 @@ impl tor_rtcompat::TcpProvider for OnionTunnelArtiRuntime {
         let stream = self.inner.connect(addr).await;
 
         if let Ok(tcp_stream) = stream {
-            let fd = tcp_stream.into_raw_fd();
+            let fd = tcp_stream.inner.as_raw_fd();
             println!("protecting fd: {}", fd);
             protect(fd);
         }
