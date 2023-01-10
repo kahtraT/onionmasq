@@ -3,6 +3,7 @@ use std::io::Result as IoResult;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::os::unix::io::AsRawFd;
 
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
