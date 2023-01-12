@@ -14,7 +14,7 @@ import androidx.annotation.NonNull;
 import org.torproject.artitoyvpn.capture.ip.IPPacket;
 import org.torproject.artitoyvpn.capture.ip.TCPPacket;
 import org.torproject.artitoyvpn.capture.ip.UDPPacket;
-import org.torproject.artitoyvpn.ui.logging.LogObservable;
+import org.torproject.onionmasq.logging.LogObservable;
 
 import java.io.BufferedInputStream;
 import java.io.FileInputStream;
@@ -22,9 +22,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.UnknownHostException;
 
 public class StreamCapture {
 

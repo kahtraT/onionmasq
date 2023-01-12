@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.torproject.artitoyvpn.databinding.LogItemBinding;
+import org.torproject.onionmasq.logging.LogItem;
 
 import java.util.LinkedList;
 

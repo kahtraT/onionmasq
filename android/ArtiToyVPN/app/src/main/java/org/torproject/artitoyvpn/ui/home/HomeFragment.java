@@ -17,19 +17,13 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 
-import org.torproject.artitoyvpn.MainActivity;
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.FragmentHomeBinding;
-import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status;
-
-import java.util.Timer;
-import java.util.TimerTask;
 
 public class HomeFragment extends Fragment {
 

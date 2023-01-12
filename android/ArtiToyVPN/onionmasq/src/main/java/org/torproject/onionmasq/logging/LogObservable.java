@@ -1,10 +1,10 @@
-package org.torproject.artitoyvpn.ui.logging;
+package org.torproject.onionmasq.logging;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
-import org.torproject.artitoyvpn.utils.Utils;
+import org.torproject.onionmasq.utils.Utils;
 
 import java.util.LinkedList;
 import java.util.Locale;

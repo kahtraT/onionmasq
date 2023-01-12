@@ -1,4 +1,4 @@
-package org.torproject.artitoyvpn.ui.logging;
+package org.torproject.onionmasq.logging;
 
 public class LogItem {
     public final String content;

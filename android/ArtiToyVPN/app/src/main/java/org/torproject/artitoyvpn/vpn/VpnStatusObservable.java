@@ -5,8 +5,8 @@ import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import org.torproject.artitoyvpn.ui.logging.LogObservable;
 import org.torproject.artitoyvpn.utils.Utils;
+import org.torproject.onionmasq.logging.LogObservable;
 
 public class VpnStatusObservable {
     public enum Status {

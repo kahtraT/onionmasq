@@ -1,10 +1,11 @@
-package org.torproject;
+package org.torproject.onionmasq;
 
 import android.os.Build;
 
 import androidx.annotation.WorkerThread;
 
-import org.torproject.artitoyvpn.utils.OnionmasqHelper;
+
+import org.torproject.onionmasq.utils.OnionmasqHelper;
 
 import java.io.Closeable;
 

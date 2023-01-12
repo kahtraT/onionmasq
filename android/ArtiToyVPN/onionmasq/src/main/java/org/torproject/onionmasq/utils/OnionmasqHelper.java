@@ -1,4 +1,4 @@
-package org.torproject.artitoyvpn.utils;
+package org.torproject.onionmasq.utils;
 
 import android.annotation.TargetApi;
 import android.content.ComponentName;
@@ -9,8 +9,8 @@ import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.IBinder;
 
-import org.torproject.artitoyvpn.ui.logging.LogObservable;
-import org.torproject.artitoyvpn.vpn.ArtiVpnService;
+import org.torproject.onionmasq.ISocketProtect;
+import org.torproject.onionmasq.logging.LogObservable;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -21,12 +21,19 @@ public class OnionmasqHelper {
     private static OnionmasqHelper instance;
     private final ConnectivityManager connectivityManager;
     private final Context appContext;
-    private ArtiVpnService.ArtiVpnServiceBinder serviceBinder;
+    private ISocketProtect serviceBinder;
+
+
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName className,
                                        IBinder service) {
-            serviceBinder =  (ArtiVpnService.ArtiVpnServiceBinder) service;
+            if (service instanceof ISocketProtect) {
+                serviceBinder =  (ISocketProtect) service;
+            } else {
+                throw new IllegalArgumentException("Bound service needs to implement ISocketProtect interface");
+            }
+
         }
 
         @Override
@@ -69,8 +76,8 @@ public class OnionmasqHelper {
         return -1; // Process.INVALID_UID
     }
 
-    public static void bindVPNService() {
-        Intent intent = new Intent(getInstance().appContext, ArtiVpnService.class);
+    public static void bindVPNService(Class vpnServiceClass) {
+        Intent intent = new Intent(getInstance().appContext, vpnServiceClass);
         getInstance().appContext.bindService(intent, getInstance().connection, Context.BIND_AUTO_CREATE);
     }
 
@@ -84,7 +91,6 @@ public class OnionmasqHelper {
             return false;
         }
 
-        ArtiVpnService service = getInstance().serviceBinder.getService();
-        return service.protect(socket);
+        return  getInstance().serviceBinder.protect(socket);
     }
 }

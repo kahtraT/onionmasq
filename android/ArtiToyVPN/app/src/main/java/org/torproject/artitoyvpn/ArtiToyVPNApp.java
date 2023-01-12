@@ -1,11 +1,10 @@
 package org.torproject.artitoyvpn;
 
 import android.app.Application;
-
-import org.torproject.OnionMasq;
-import org.torproject.artitoyvpn.ui.logging.LogObservable;
-import org.torproject.artitoyvpn.utils.OnionmasqHelper;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
+import org.torproject.onionmasq.OnionMasq;
+import org.torproject.onionmasq.logging.LogObservable;
+import org.torproject.onionmasq.utils.OnionmasqHelper;
 
 public class ArtiToyVPNApp extends Application {
 

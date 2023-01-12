@@ -13,12 +13,13 @@ import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 
-import org.torproject.OnionMasq;
 import org.torproject.artitoyvpn.capture.StreamCapture;
-import org.torproject.artitoyvpn.utils.LogHelper;
-import org.torproject.artitoyvpn.utils.OnionmasqHelper;
+import org.torproject.onionmasq.ISocketProtect;
+import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
+import org.torproject.onionmasq.OnionMasq;
+import org.torproject.onionmasq.utils.OnionmasqHelper;
 
 import java.io.IOException;
 import java.net.NetworkInterface;
@@ -41,9 +42,10 @@ public class ArtiVpnService extends VpnService {
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
 
     private final IBinder binder = new ArtiVpnServiceBinder();
-    public class ArtiVpnServiceBinder extends Binder {
-        public ArtiVpnService getService() {
-            return ArtiVpnService.this;
+    public class ArtiVpnServiceBinder extends Binder implements ISocketProtect {
+        @Override
+        public boolean protect(int socket) {
+            return ArtiVpnService.this.protect(socket);
         }
     }
 
@@ -57,7 +59,7 @@ public class ArtiVpnService extends VpnService {
         super.onCreate();
         notificationManager = new VpnNotificationManager(this);
         logHelper = new LogHelper();
-        OnionmasqHelper.bindVPNService();
+        OnionmasqHelper.bindVPNService(ArtiVpnService.class);
     }
 
     @Override
