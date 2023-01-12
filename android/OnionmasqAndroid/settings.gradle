@@ -5,6 +5,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ArtiToyVPN"
-include ':app'
+rootProject.name = "OnionmasqAndroid"
+include ':sampleapp'
 include ':onionmasq'
