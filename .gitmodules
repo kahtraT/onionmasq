@@ -1,3 +1,0 @@
-[submodule "android/ArtiToyVPN/tor-android"]
-	path = android/OnionmasqAndroid/tor-android
-	url = https://gitlab.torproject.org/cyberta/tor-android.git
