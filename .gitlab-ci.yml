@@ -63,6 +63,7 @@ android-build-debug:
   artifacts:
     paths:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/
+      - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
     exclude:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/**/*.json
     
