@@ -1,9 +1,9 @@
 package org.torproject.onionmasq;
 
+import android.content.Context;
 import android.os.Build;
 
 import androidx.annotation.WorkerThread;
-
 
 import org.torproject.onionmasq.utils.OnionmasqHelper;
 
@@ -75,7 +75,19 @@ public class OnionMasq {
         return OnionmasqHelper.getConnectionOwnerUid(protocol, rawSourceAddress, sourcePort, rawDestinationAddress, destinationPort);
     }
 
-
+    /**
+     * Protect a socket from VPN connections.
+     * After protecting, data sent through this socket will go directly to the underlying network,
+     * so its traffic will not be forwarded through the VPN. This method is useful if some connections
+     * need to be kept outside of VPN.
+     * For example, a VPN tunnel should protect itself if its destination is covered by VPN routes.
+     * Otherwise its outgoing packets will be sent back to the VPN interface and cause an infinite loop.
+     * This method will fail if the Android VPN Service is not prepared ({@link android.net.VpnService#prepare(Context)})
+     * or is revoked.
+     * The socket is NOT closed by this method.
+     * @param socket fd of a socket
+     * @return true on success.
+     */
     @SuppressWarnings("unused")
     public static boolean protect(int socket) {
         return OnionmasqHelper.protect(socket);
