@@ -6,8 +6,8 @@ stages:
 
 cache:
   paths:
-    - ./android/ArtiToyVPN/gradle/wrapper
-    - ./android/ArtiToyVPN/gradle/caches
+    - ./android/OnionmasqAndroid/gradle/wrapper
+    - ./android/OnionmasqAndroid/gradle/caches
 
 build-docker-image:
     stage: build_image
@@ -57,12 +57,12 @@ android-build-debug:
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
-    - pushd android/ArtiToyVPN
+    - pushd android/OnionmasqAndroid
     - ./gradlew assembleDebug
     - popd
   artifacts:
     paths:
-      - android/ArtiToyVPN/app/build/outputs/apk/debug/
+      - android/OnionmasqAndroid/app/build/outputs/apk/debug/
     exclude:
-      - android/ArtiToyVPN/app/build/outputs/apk/debug/**/*.json
+      - android/OnionmasqAndroid/app/build/outputs/apk/debug/**/*.json
     
