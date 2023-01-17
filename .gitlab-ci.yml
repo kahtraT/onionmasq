@@ -62,7 +62,7 @@ android-build-debug:
     - popd
   artifacts:
     paths:
-      - android/OnionmasqAndroid/app/build/outputs/apk/debug/
+      - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/
     exclude:
-      - android/OnionmasqAndroid/app/build/outputs/apk/debug/**/*.json
+      - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/**/*.json
     
