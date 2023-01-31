@@ -88,6 +88,7 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
 
         let mut onion_tunnel: OnionTunnel;
         match OnionTunnel::create_with_fd(
+            protect,
             &env.get_string(interface_name)
                 .expect("interface_name is invalid")
                 .to_string_lossy(),
@@ -173,17 +174,17 @@ pub fn getAndroidAPI() -> i32 {
     }
 }
 
-pub fn protect(socket: i32) -> bool {
+pub fn protect(socket: i32) {
     let local_jvm = JvmProvider::getJavaVM();
     let guard = local_jvm.attach_current_thread().unwrap();
     let class = guard
         .find_class("org/torproject/OnionMasq")
         .expect("Failed to load the target class");
 
-    match guard.call_static_method(class, "protect", "(I)Z", &[JValue::from(socket)]) {
-        Ok(result) => result.z().unwrap() as bool,
-        _Error => false,
-    }
+    let _v = match guard.call_static_method(class, "protect", "(I)Z", &[JValue::from(socket)]) {
+        Ok(result) => result.i().unwrap() as i32,
+        _Error => -1,
+    };
 }
 
 pub fn getConnectionOwnerUid(

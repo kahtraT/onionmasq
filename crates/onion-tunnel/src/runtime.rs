@@ -8,7 +8,6 @@ use std::os::unix::io::AsRawFd;
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, Runtime, TcpListener, TcpProvider};
-use onionmasq_mobile::protect;
 
 use crate::netlink::Netlink;
 
@@ -23,10 +22,11 @@ pub type RuntimeInner = CompoundRuntime<
 #[derive(Clone)]
 pub struct OnionTunnelArtiRuntime {
     inner: RuntimeInner,
+    protect: fn (i32),
 }
 
 impl OnionTunnelArtiRuntime {
-    pub async fn new() -> Self {
+    pub async fn new(protect: fn (i32)) -> Self {
         let rt = ArtiRuntime::current().expect("Unable to get runtime");
         let tcp_provider = OnionTunnelArtiTcpProvider {
             netlink: Netlink::new().await,
@@ -34,8 +34,11 @@ impl OnionTunnelArtiRuntime {
         };
         Self {
             inner: CompoundRuntime::new(rt.clone(), rt.clone(), tcp_provider, rt.clone(), rt),
+            protect: protect,
         }
     }
+
+
 }
 
 impl futures::task::Spawn for OnionTunnelArtiRuntime {
@@ -71,10 +74,10 @@ impl tor_rtcompat::TcpProvider for OnionTunnelArtiRuntime {
     async fn connect(&self, addr: &std::net::SocketAddr) -> std::io::Result<Self::TcpStream> {
         let stream = self.inner.connect(addr).await;
 
-        if let Ok(tcp_stream) = stream {
+        if let Ok(ref tcp_stream) = stream {
             let fd = tcp_stream.inner.as_raw_fd();
             println!("protecting fd: {}", fd);
-            protect(fd);
+            (self.protect)(fd);
         }
 
         stream

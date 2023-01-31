@@ -46,7 +46,7 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-    pub async fn create_with_fd(
+    pub async fn create_with_fd(protect: fn (i32),
         iface_name: &str,
         fd: i32,
         arti_config: TorClientConfig,
@@ -66,7 +66,7 @@ impl OnionTunnel {
 
         let device = VirtualDevice::new(adev);
 
-        let rt = OnionTunnelArtiRuntime::new().await;
+        let rt = OnionTunnelArtiRuntime::new(protect).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
@@ -84,7 +84,7 @@ impl OnionTunnel {
         })
     }
 
-    pub async fn new(iface_name: &str, arti_config: TorClientConfig) -> Self {
+    pub async fn new(protect: fn (i32), iface_name: &str, arti_config: TorClientConfig) -> Self {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         // FIXME(eta): MTU?
@@ -101,7 +101,7 @@ impl OnionTunnel {
             .routes(routes)
             .any_ip(true);
 
-        let rt = OnionTunnelArtiRuntime::new().await;
+        let rt = OnionTunnelArtiRuntime::new(protect).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
