@@ -20,8 +20,10 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
+use std::os::unix::io::RawFd;
 use std::{
     collections::BTreeMap,
+    io,
     io::Error,
     sync::{Arc, Mutex},
 };
@@ -46,12 +48,15 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-    pub async fn create_with_fd(
-        protect: fn(i32),
+    pub async fn create_with_fd<F>(
+        protect: F,
         iface_name: &str,
         fd: i32,
         arti_config: TorClientConfig,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, Error>
+    where
+        F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+    {
         debug!("OnionTunnel create_with_fd {}", &iface_name);
         let (adev, pollable_adev) = match AsyncTunTapInterface::new_from_fd(fd) {
             Ok(v) => {
@@ -67,7 +72,7 @@ impl OnionTunnel {
 
         let device = VirtualDevice::new(adev);
 
-        let rt = OnionTunnelArtiRuntime::new(protect).await;
+        let rt = runtime::make_runtime(protect).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
@@ -85,7 +90,10 @@ impl OnionTunnel {
         })
     }
 
-    pub async fn new(protect: fn(i32), iface_name: &str, arti_config: TorClientConfig) -> Self {
+    pub async fn new<F>(protect: F, iface_name: &str, arti_config: TorClientConfig) -> Self
+    where
+        F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+    {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         // FIXME(eta): MTU?
@@ -102,7 +110,7 @@ impl OnionTunnel {
             .routes(routes)
             .any_ip(true);
 
-        let rt = OnionTunnelArtiRuntime::new(protect).await;
+        let rt = runtime::make_runtime(protect).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 

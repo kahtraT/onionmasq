@@ -70,7 +70,8 @@ checksum = "a4c527152e37cf757a3f78aae5a06fbeefdb07ccc535c980a3208ee3060dd544"
 [[package]]
 name = "arti-client"
 version = "0.8.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dd65cae483cec6a27e29b467aa322beae899dc58dd557fda9185e0ff6721a51"
 dependencies = [
  "cfg-if",
  "derive_builder_fork_arti",
@@ -432,7 +433,8 @@ checksum = "c4872d67bab6358e59559027aa3b9157c53d9358c51423c17554809a8858e0f8"
 [[package]]
 name = "caret"
 version = "0.3.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d99034879ad84d6c68c3cf561997851040214c0da129db6fbdf6dee056a3dd5"
 
 [[package]]
 name = "cc"
@@ -1014,7 +1016,8 @@ dependencies = [
 [[package]]
 name = "fs-mistrust"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "677196f84ac5cce41a22a734c5810ff97c9c5e93ccaaadf38c4935c7473c4693"
 dependencies = [
  "derive_builder_fork_arti",
  "dirs",
@@ -1870,6 +1873,7 @@ dependencies = [
  "simple_logger 1.16.0",
  "smoltcp",
  "tokio",
+ "tokio-util",
  "tor-rtcompat",
  "tracing",
 ]
@@ -2343,7 +2347,8 @@ checksum = "4389f1d5789befaf6029ebd9f7dac4af7f7e3d61b69d4f30e2ac02b57e7712b0"
 [[package]]
 name = "retry-error"
 version = "0.3.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c6e9a80fd93945e1b95da79fc54ffc7ad25fbbd75c257d27804b2c9956df683"
 
 [[package]]
 name = "rsa"
@@ -2426,7 +2431,8 @@ checksum = "7b4b9743ed687d4b4bcedf9ff5eaa7398495ae14e61cba0a295704edbc7decde"
 [[package]]
 name = "safelog"
 version = "0.2.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de8522bf33e1e8a088787a81a4db9c91084abf6b4df209d59dce350bbb9cfd0e"
 dependencies = [
  "derive_more",
  "educe",
@@ -3005,7 +3011,8 @@ dependencies = [
 [[package]]
 name = "tor-basic-utils"
 version = "0.5.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c02bc3763a1873309db4f6526d2bdfe189a25fb14ef5ea0b09b66c1e17541bd"
 dependencies = [
  "futures",
  "hex",
@@ -3023,7 +3030,8 @@ dependencies = [
 [[package]]
 name = "tor-bytes"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "022036e2b9a5a58501450a92d00f94685f0a128463eb928e98d2343a22580fa9"
 dependencies = [
  "arrayref",
  "bytes",
@@ -3041,7 +3049,8 @@ dependencies = [
 [[package]]
 name = "tor-cell"
 version = "0.7.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6e9bf49c9983d4131d8da12570ec481b76ced72a9fe6ddbe58413e46deceb3d"
 dependencies = [
  "arrayref",
  "bitflags",
@@ -3062,7 +3071,8 @@ dependencies = [
 [[package]]
 name = "tor-cert"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1e5ca26e836dd808c849aac00661a6d644724fdb54c127f9937f652d580e895"
 dependencies = [
  "caret",
  "digest 0.10.6",
@@ -3076,7 +3086,8 @@ dependencies = [
 [[package]]
 name = "tor-chanmgr"
 version = "0.8.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "623e4cc2c49889a0dd71c9c69df0ee3d0dc46cfc46df9dc1cdb271dad7c51d50"
 dependencies = [
  "async-trait",
  "derive_builder_fork_arti",
@@ -3106,7 +3117,8 @@ dependencies = [
 [[package]]
 name = "tor-checkable"
 version = "0.4.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce499ea2604c2c5c2c4d8b4f80db38bbdf313ec3b995c3896849839c4f4a1a54"
 dependencies = [
  "humantime",
  "signature",
@@ -3117,7 +3129,8 @@ dependencies = [
 [[package]]
 name = "tor-circmgr"
 version = "0.7.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3aadcab6632dabeaa9e1ebbbe6ab3bba69d5789e41b1ad5335ff80c5e7e590c"
 dependencies = [
  "async-trait",
  "bounded-vec-deque",
@@ -3154,7 +3167,8 @@ dependencies = [
 [[package]]
 name = "tor-config"
 version = "0.7.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d0ec3f6b901d0fa20270745841b09ddcb5e24a96ee73ddf5537203dd4115e70"
 dependencies = [
  "config",
  "derive_builder_fork_arti",
@@ -3180,7 +3194,8 @@ dependencies = [
 [[package]]
 name = "tor-consdiff"
 version = "0.4.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56a6c70cc6caf5b579dfbc1bc6a9cad6fba63c0fc9e82af6bd4af90eebb968e"
 dependencies = [
  "digest 0.10.6",
  "hex",
@@ -3191,7 +3206,8 @@ dependencies = [
 [[package]]
 name = "tor-dirclient"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "289adf11095c02f7c1438e33ddfe6c941b0fb92be3b80c15859119852897abec"
 dependencies = [
  "async-compression",
  "base64",
@@ -3217,7 +3233,8 @@ dependencies = [
 [[package]]
 name = "tor-dirmgr"
 version = "0.9.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5cd29e4c5a9e8660aafb197aa327a35a99cc723a6e9b12e135e47388715b7491"
 dependencies = [
  "async-trait",
  "base64",
@@ -3266,7 +3283,8 @@ dependencies = [
 [[package]]
 name = "tor-error"
 version = "0.4.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52edc9757720ddfcf0e910015fbba9eb3ba03689f9ba50ca8cfe76aa231e1ccd"
 dependencies = [
  "backtrace",
  "derive_more",
@@ -3279,7 +3297,8 @@ dependencies = [
 [[package]]
 name = "tor-guardmgr"
 version = "0.8.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06ea530c20344c205620a72f962aab27d8242d269745a444b74f19e20a83216d"
 dependencies = [
  "base64",
  "derive_builder_fork_arti",
@@ -3316,7 +3335,8 @@ dependencies = [
 [[package]]
 name = "tor-linkspec"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93b3a04bbb9a2358a71d782052ad6441a8b99eef93b73cfe2912c00d01d82f72"
 dependencies = [
  "base64ct",
  "by_address",
@@ -3340,7 +3360,8 @@ dependencies = [
 [[package]]
 name = "tor-llcrypto"
 version = "0.4.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d049879af2e7be89372b2aea0260876109b1bca307a9738e3e7ae56dd65473f"
 dependencies = [
  "aes",
  "arrayref",
@@ -3370,7 +3391,8 @@ dependencies = [
 [[package]]
 name = "tor-netdir"
 version = "0.7.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed083b52b1a7c2039f5624299fc940d988a4ddd9abf9b5ad1c977336c1533fc2"
 dependencies = [
  "bitflags",
  "derive_builder_fork_arti",
@@ -3397,7 +3419,8 @@ dependencies = [
 [[package]]
 name = "tor-netdoc"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3d2f4aa213ba6a532fbebaaa2ac3dc2b0af94999a13a5f2fcbb142bc6c602d2"
 dependencies = [
  "base64ct",
  "bitflags",
@@ -3425,7 +3448,8 @@ dependencies = [
 [[package]]
 name = "tor-persist"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59b0e5fdc4e91a8c7d3ae6675368879f92c9deaa2b9384709253709aef74c47b"
 dependencies = [
  "derive_more",
  "fs-mistrust",
@@ -3441,7 +3465,8 @@ dependencies = [
 [[package]]
 name = "tor-proto"
 version = "0.8.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dac570b768ebd29c6208a6981d3a73b6783c826801ee88354d0c8e86ec759a1"
 dependencies = [
  "arrayref",
  "asynchronous-codec",
@@ -3483,7 +3508,8 @@ dependencies = [
 [[package]]
 name = "tor-protover"
 version = "0.4.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28295a6489705b0f85b99477448becd19fe01a3ebcd428fb00a7cb745f227d50"
 dependencies = [
  "caret",
  "thiserror",
@@ -3492,7 +3518,8 @@ dependencies = [
 [[package]]
 name = "tor-rtcompat"
 version = "0.8.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c579700438185506b3a8cb02993cfb29410c35921d012328bd34d1906b8e00f"
 dependencies = [
  "async-native-tls",
  "async-trait",
@@ -3509,7 +3536,8 @@ dependencies = [
 [[package]]
 name = "tor-rtmock"
 version = "0.7.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90224e6a989325875eb64e51dc507182109fc6014e513a4487ed158fa86c4b70"
 dependencies = [
  "async-trait",
  "futures",
@@ -3522,7 +3550,8 @@ dependencies = [
 [[package]]
 name = "tor-socksproto"
 version = "0.6.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce10835ec4ad2a1089092197f962d1f288470b6abddd41eed91cffbb64dae123"
 dependencies = [
  "caret",
  "subtle",
@@ -3534,7 +3563,8 @@ dependencies = [
 [[package]]
 name = "tor-units"
 version = "0.4.0"
-source = "git+https://gitlab.torproject.org/trinity-1686a/arti.git?branch=arti-1.1.0-raw-fd#e6f9e835d5df4836be5b14974f9f500ab026f6b5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14470b325ce3533c0dda1642293bdb0b2e351a483cf7756043a7f8250cc0eb30"
 dependencies = [
  "derive_more",
  "thiserror",

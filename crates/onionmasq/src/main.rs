@@ -1,7 +1,10 @@
 use onion_tunnel::OnionTunnel;
+use std::os::unix::io::RawFd;
 use tracing_subscriber::FmtSubscriber;
 
-fn protect_dummy(_unused: i32) {}
+fn protect_dummy(_unused: RawFd) -> io::Result<()> {
+    Ok(())
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {

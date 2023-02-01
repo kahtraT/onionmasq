@@ -1,19 +1,24 @@
 #![allow(non_snake_case)]
 
 use futures::channel::oneshot;
-use jni::objects::JString;
+use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
+use std::io;
+use std::io::ErrorKind;
+use std::iter::Once;
 use std::net::IpAddr;
+use std::os::unix::io::RawFd;
 use tracing::{debug, error, info};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
+static PROTECT_REF: OnceCell<GlobalRef> = OnceCell::new();
 const HOLDER_FIELD_NAME: &str = "exitPointer";
 
 pub struct JvmProvider {
@@ -152,6 +157,15 @@ pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
         // which, unlike `JNIEnv` is `Send`.
         let jvm = env.get_java_vm().unwrap();
         GLOBAL_JVM_PROVIDER.set(JvmProvider::new(jvm)).unwrap();
+        info!("Getting reference to \"org.torproject.OnionMasq\" class...");
+        let class = env
+            .find_class("org/torproject/OnionMasq")
+            .expect("Failed to load the target class");
+        let reference = env
+            .new_global_ref(class)
+            .expect("Failed to make global ref");
+        let _ = PROTECT_REF.set(reference);
+        info!("Stored class reference!");
     } else {
         error!("init is only allowed to be called once")
     }
@@ -169,17 +183,34 @@ pub fn getAndroidAPI() -> i32 {
     }
 }
 
-pub fn protect(socket: i32) {
+pub fn protect(socket: RawFd) -> std::io::Result<()> {
+    info!("protect(): getting ref");
+    let pref = PROTECT_REF.get().expect("no protect ref!");
+    info!("protect(): getting VM");
     let local_jvm = JvmProvider::getJavaVM();
     let guard = local_jvm.attach_current_thread().unwrap();
-    let class = guard
-        .find_class("org/torproject/OnionMasq")
-        .expect("Failed to load the target class");
+    info!("protect(): calling method");
 
-    let _v = match guard.call_static_method(class, "protect", "(I)Z", &[JValue::from(socket)]) {
-        Ok(result) => result.i().unwrap() as i32,
-        _Error => -1,
-    };
+    match guard.call_static_method(pref, "protect", "(I)Z", &[JValue::Int(socket)]) {
+        Ok(result) => match result.z() {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(io::Error::new(
+                ErrorKind::Other,
+                format!("JNI protect() returned error"),
+            )),
+            Err(_) => Err(io::Error::new(
+                ErrorKind::Other,
+                format!(
+                    "JNI protect() failed to be a boolean: was {}",
+                    result.type_name()
+                ),
+            )),
+        },
+        Err(e) => Err(io::Error::new(
+            ErrorKind::Other,
+            format!("failed to call JNI protect(): {:?}", e),
+        )),
+    }
 }
 
 pub fn getConnectionOwnerUid(
