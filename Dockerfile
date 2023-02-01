@@ -76,7 +76,7 @@ RUN cd $ANDROID_HOME \
     && rm -f ndk.zip \
     && mv ndk/android-ndk-${ANDROID_NDK_VERSION}/ ndk/${ANDROID_NDK}/ \
     && cd ..
-
+  
 # Exporting required ndk paths
 ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK} \
     ANDROID_NDK=$ANDROID_HOME/ndk/${ANDROID_NDK} \
