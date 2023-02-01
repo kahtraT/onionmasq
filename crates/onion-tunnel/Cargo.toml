@@ -16,7 +16,7 @@ rtnetlink = "0.9"
 simple_logger = "1"
 smoltcp = { version = "0.8.2", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
-arti-client = { git = "https://gitlab.torproject.org/ahf/arti.git", branch = "raw-fd-2.0" }
-tor-rtcompat = { git = "https://gitlab.torproject.org/ahf/arti.git", branch = "raw-fd-2.0", features = ["tokio"] }
 tracing = "0.1.37"
+arti-client = { git = "https://gitlab.torproject.org/trinity-1686a/arti.git", branch = "arti-1.1.0-raw-fd" }
+tor-rtcompat = { git = "https://gitlab.torproject.org/trinity-1686a/arti.git", branch = "arti-1.1.0-raw-fd", features = ["tokio"] }
 

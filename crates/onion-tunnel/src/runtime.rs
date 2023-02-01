@@ -20,7 +20,7 @@ pub type RuntimeInner = CompoundRuntime<
     ArtiRuntime,
 >;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct OnionTunnelArtiRuntime {
     inner: RuntimeInner,
     protect: fn(i32),
@@ -111,6 +111,7 @@ impl tor_rtcompat::UdpProvider for OnionTunnelArtiRuntime {
     }
 }
 
+#[derive(Clone)]
 pub struct OnionTunnelArtiTcpProvider<T> {
     netlink: Netlink,
     // Underlying TCP provider.
