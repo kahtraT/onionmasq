@@ -6,6 +6,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
+use log::info;
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, Runtime, TcpListener, TcpProvider};
 
@@ -74,7 +75,7 @@ impl tor_rtcompat::TcpProvider for OnionTunnelArtiRuntime {
 
         if let Ok(ref tcp_stream) = stream {
             let fd = tcp_stream.inner.as_raw_fd();
-            println!("protecting fd: {}", fd);
+            info!("protecting fd: {}", fd);
             (self.protect)(fd);
         }
 
@@ -139,7 +140,7 @@ impl<T: Runtime> TcpProvider for OnionTunnelArtiTcpProvider<T> {
     async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::TcpStream> {
         // Use the underlying TCP provider implementation to do the connection, and
         // return our wrapper around it once done.
-        println!("tcp connect to {}", addr);
+        info!("tcp connect to {}", addr);
         let _ = self.netlink.add_passthrough_route(&addr.ip().into()).await;
         self.inner
             .connect(addr)

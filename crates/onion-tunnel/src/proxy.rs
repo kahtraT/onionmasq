@@ -1,7 +1,7 @@
 use arti_client::DangerouslyIntoTorAddr;
 use arti_client::TorAddr;
 use arti_client::TorClient;
-use log::info;
+use log::{info, trace};
 use std::net::IpAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -55,7 +55,7 @@ impl ArtiProxy {
                         if n > 0 {
                             let ret = arti_stream.write_all(tun_buf.as_slice()).await;
                             let _ = arti_stream.flush().await;
-                            info!("Write to arti: {:?}", ret);
+                            trace!("wrote {:?} to arti", ret);
                         }
                     }
                     Err(_) => break,
@@ -64,7 +64,7 @@ impl ArtiProxy {
                     Ok(n) => {
                         if n > 0 {
                             let ret = self.socket.write(arti_buf.as_slice()).await;
-                            info!("Write to onioni0: {:?}", ret);
+                            trace!("wrote {:?} to arti stream", ret);
                         }
                     }
                     Err(_) => break,
