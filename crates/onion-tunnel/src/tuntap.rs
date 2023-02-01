@@ -3,7 +3,7 @@
 //! (This is more of a generic anything device than it is a TUN/TAP device, though :p)
 
 use libc::{c_int, c_void};
-use log::{trace, warn};
+use log::trace;
 use smoltcp::phy::{Medium, TunTapInterface};
 use std::io::Error;
 use std::os::unix::io::{AsRawFd, RawFd};
