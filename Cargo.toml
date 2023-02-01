@@ -10,6 +10,5 @@ members = [
 
 [profile.release]
 codegen-units = 1
-debug = 2
 lto = true
 opt-level = "z"
