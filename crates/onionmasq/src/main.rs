@@ -1,8 +1,7 @@
 use onion_tunnel::OnionTunnel;
 use simple_logger::SimpleLogger;
 
-fn protect_dummy(_unused: i32) {
-}
+fn protect_dummy(_unused: i32) {}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {

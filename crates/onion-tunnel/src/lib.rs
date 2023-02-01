@@ -46,7 +46,8 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-    pub async fn create_with_fd(protect: fn (i32),
+    pub async fn create_with_fd(
+        protect: fn(i32),
         iface_name: &str,
         fd: i32,
         arti_config: TorClientConfig,
@@ -84,7 +85,7 @@ impl OnionTunnel {
         })
     }
 
-    pub async fn new(protect: fn (i32), iface_name: &str, arti_config: TorClientConfig) -> Self {
+    pub async fn new(protect: fn(i32), iface_name: &str, arti_config: TorClientConfig) -> Self {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
         // FIXME(eta): MTU?

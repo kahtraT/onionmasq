@@ -1,9 +1,9 @@
 use std::future::Future;
 use std::io::Result as IoResult;
 use std::net::SocketAddr;
+use std::os::unix::io::AsRawFd;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::os::unix::io::AsRawFd;
 
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
@@ -22,11 +22,11 @@ pub type RuntimeInner = CompoundRuntime<
 #[derive(Clone)]
 pub struct OnionTunnelArtiRuntime {
     inner: RuntimeInner,
-    protect: fn (i32),
+    protect: fn(i32),
 }
 
 impl OnionTunnelArtiRuntime {
-    pub async fn new(protect: fn (i32)) -> Self {
+    pub async fn new(protect: fn(i32)) -> Self {
         let rt = ArtiRuntime::current().expect("Unable to get runtime");
         let tcp_provider = OnionTunnelArtiTcpProvider {
             netlink: Netlink::new().await,
@@ -37,8 +37,6 @@ impl OnionTunnelArtiRuntime {
             protect: protect,
         }
     }
-
-
 }
 
 impl futures::task::Spawn for OnionTunnelArtiRuntime {
