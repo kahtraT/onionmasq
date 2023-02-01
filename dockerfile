@@ -70,15 +70,16 @@ RUN rustup install "stable" \
 
 # Get Android ndk
 RUN cd $ANDROID_HOME \
-    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_VERSION}-linux-x86_64.zip \
+    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_VERSION}-linux.zip \
+    && echo "${ANDROID_NDK_SHA256} ndk.zip" | sha256sum -c -; \
     && unzip -qq -d ndk ndk.zip \
     && rm -f ndk.zip \
-    && mv ndk/android-ndk-r20b/ ndk/20.1.5948944/ \
+    && mv ndk/android-ndk-${ANDROID_NDK_VERSION}/ ndk/${ANDROID_NDK}/ \
     && cd ..
-  
+
 # Exporting required ndk paths
-ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/20.1.5948944 \
-    ANDROID_NDK=$ANDROID_HOME/ndk/20.1.5948944 \
+ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK} \
+    ANDROID_NDK=$ANDROID_HOME/ndk/${ANDROID_NDK} \
     LLVM_PREBUILD=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin \
     PATH=$ANDROID_NDK_HOME:$PATH \
     PATH=$ANDROID_NDK:$PATH \
@@ -88,6 +89,7 @@ ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/20.1.5948944 \
 # Get Android sdk
 RUN wget -nv --output-document=$ANDROID_HOME/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_TOOLS}_latest.zip \
     && cd $ANDROID_HOME \
+    && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum -c -; \
     && unzip -qq -d cmdline-tools cmdline-tools.zip \
     && rm -f cmdline-tools.zip \
     && cd ..
@@ -99,6 +101,3 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
-    
-
-
