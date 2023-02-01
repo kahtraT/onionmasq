@@ -1,16 +1,12 @@
 #![allow(non_snake_case)]
 
-#[cfg(target_os = "android")]
 use android_logger::Config;
-#[cfg(target_os = "android")]
 use futures::channel::oneshot;
-#[cfg(target_os = "android")]
-use jni::objects::{JClass, JObject, JString, JValue};
-#[cfg(target_os = "android")]
+use jni::objects::JString;
+use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
-use log::Level;
-use log::{debug, error};
-#[cfg(target_os = "android")]
+use log::debug;
+use log::{error, Level};
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
@@ -45,7 +41,6 @@ impl JvmProvider {
     }
 }
 
-#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
     env: JNIEnv,
@@ -142,7 +137,6 @@ pub extern "C" fn Java_org_torproject_OnionMasq_closeProxy(
     }
 }
 
-#[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
     if GLOBAL_JVM_PROVIDER.get().is_none() {
