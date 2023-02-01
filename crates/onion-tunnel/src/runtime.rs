@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::io::Result as IoResult;
 use std::net::SocketAddr;
+use std::os::unix::io::AsRawFd;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -21,10 +22,11 @@ pub type RuntimeInner = CompoundRuntime<
 #[derive(Clone)]
 pub struct OnionTunnelArtiRuntime {
     inner: RuntimeInner,
+    protect: fn(i32),
 }
 
 impl OnionTunnelArtiRuntime {
-    pub async fn new() -> Self {
+    pub async fn new(protect: fn(i32)) -> Self {
         let rt = ArtiRuntime::current().expect("Unable to get runtime");
         let tcp_provider = OnionTunnelArtiTcpProvider {
             netlink: Netlink::new().await,
@@ -32,6 +34,7 @@ impl OnionTunnelArtiRuntime {
         };
         Self {
             inner: CompoundRuntime::new(rt.clone(), rt.clone(), tcp_provider, rt.clone(), rt),
+            protect: protect,
         }
     }
 }
@@ -67,7 +70,15 @@ impl tor_rtcompat::TcpProvider for OnionTunnelArtiRuntime {
 
     #[inline]
     async fn connect(&self, addr: &std::net::SocketAddr) -> std::io::Result<Self::TcpStream> {
-        self.inner.connect(addr).await
+        let stream = self.inner.connect(addr).await;
+
+        if let Ok(ref tcp_stream) = stream {
+            let fd = tcp_stream.inner.as_raw_fd();
+            println!("protecting fd: {}", fd);
+            (self.protect)(fd);
+        }
+
+        stream
     }
 
     #[inline]
