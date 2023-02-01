@@ -3,7 +3,6 @@
 //! (This is more of a generic anything device than it is a TUN/TAP device, though :p)
 
 use libc::{c_int, c_void};
-use log::{trace, warn};
 use smoltcp::phy::{Medium, TunTapInterface};
 use std::io::Error;
 use std::os::unix::io::{AsRawFd, RawFd};
@@ -12,6 +11,7 @@ use std::task::{Context, Poll};
 use std::{io, mem};
 use tokio::io::unix::AsyncFd;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tracing::{trace, warn};
 
 /// An asynchronous TUN/TAP interface, implementing `AsyncRead` and `AsyncWrite`.
 pub struct AsyncTunTapInterface {
@@ -124,7 +124,7 @@ impl AsyncRead for AsyncTunTapInterface {
                             // Huh, that's weird. Despite the `poll_read_ready` saying we could
                             // read, we got a WouldBlock error.
                             // Retry the poll, I guess.
-                            trace!("tokio event loop disagreed with fd in AsyncTunTapInterface::poll_read");
+                            // trace!("tokio event loop disagreed with fd in AsyncTunTapInterface::poll_read");
                             continue;
                         }
                     }
@@ -157,7 +157,7 @@ impl AsyncWrite for AsyncTunTapInterface {
                             // Huh, that's weird. Despite the `poll_write_ready` saying we could
                             // read, we got a WouldBlock error.
                             // Retry the poll, I guess.
-                            trace!("tokio event loop disagreed with fd in AsyncTunTapInterface::poll_write");
+                            // trace!("tokio event loop disagreed with fd in AsyncTunTapInterface::poll_write");
                             continue;
                         }
                     }

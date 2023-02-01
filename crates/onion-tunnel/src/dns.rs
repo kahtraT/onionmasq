@@ -6,11 +6,11 @@ use std::{
 
 use bytes::Bytes;
 use futures::stream::StreamExt;
-use log::{error, info};
 use smoltcp::{
     socket::{UdpPacketMetadata, UdpSocketBuffer},
     wire::IpAddress,
 };
+use tracing::{error, info};
 
 use crate::socket::UdpSocket;
 

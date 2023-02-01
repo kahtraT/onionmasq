@@ -1,9 +1,9 @@
 use arti_client::DangerouslyIntoTorAddr;
 use arti_client::TorAddr;
 use arti_client::TorClient;
-use log::{info, trace};
 use std::net::IpAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tracing::{info, trace};
 
 use crate::dns::LockedDnsCookies;
 use crate::runtime::OnionTunnelArtiRuntime;

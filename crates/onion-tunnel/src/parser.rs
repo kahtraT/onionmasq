@@ -30,7 +30,7 @@ impl Parser {
                         let dst_addr = packet.dst_addr();
                         let dst_port = tcp_packet.dst_port();
 
-                        log::info!(
+                        tracing::info!(
                             "New incoming TCP connection: {}:{} -> {}:{}",
                             src_addr,
                             src_port,
@@ -46,7 +46,7 @@ impl Parser {
                     return tcp_socket;
                 }
                 Err(err) => {
-                    log::error!("Unable to create TCP packet: {}", err);
+                    tracing::error!("Unable to create TCP packet: {}", err);
                 }
             },
             _ => {} // Ignore non TCP streams.

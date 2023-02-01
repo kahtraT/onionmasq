@@ -8,11 +8,11 @@ use std::marker::PhantomPinned;
 use std::ops::Deref;
 
 use crate::notify::{NotificationReceiver, NotificationSender};
-use log::trace;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tracing::trace;
 
 mod notify;
 

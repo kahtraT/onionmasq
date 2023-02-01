@@ -8,7 +8,6 @@ async-trait = "0.1"
 bytes = "~1.1.0"
 dns-message-parser = "~0.6.0"
 futures = "0.3"
-log = "0.4"
 libc = "0.2"
 ipnetwork = "*"
 netlink-packet-route = "0.11.0"
@@ -19,4 +18,5 @@ smoltcp = { version = "0.8.2", default-features = false, features = ["log", "phy
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 arti-client = { git = "https://gitlab.torproject.org/ahf/arti.git", branch = "raw-fd-2.0" }
 tor-rtcompat = { git = "https://gitlab.torproject.org/ahf/arti.git", branch = "raw-fd-2.0", features = ["tokio"] }
+tracing = "0.1.37"
 

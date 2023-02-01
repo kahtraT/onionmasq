@@ -12,7 +12,6 @@ use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
 use futures::future::Either;
 use futures::stream::StreamExt;
-use log::{debug, info, warn};
 use onionmasq_device_testing::{AsyncDevice, PollableAsyncDevice};
 use proxy::ArtiProxy;
 use runtime::OnionTunnelArtiRuntime;
@@ -26,6 +25,7 @@ use std::{
     io::Error,
     sync::{Arc, Mutex},
 };
+use tracing::{debug, info, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};

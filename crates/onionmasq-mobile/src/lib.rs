@@ -1,16 +1,17 @@
 #![allow(non_snake_case)]
 
-use android_logger::Config;
 use futures::channel::oneshot;
 use jni::objects::JString;
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
-use log::debug;
-use log::{error, Level};
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
 use std::net::IpAddr;
+use tracing::{debug, error, info};
+use tracing_subscriber::fmt::Subscriber;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
 const HOLDER_FIELD_NAME: &str = "exitPointer";
@@ -140,12 +141,12 @@ pub extern "C" fn Java_org_torproject_OnionMasq_closeProxy(
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_OnionMasq_init(env: JNIEnv, _: JClass) {
     if GLOBAL_JVM_PROVIDER.get().is_none() {
-        android_logger::init_once(
-            Config::default()
-                .with_min_level(Level::Trace)
-                .with_tag("onionmasq"),
-        );
-        debug!("logger initialized");
+        Subscriber::builder()
+            .with_env_filter("info,onionmasq_mobile=debug,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=trace")
+            .finish()
+            .with(tracing_android::layer("onionmasq").unwrap())
+            .init(); // this must be called only once, otherwise your app will probably crash
+        info!("Hello from Rust!");
         // `JNIEnv` cannot be sent across thread boundaries. To be able to use JNI
         // functions in other threads, we must first obtain the `JavaVM` interface
         // which, unlike `JNIEnv` is `Send`.

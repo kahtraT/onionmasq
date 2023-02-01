@@ -6,9 +6,9 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use futures::{AsyncRead, AsyncWrite, FutureExt, Stream};
-use log::info;
 use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, Runtime, TcpListener, TcpProvider};
+use tracing::info;
 
 use crate::netlink::Netlink;
 
