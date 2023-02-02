@@ -1,9 +1,9 @@
 use std::{
-    collections::HashMap,
     net::{IpAddr, Ipv4Addr},
     sync::{Arc, Mutex},
 };
 
+use bimap::BiMap;
 use bytes::Bytes;
 use futures::stream::StreamExt;
 use smoltcp::{
@@ -17,18 +17,14 @@ use crate::socket::UdpSocket;
 pub type LockedDnsCookies = Arc<Mutex<DnsCookies>>;
 
 pub struct DnsCookies {
-    cookies: HashMap<IpAddr, String>,
-    // Reverse cookie. This is so when we get a new hostname, we can quickly learn if we have it in
-    // the cookie hashmap or not. XXX: This is not optimal.
-    rev_cookies: HashMap<String, IpAddr>,
+    cookies: BiMap<IpAddr, String>,
     next_v4_cookie: Ipv4Addr,
 }
 
 impl DnsCookies {
     fn new() -> Self {
         Self {
-            cookies: HashMap::new(),
-            rev_cookies: HashMap::new(),
+            cookies: BiMap::new(),
             next_v4_cookie: Ipv4Addr::new(10, 128, 0, 0),
         }
     }
@@ -39,7 +35,7 @@ impl DnsCookies {
             hostname.pop();
         }
 
-        if let Some(ip) = self.rev_cookies.get(&hostname) {
+        if let Some(ip) = self.cookies.get_by_right(&hostname) {
             match ip {
                 IpAddr::V4(v4) => return v4.clone(),
                 _ => (),
@@ -52,8 +48,6 @@ impl DnsCookies {
         );
         self.cookies
             .insert(self.next_v4_cookie.into(), hostname.clone());
-        self.rev_cookies
-            .insert(hostname, self.next_v4_cookie.into());
 
         let current = self.next_v4_cookie;
 
@@ -68,7 +62,7 @@ impl DnsCookies {
     }
 
     pub fn get(&self, addr: &IpAddress) -> Option<&String> {
-        self.cookies.get(&addr.clone().into())
+        self.cookies.get_by_left(&addr.clone().into())
     }
 }
 
