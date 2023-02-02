@@ -7,6 +7,8 @@ edition = "2021"
 
 [dependencies]
 anyhow = "1.0"
+backtrace = "0.3.67"
+lazy_static = "1.4.0"
 onion-tunnel = { path = "../onion-tunnel", version = "0.1.0" }
 simple_logger = "1"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }

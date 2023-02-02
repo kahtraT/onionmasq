@@ -1911,9 +1911,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-std",
+ "backtrace",
  "cc",
  "futures",
  "jni",
+ "lazy_static",
  "libc",
  "once_cell",
  "onion-tunnel",
