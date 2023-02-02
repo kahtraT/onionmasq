@@ -4,10 +4,10 @@ ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="31" \
     ANDROID_BUILD_TOOLS="32.0.0" \
     ANDROID_SDK_TOOLS="9477386" \
-    ANDROID_NDK="20.1.5948944" \
+    ANDROID_NDK_VERSION="20.1.5948944" \
     ANDROID_NDK_SHA1="d903fdf077039ad9331fb6c3bee78aa46d45527b" \
     ANDROID_CLT_SHA256="bd1aa17c7ef10066949c88dc6c9c8d536be27f992a1f3b5a584f9bd2ba5646a0" \
-    ANDROID_NDK_VERSION="r20b" \
+    ANDROID_NDK_RELNAME="r20b" \
     JAVA_VERSION="jdk-11.0.11+9"
 
 RUN install -d $ANDROID_HOME \
@@ -70,19 +70,19 @@ RUN rustup install "stable" \
 
 # Get Android ndk
 RUN cd $ANDROID_HOME \
-    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_VERSION}-linux-x86_64.zip \
+    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELNAME}-linux-x86_64.zip \
     && echo "${ANDROID_NDK_SHA1} ndk.zip" | sha1sum -c - \
     && unzip -qq -d ndk ndk.zip \
     && rm -f ndk.zip \
-    && mv ndk/android-ndk-${ANDROID_NDK_VERSION}/ ndk/${ANDROID_NDK}/ \
+    && mv ndk/android-ndk-${ANDROID_NDK_RELNAME}/ ndk/${ANDROID_NDK_VERSION}/ \
     && cd ..
   
 # Exporting required ndk paths
-ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK} \
-    ANDROID_NDK=$ANDROID_HOME/ndk/${ANDROID_NDK} \
-    LLVM_PREBUILD=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin \
+ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION} \
+    ANDROID_NDK=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION} \
+    LLVM_PREBUILD=$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin \
     PATH=$ANDROID_NDK_HOME:$PATH \
-    PATH=$ANDROID_NDK:$PATH \
+    PATH=$ANDROID_NDK_VERSION:$PATH \
     PATH=$LLVM_PREBUILD:$PATH
     #- ./install-toolchains.sh
 
