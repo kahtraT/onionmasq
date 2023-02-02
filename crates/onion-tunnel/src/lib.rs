@@ -21,13 +21,14 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::os::unix::io::RawFd;
+use std::task::Poll;
 use std::{
     collections::BTreeMap,
     io,
     io::Error,
     sync::{Arc, Mutex},
 };
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
@@ -48,36 +49,33 @@ pub struct OnionTunnel {
 }
 
 impl OnionTunnel {
-    pub async fn create_with_fd<F>(
+    async fn create_inner<F>(
         protect: F,
         iface_name: &str,
-        fd: i32,
+        device: AsyncTunTapInterface,
         arti_config: TorClientConfig,
     ) -> Result<Self, Error>
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
     {
-        debug!("OnionTunnel create_with_fd {}", &iface_name);
-        let (adev, pollable_adev) = match AsyncTunTapInterface::new_from_fd(fd) {
-            Ok(v) => {
-                debug!("successfully created tun interface");
-                // FIXME(eta): MTU?
-                AsyncDevice::new(v, Medium::Ip, 1500)
-            }
-            Err(e) => {
-                warn!("couldn't create tun interface: {}", e);
-                return Err(e);
-            }
-        };
-
-        let device = VirtualDevice::new(adev);
+        // FIXME(eta): MTU?
+        let (adev, pollable_adev) = AsyncDevice::new(device, Medium::Ip, 1500);
 
         let rt = runtime::make_runtime(protect).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder.create_unbootstrapped().unwrap();
 
-        // routes should already be configured
-        let iface_builder = InterfaceBuilder::new(device, Vec::new());
+        // Create our iface.
+        let mut routes = Routes::new(BTreeMap::new());
+        routes
+            .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
+            .expect("Unable to add default IPv4 route");
+
+        let iface_builder = InterfaceBuilder::new(VirtualDevice::new(adev), Vec::new())
+            .ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)])
+            .routes(routes)
+            .any_ip(true);
+
         let iface = iface_builder.finalize();
         let iface = Arc::new(Mutex::new(iface));
 
@@ -90,40 +88,40 @@ impl OnionTunnel {
         })
     }
 
+    pub async fn create_with_fd<F>(
+        protect: F,
+        iface_name: &str,
+        fd: i32,
+        arti_config: TorClientConfig,
+    ) -> Result<Self, Error>
+    where
+        F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+    {
+        debug!("OnionTunnel create_with_fd {}", &iface_name);
+        let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
+            Ok(v) => {
+                debug!("successfully created tun interface");
+                v
+            }
+            Err(e) => {
+                warn!("couldn't create tun interface: {}", e);
+                return Err(e);
+            }
+        };
+
+        Self::create_inner(protect, iface_name, tuntap, arti_config).await
+    }
+
     pub async fn new<F>(protect: F, iface_name: &str, arti_config: TorClientConfig) -> Self
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
     {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
-        // FIXME(eta): MTU?
-        let (adev, pollable_adev) = AsyncDevice::new(tun, Medium::Ip, 1500);
-        let device = VirtualDevice::new(adev);
 
-        // Create our iface.
-        let mut routes = Routes::new(BTreeMap::new());
-        routes
-            .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
-            .expect("Unable to add default IPv4 route");
-        let iface_builder = InterfaceBuilder::new(device, Vec::new())
-            .ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)])
-            .routes(routes)
-            .any_ip(true);
-
-        let rt = runtime::make_runtime(protect).await;
-        let arti_builder = TorClient::with_runtime(rt).config(arti_config);
-        let arti = arti_builder.create_unbootstrapped().unwrap();
-
-        let iface = iface_builder.finalize();
-        let iface = Arc::new(Mutex::new(iface));
-
-        Self {
-            arti,
-            iface_name: iface_name.to_string(),
-            iface,
-            pollable_adev,
-            dns_cookies: None,
-        }
+        Self::create_inner(protect, iface_name, tun, arti_config)
+            .await
+            .expect("create failed")
     }
 
     fn iface_poll(&self, timestamp: smoltcp::time::Instant) {
@@ -135,13 +133,43 @@ impl OnionTunnel {
         }
     }
 
-    fn proxy(&mut self, socket: TcpSocket) {
+    fn proxy(&mut self, mut socket: TcpSocket) {
+        info!(
+            "New proxied connection to {}:{}",
+            socket.dest().0,
+            socket.dest().1
+        );
         let mut proxy = ArtiProxy::new(
-            socket,
+            socket.clone(),
             self.arti.clone(),
             self.dns_cookies.as_ref().unwrap().clone(),
         );
-        tokio::spawn(async move { proxy.start().await });
+        tokio::spawn(async move {
+            match proxy.start().await {
+                Ok(_) => {
+                    info!(
+                        "Proxied connection to {}:{} closed.",
+                        socket.dest().0,
+                        socket.dest().1
+                    );
+                    socket.with(|s| s.close())
+                }
+                Err(e) => {
+                    warn!(
+                        "Proxied connection to {}:{} failed: {}",
+                        socket.dest().0,
+                        socket.dest().1,
+                        e
+                    );
+                    socket.with(|s| s.abort());
+                }
+            }
+            let _ = socket
+                .iface
+                .lock()
+                .unwrap()
+                .poll(smoltcp::time::Instant::now());
+        });
     }
 
     fn dns(&mut self) {
@@ -181,6 +209,9 @@ impl OnionTunnel {
                 }
                 self.iface.lock().unwrap().device_mut().put_packet(packet);
             }
+            self.iface.lock().unwrap().device_mut().done_inspecting();
+
+            let timestamp = smoltcp::time::Instant::now();
 
             // The second poll we do process packets in the receive queue from the first poll.
             self.iface_poll(timestamp);

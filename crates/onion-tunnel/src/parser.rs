@@ -2,6 +2,7 @@ use smoltcp::{
     socket::{TcpSocket, TcpSocketBuffer},
     wire::{IpProtocol, Ipv4Packet, TcpPacket},
 };
+use tracing::{trace, warn};
 
 use crate::device::Packet;
 
@@ -23,6 +24,19 @@ impl Parser {
         match packet.protocol() {
             IpProtocol::Tcp => match TcpPacket::new_checked(packet.payload()) {
                 Ok(tcp_packet) => {
+                    trace!(
+                        "pkt {}:{} -> {}:{}{}{}{}{}{}{}",
+                        packet.src_addr(),
+                        tcp_packet.src_port(),
+                        packet.dst_addr(),
+                        tcp_packet.dst_port(),
+                        if tcp_packet.syn() { " syn" } else { "" },
+                        if tcp_packet.ack() { " ack" } else { "" },
+                        if tcp_packet.fin() { " fin" } else { "" },
+                        if tcp_packet.rst() { " rst" } else { "" },
+                        if tcp_packet.psh() { " psh" } else { "" },
+                        if tcp_packet.urg() { " urg" } else { "" },
+                    );
                     let mut tcp_socket = Parser::parse_tcp_packet(&tcp_packet);
                     if let Some(ref mut socket) = tcp_socket {
                         let src_addr = packet.src_addr();
@@ -55,10 +69,12 @@ impl Parser {
     }
 
     pub fn parse(packet: Packet) -> Option<TcpSocket<'static>> {
-        if let Ok(packet) = Ipv4Packet::new_checked(packet.as_slice()) {
-            Parser::parse_ipv4_packet(&packet)
-        } else {
-            None
+        match Ipv4Packet::new_checked(packet.as_slice()) {
+            Ok(v) => Parser::parse_ipv4_packet(&v),
+            Err(e) => {
+                warn!("Failed to parse packet: {}", e);
+                None
+            }
         }
     }
 }

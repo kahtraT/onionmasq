@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::{
     pin::Pin,
     task::{Context, Poll},
@@ -10,9 +11,11 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use crate::IFace;
 
+#[derive(Clone)]
 pub struct TcpSocket {
     handle: SocketHandle,
-    iface: IFace,
+    pub iface: IFace,
+    counter: Arc<()>,
 }
 
 pub struct UdpSocket {
@@ -80,10 +83,14 @@ impl Stream for UdpSocket {
 impl TcpSocket {
     pub fn new(iface: IFace, s: smoltcp::socket::TcpSocket<'static>) -> Self {
         let handle = iface.lock().unwrap().add_socket(s);
-        Self { handle, iface }
+        Self {
+            handle,
+            iface,
+            counter: Arc::new(()),
+        }
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
+    pub fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
         f(self
             .iface
             .lock()
@@ -101,7 +108,12 @@ impl TcpSocket {
 
 impl Drop for TcpSocket {
     fn drop(&mut self) {
-        self.iface.lock().unwrap().remove_socket(self.handle);
+        /*
+        // FIXME(eta): this hack is awful
+        if Arc::strong_count(&self.counter) == 1 {
+            self.iface.lock().unwrap().remove_socket(self.handle);
+        }
+         */
     }
 }
 
@@ -133,8 +145,12 @@ impl AsyncRead for TcpSocket {
                 }
             }
             false => {
-                s.register_recv_waker(cx.waker());
-                Poll::Pending
+                if s.may_recv() {
+                    s.register_recv_waker(cx.waker());
+                    Poll::Pending
+                } else {
+                    Poll::Ready(Ok(()))
+                }
             }
         })
     }
@@ -159,8 +175,12 @@ impl AsyncWrite for TcpSocket {
                 ))),
             },
             false => {
-                s.register_send_waker(cx.waker());
-                Poll::Pending
+                if s.may_send() {
+                    s.register_send_waker(cx.waker());
+                    Poll::Pending
+                } else {
+                    Poll::Ready(Ok(0))
+                }
             }
         });
         match p {
