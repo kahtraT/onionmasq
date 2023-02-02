@@ -3,7 +3,7 @@ use std::io;
 use std::os::unix::io::RawFd;
 use tracing_subscriber::FmtSubscriber;
 
-fn protect_dummy(_unused: RawFd) -> io::Result<()> {
+fn protect_dummy(_unused: RawFd) -> std::io::Result<()> {
     Ok(())
 }
 

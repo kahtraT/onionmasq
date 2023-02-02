@@ -27,7 +27,7 @@ use std::{
     io::Error,
     sync::{Arc, Mutex},
 };
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
@@ -153,6 +153,14 @@ impl OnionTunnel {
 
     pub async fn start(&mut self) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
+        let tc = self.arti.clone();
+        tokio::spawn(async move {
+            info!("Bootstrapping Arti...");
+            match tc.bootstrap().await {
+                Ok(_) => info!("Bootstrapping complete."),
+                Err(e) => error!("Failed to bootstrap: {}", e),
+            }
+        });
 
         // Spawn the DNS manager service.
         self.dns();
