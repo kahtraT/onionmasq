@@ -7,6 +7,7 @@ mod runtime;
 mod socket;
 mod tuntap;
 
+use tokio::sync::broadcast::Receiver;
 use arti_client::TorClient;
 use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
@@ -178,7 +179,7 @@ impl OnionTunnel {
         tokio::spawn(async move { dns_manager.start().await });
     }
 
-    pub async fn start(&mut self) {
+    pub async fn start(&mut self, mut exit_receiver: Receiver<i32>) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
         let tc = self.arti.clone();
         tokio::spawn(async move {
@@ -230,6 +231,11 @@ impl OnionTunnel {
                 res = self.pollable_adev.next() => {
                     res.expect("asyncdevice error").expect("what");
                     // asyncdevice did something
+                }
+
+                _ = exit_receiver.recv() => {
+                    debug!("force closing")
+                    //
                 }
             }
         }
