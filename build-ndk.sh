@@ -107,79 +107,55 @@ fi
 # Lint checking
 cargo fmt --check --package onionmasq-mobile || quit "Please fix your formatting"
 
+# Install the cargo-ndk crate
+cargo install cargo-ndk
+
 if test -z $1 || test $1 = armeabi-v7a; then
     echo "-- cross compiling to armv7-linux-androideabi (arm) --"
+    TARGET_AR=armv7a-linux-androideabi21-ar \
     TARGET_CC=armv7a-linux-androideabi21-clang \
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/armeabi-v7a \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/armeabi-v7a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target armv7-linux-androideabi --lib
+    cargo ndk build $RELEASEFLAG --target armv7-linux-androideabi --lib
     if [[ ! -f ${BUILD_DIR}/armeabi-v7a ]]; then mkdir -p $BUILD_DIR/armeabi-v7a; fi
     cp $CARGO_TARGET_DIRECTORY/armv7-linux-androideabi/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/armeabi-v7a
 fi
 
 if test -z $1 || test $1 = arm64-v8a; then
     echo "-- cross compiling to aarch64-linux-android (arm64) --"
+    TARGET_AR=aarch64-linux-android21-ar \
     TARGET_CC=aarch64-linux-android21-clang \
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/arm64-v8a \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/arm64-v8a \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target aarch64-linux-android --lib
+    cargo ndk build $RELEASEFLAG --target aarch64-linux-android --lib
     if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
     cp $CARGO_TARGET_DIRECTORY/aarch64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/arm64-v8a
 fi
 
 if test -z $1 || test $1 = x86; then
     echo "-- cross compiling to i686-linux-android (x86) --"
+    TARGET_AR=i686-linux-android21-ar \
     TARGET_CC=i686-linux-android21-clang \
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86 \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target i686-linux-android --lib
+    cargo ndk build $RELEASEFLAG --target i686-linux-android --lib
     if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
     cp $CARGO_TARGET_DIRECTORY/i686-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86
 fi
 
 if test -z $1 || test $1 = x86_64; then
     echo "-- cross compiling to x86_64-linux-android (x86_64) --"
+    TARGET_AR=x86_64-linux-android21-ar \
     TARGET_CC=x86_64-linux-android21-clang \
     OPENSSL_INCLUDE_DIR=$ROOT_DIR/external/openssl/out/inc/x86_64 \
     OPENSSL_LIB_DIR=$ROOT_DIR/external/openssl/out/lib/x86_64 \
     CARGO_TARGET_DIR=$CARGO_TARGET_DIRECTORY \
-    cargo $CARGO_TOOLCHAIN build $RELEASEFLAG --target x86_64-linux-android --lib
+    cargo ndk build $RELEASEFLAG --target x86_64-linux-android --lib
     if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
     cp $CARGO_TARGET_DIRECTORY/x86_64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86_64
 fi
 
 echo TODO: -- ndk-build --
-
-#cd ..
-# Set the right arch in Application.mk:
-# oldDotMk="$(cat Application.mk)"
-
-#if test $1; then
-    # Using temporary file because `sed -i` is not portable
-#    TMP=$(mktemp)
-#    sed "s/APP_ABI.*/APP_ABI := $1/g" Application.mk >"$TMP"
-#    mv "$TMP" Application.mk
-#else
-    # We are compiling for all architectures:
-#    TMP=$(mktemp)
-#    sed "s/APP_ABI.*/APP_ABI := armeabi-v7a arm64-v8a x86 x86_64/g" Application.mk >"$TMP"
-#    mv "$TMP" Application.mk
-#fi
-
-#cd ..
-# ndk-build
-
-# cd jni
-# Restore old Application.mk:
-# echo "$oldDotMk" > Application.mk
-
-# if test $1; then
-#    echo "NDK_ARCH=$1" > ../ndkArch
-# else
-#    rm ../ndkArch 2>/dev/null || true # Remove ndkArch, ignore if it doesn't exist
-# fi
-
-# echo "ending time: `date`"
