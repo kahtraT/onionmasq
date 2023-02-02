@@ -22,6 +22,8 @@ once_cell = "1.15.0"
 futures = "0.3"
 tracing-subscriber = { version = "0.3.16", features = ["fmt", "tracing-log", "env-filter"] }
 tracing-android = "0.2.0"
+# unrelease version with support for reading uid from procfs
+procfs = { git = "https://github.com/eminence/procfs", rev = "64c8664945b9bb6a48a5dd48e77c8c40d738072e" }
 
 # dependancies specific to Android
 [target.'cfg(target_os = "android")'.dependencies]
