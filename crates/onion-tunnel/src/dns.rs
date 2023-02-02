@@ -29,7 +29,7 @@ impl DnsCookies {
         Self {
             cookies: HashMap::new(),
             rev_cookies: HashMap::new(),
-            next_v4_cookie: Ipv4Addr::new(1, 0, 0, 1),
+            next_v4_cookie: Ipv4Addr::new(10, 128, 0, 0),
         }
     }
 
@@ -57,9 +57,12 @@ impl DnsCookies {
 
         let current = self.next_v4_cookie;
 
-        // XXX: This is obviously problematic, it needs to be bounded.
-        let u_addr: u32 = self.next_v4_cookie.into();
-        self.next_v4_cookie = (u_addr + 1).into();
+        let u_addr = u32::from(self.next_v4_cookie) + 1;
+        self.next_v4_cookie = if u_addr > Ipv4Addr::new(10, 255, 255, 255).into() {
+            Ipv4Addr::new(10, 128, 0, 0)
+        } else {
+            u_addr.into()
+        };
 
         current
     }
