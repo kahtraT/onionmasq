@@ -10,7 +10,7 @@ use std::fmt::{Debug, Formatter, Result};
 use std::io;
 use std::io::ErrorKind;
 use std::iter::Once;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::os::unix::io::RawFd;
 use tracing::{debug, error, info};
 use tracing_subscriber::fmt::Subscriber;
@@ -227,6 +227,16 @@ pub fn getConnectionOwnerUid(
     destination_address: IpAddr,
     destination_port: i32,
 ) -> i32 {
+    // https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress)
+    if getAndroidAPI() < 29 {
+        return get_connection_owner_from_procfs(
+            protocol,
+            SocketAddr::new(source_address, source_port as u16),
+            SocketAddr::new(destination_address, destination_port as u16),
+        )
+        .unwrap_or(-1);
+    }
+
     let local_jvm = JvmProvider::getJavaVM();
 
     let guard = local_jvm.attach_current_thread().unwrap();
@@ -265,6 +275,46 @@ pub fn getConnectionOwnerUid(
         Ok(result) => result.i().unwrap() as i32,
         _Error => -1,
     }
+}
+
+pub fn get_connection_owner_from_procfs(
+    protocol: i32,
+    source: SocketAddr,
+    destination: SocketAddr,
+) -> procfs::ProcResult<i32> {
+    Ok(match protocol {
+        6 => {
+            let entries = if source.is_ipv4() {
+                procfs::net::tcp()?
+            } else {
+                procfs::net::tcp6()?
+            };
+            entries
+                .iter()
+                .filter(|entry| {
+                    entry.local_address == source && entry.remote_address == destination
+                })
+                .map(|entry| entry.uid as i32)
+                .next()
+                .unwrap_or(-1)
+        }
+        17 => {
+            let entries = if source.is_ipv4() {
+                procfs::net::udp()?
+            } else {
+                procfs::net::udp6()?
+            };
+            entries
+                .iter()
+                .filter(|entry| {
+                    entry.local_address == source && entry.remote_address == destination
+                })
+                .map(|entry| entry.uid as i32)
+                .next()
+                .unwrap_or(-1)
+        }
+        _ => -1,
+    })
 }
 
 mod panic_handling {
