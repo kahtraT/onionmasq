@@ -1,5 +1,9 @@
+import com.android.builder.core.BuilderConstants
+
 plugins {
     id 'com.android.library'
+    id 'maven-publish'
+    id 'signing'
 }
 
 android {
@@ -42,3 +46,61 @@ dependencies {
         }
     }
 }
+
+/* gets the version name from the latest Git tag, stripping the leading 'tor-' off */
+def getVersionName = { ->
+    def stdout = new ByteArrayOutputStream()
+    exec {
+        commandLine 'git', 'describe', '--tags', '--always'
+        standardOutput = stdout
+    }
+    return stdout.toString().trim()
+}
+
+android.libraryVariants.all { variant ->
+    def name = variant.buildType.name
+    /*if (name == BuilderConstants.DEBUG) {
+        return; // Skip debug builds.
+    }*/
+    def task = project.tasks.create "jar${name.capitalize()}", Jar
+    task.dependsOn variant.javaCompile, sourcesJar, javadocJar
+    task.from variant.javaCompile.destinationDir
+    artifacts.add('archives', task);
+    task.baseName = 'onionmasq'
+}
+
+tasks.withType(AbstractArchiveTask) {
+    dirMode = 0755
+    fileMode = 0644
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+task sourcesJar(type: Jar) {
+    from android.sourceSets.main.java.srcDirs
+    classifier = 'sources'
+    baseName = 'onionmasq-' + LIBRARY_VERSION_NAME
+}
+
+task javadoc(type: Javadoc) {
+    source = android.sourceSets.main.java.srcDirs
+    classpath += project.files(android.getBootClasspath().join(File.pathSeparator))
+    options.noTimestamp = true
+    options.addStringOption('charset', 'UTF-8') // to match Maven's case
+    android.libraryVariants.all { variant ->
+        if (variant.name == 'release') {
+            owner.classpath += variant.javaCompile.classpath
+        }
+    }
+    exclude '**/R.html', '**/R.*.html', '**/index.html'
+    failOnError false
+}
+
+task javadocJar(type: Jar, dependsOn: javadoc) {
+    classifier = 'javadoc'
+    from javadoc.destinationDir
+    baseName = 'onionmasq-' + LIBRARY_VERSION_NAME
+}
+
+apply from: 'publishLocal.gradle'
+apply from: 'publishMavenCentral.gradle'
