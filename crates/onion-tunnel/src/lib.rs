@@ -211,7 +211,7 @@ impl OnionTunnel {
             while let Some(packet) = packets.pop_front() {
                 if let Some(tcp_socket) = Parser::parse(packet.clone()).take() {
                     let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
-                    if proxy_handle.len() == 0 {
+                    if proxy_handle.is_empty() {
                         proxy_handle.push(self.proxy(socket))
                     }
                 }
