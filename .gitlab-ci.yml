@@ -45,7 +45,6 @@ rust-android-crosscompile:
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
-    - git submodule update --init --recursive
     - rustup show
     # cross-compile for all architectures
     - ./build-ndk.sh
