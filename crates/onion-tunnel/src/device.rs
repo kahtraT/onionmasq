@@ -4,7 +4,6 @@
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken as SmolRxToken};
 use smoltcp::time::Instant;
 use std::collections::VecDeque;
-use tracing::trace;
 
 pub type Packet = Vec<u8>;
 

@@ -21,14 +21,13 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::os::unix::io::RawFd;
-use std::task::Poll;
 use std::{
     collections::BTreeMap,
     io,
     io::Error,
     sync::{Arc, Mutex},
 };
-use tracing::{debug, error, info, trace, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};

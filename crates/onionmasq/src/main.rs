@@ -1,5 +1,4 @@
 use onion_tunnel::OnionTunnel;
-use std::io;
 use std::os::unix::io::RawFd;
 use tracing_subscriber::FmtSubscriber;
 
