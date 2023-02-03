@@ -194,7 +194,7 @@ pub fn protect(socket: RawFd) -> std::io::Result<()> {
     let guard = local_jvm.attach_current_thread().unwrap();
     info!("protect(): calling method");
 
-    match guard.call_static_method(pref, "protect", "(I)Z", &[JValue::Int(socket)]) {
+    let ret = match guard.call_static_method(pref, "protect", "(I)Z", &[JValue::Int(socket)]) {
         Ok(result) => match result.z() {
             Ok(true) => Ok(()),
             Ok(false) => Err(io::Error::new(
@@ -213,7 +213,11 @@ pub fn protect(socket: RawFd) -> std::io::Result<()> {
             ErrorKind::Other,
             format!("failed to call JNI protect(): {:?}", e),
         )),
+    };
+    if let Err(ref e) = ret {
+        error!("JNI protect() failed: {}", e);
     }
+    ret
 }
 
 pub fn getConnectionOwnerUid(

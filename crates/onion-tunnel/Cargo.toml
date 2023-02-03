@@ -3,6 +3,9 @@ name = "onion-tunnel"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+very-verbose = []
+
 [dependencies]
 async-trait = "0.1"
 bimap = "0.6.2"

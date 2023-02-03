@@ -29,18 +29,30 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tokio::sync::broadcast::Receiver;
-use tokio::task;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
+use smoltcp::socket::{Socket, TcpState};
+use smoltcp::time::Instant;
+use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
 pub type IFace =
     Arc<Mutex<Interface<'static, VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>>>>;
+
+/// Poll the smoltcp interface to make progress on it.
+pub fn iface_poll(iface: &IFace) {
+    match iface.lock().unwrap().poll(Instant::now()) {
+        Ok(_) | Err(smoltcp::Error::Exhausted) => {}
+        Err(error) => {
+            debug!("smoltcp poll error: {}", error)
+        }
+    }
+}
 
 pub struct OnionTunnel {
     iface_name: String,
@@ -127,16 +139,7 @@ impl OnionTunnel {
             .expect("create failed")
     }
 
-    fn iface_poll(&self, timestamp: smoltcp::time::Instant) {
-        match self.iface.lock().unwrap().poll(timestamp) {
-            Ok(_) | Err(smoltcp::Error::Exhausted) => {}
-            Err(error) => {
-                debug!("Poll error: {}", error)
-            }
-        }
-    }
-
-    fn proxy(&mut self, mut socket: TcpSocket) -> tokio::task::JoinHandle<()> {
+    fn proxy(&mut self, socket: TcpSocket) -> JoinHandle<()> {
         info!(
             "New proxied connection to {}:{}",
             socket.dest().0,
@@ -155,7 +158,7 @@ impl OnionTunnel {
                         socket.dest().0,
                         socket.dest().1
                     );
-                    socket.with(|s| s.close())
+                    socket.close();
                 }
                 Err(e) => {
                     warn!(
@@ -164,18 +167,13 @@ impl OnionTunnel {
                         socket.dest().1,
                         e
                     );
-                    socket.with(|s| s.abort());
+                    socket.abort();
                 }
             }
-            let _ = socket
-                .iface
-                .lock()
-                .unwrap()
-                .poll(smoltcp::time::Instant::now());
         })
     }
 
-    fn dns(&mut self) -> tokio::task::JoinHandle<()> {
+    fn dns(&mut self) -> JoinHandle<()> {
         // Spawn the DNS manager service.
         let mut dns_manager = DnsManager::new(self.iface.clone());
         self.dns_cookies = Some(dns_manager.cookies());
@@ -183,7 +181,7 @@ impl OnionTunnel {
     }
 
     pub async fn start(&mut self) {
-        self.start_with_receiver(Option::None).await
+        self.start_with_receiver(None).await
     }
 
     pub async fn start_with_receiver(&mut self, mut exit_receiver: Option<Receiver<i32>>) {
@@ -200,39 +198,73 @@ impl OnionTunnel {
         // Spawn the DNS manager service.
         let dns_join_handle = self.dns();
 
+        // reusable buffer
+        let mut sockets = vec![];
+
+        // stores joinhandles for spawned proxy tasks
+        let mut proxy_handles = vec![];
+
         loop {
-            let timestamp = smoltcp::time::Instant::now();
+            // Do one poll to make sure we enqueue packets in the `VirtualDevice`'s queue.
+            iface_poll(&self.iface);
 
-            // The first poll we queue packets in the receive queue.
-            self.iface_poll(timestamp);
+            {
+                let mut iface_locked = self.iface.lock().unwrap();
 
-            let mut packets = self.iface.lock().unwrap().device_mut().take_recv_queue();
-
-            let mut proxy_handle: Vec<task::JoinHandle<()>> = Vec::new();
-            // Handle incoming packet. Drain packets as we process them.
-            while let Some(packet) = packets.pop_front() {
-                if let Some(tcp_socket) = Parser::parse(packet.clone()).take() {
-                    let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
-                    if proxy_handle.is_empty() {
-                        proxy_handle.push(self.proxy(socket))
+                // Get all the enqueued packets, extract things that look like TCP SYN, and
+                // make `TcpSocket`s for those packets.
+                let device = iface_locked.device_mut();
+                device.inspect_packets(|packet| {
+                    if let Some(tcp_socket) = Parser::parse(packet) {
+                        sockets.push(tcp_socket);
                     }
+                });
+
+                // Also, make sure we remove old sockets that are closed.
+                let handles_to_remove = iface_locked
+                    .sockets()
+                    .filter_map(|(h, s)| {
+                        if let Socket::Tcp(tsock) = s {
+                            if tsock.state() == TcpState::Closed {
+                                trace!(
+                                    "garbage collecting closed socket {} -> {}",
+                                    tsock.local_endpoint(),
+                                    tsock.remote_endpoint()
+                                );
+                                return Some(h);
+                            }
+                        }
+                        None
+                    })
+                    .collect::<Vec<_>>();
+
+                for hdl in handles_to_remove {
+                    iface_locked.remove_socket(hdl);
                 }
-                self.iface.lock().unwrap().device_mut().put_packet(packet);
             }
+
+            // Start proxying all the sockets we made. This registers them with `smoltcp`, ensuring
+            // there's a corresponding listening socket for every TCP SYN we observed.`
+            for socket in sockets.drain(..) {
+                let socket = TcpSocket::new(self.iface.clone(), socket);
+                proxy_handles.push(self.proxy(socket));
+            }
+
+            // Now we've registered the sockets, we can let smoltcp have the packets we just
+            // looked at.
             self.iface.lock().unwrap().device_mut().done_inspecting();
-
-            let timestamp = smoltcp::time::Instant::now();
-
-            // The second poll we do process packets in the receive queue from the first poll.
-            self.iface_poll(timestamp);
+            iface_poll(&self.iface);
 
             let poll_delay = self
                 .iface
                 .lock()
                 .unwrap()
-                .poll_delay(timestamp)
+                .poll_delay(Instant::now())
                 .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
                 .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()));
+
+            // Garbage collect proxy handles that point to closed tasks.
+            proxy_handles.retain(|x| !x.is_finished());
 
             if let Some(receiver) = exit_receiver.as_mut() {
                 tokio::select! {
@@ -246,7 +278,7 @@ impl OnionTunnel {
                     _ = receiver.recv() => {
                         debug!("force closing: dns");
                         dns_join_handle.abort();
-                        for handle in &proxy_handle {
+                        for handle in proxy_handles {
                             debug!("force closing: proxy");
                             handle.abort()
                         }

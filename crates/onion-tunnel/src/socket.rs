@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::{
     pin::Pin,
     task::{Context, Poll},
@@ -9,15 +8,21 @@ use futures::Stream;
 use smoltcp::{iface::SocketHandle, wire::IpEndpoint};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::IFace;
+use crate::{iface_poll, IFace};
 
+/// A wrapper for a `smoltcp` `TcpSocket`.
+///
+/// # Cloning
+///
+/// Cloning this type results in another handle to the same underlying socket. Care should be taken
+/// around use of the `release()` method to avoid panicking.
 #[derive(Clone)]
 pub struct TcpSocket {
     handle: SocketHandle,
-    pub iface: IFace,
-    counter: Arc<()>,
+    iface: IFace,
 }
 
+/// A wrapper for a `smoltcp` `UdpSocket`.
 pub struct UdpSocket {
     handle: SocketHandle,
     iface: IFace,
@@ -47,11 +52,7 @@ impl UdpSocket {
         self.with(|s| {
             let _ = s.send_slice(payload, endpoint);
         });
-        let _ = self
-            .iface
-            .lock()
-            .unwrap()
-            .poll(smoltcp::time::Instant::now());
+        iface_poll(&self.iface);
     }
 }
 
@@ -81,16 +82,16 @@ impl Stream for UdpSocket {
 }
 
 impl TcpSocket {
-    pub fn new(iface: IFace, s: smoltcp::socket::TcpSocket<'static>) -> Self {
-        let handle = iface.lock().unwrap().add_socket(s);
-        Self {
-            handle,
-            iface,
-            counter: Arc::new(()),
-        }
+    /// Create a socket wrapper by registering the provided `socket` with the provided interface.
+    ///
+    /// `notify` is used to make the main loop poll `smoltcp` after sending some packets.
+    pub fn new(iface: IFace, socket: smoltcp::socket::TcpSocket<'static>) -> Self {
+        let handle = iface.lock().unwrap().add_socket(socket);
+        Self { handle, iface }
     }
 
-    pub fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
+    /// Run a function `f` with a copy of the actual `smoltcp` socket as argument.
+    fn with<R>(&self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
         f(self
             .iface
             .lock()
@@ -98,28 +99,30 @@ impl TcpSocket {
             .get_socket::<smoltcp::socket::TcpSocket>(self.handle))
     }
 
-    pub fn dest(&mut self) -> (smoltcp::wire::IpAddress, u16) {
+    /// Get the socket's destination.
+    pub fn dest(&self) -> (smoltcp::wire::IpAddress, u16) {
         self.with(|s| {
             let endpoint = s.local_endpoint();
             (endpoint.addr, endpoint.port)
         })
     }
-}
 
-impl Drop for TcpSocket {
-    fn drop(&mut self) {
-        /*
-        // FIXME(eta): this hack is awful
-        if Arc::strong_count(&self.counter) == 1 {
-            self.iface.lock().unwrap().remove_socket(self.handle);
-        }
-         */
+    /// Close the socket.
+    pub fn close(&self) {
+        self.with(|s| s.close());
+        iface_poll(&self.iface);
+    }
+
+    /// Abort the socket, sending a reset packet if necessary.
+    pub fn abort(&self) {
+        self.with(|s| s.abort());
+        iface_poll(&self.iface);
     }
 }
 
 impl AsyncRead for TcpSocket {
     fn poll_read(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
@@ -158,7 +161,7 @@ impl AsyncRead for TcpSocket {
 
 impl AsyncWrite for TcpSocket {
     fn poll_write(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
@@ -186,11 +189,7 @@ impl AsyncWrite for TcpSocket {
         match p {
             Poll::Ready(_) => {
                 // We need to poll in order to process the ingress packets.
-                let _ = self
-                    .iface
-                    .lock()
-                    .unwrap()
-                    .poll(smoltcp::time::Instant::now());
+                iface_poll(&self.iface);
             }
             _ => (),
         };
@@ -201,8 +200,8 @@ impl AsyncWrite for TcpSocket {
         Poll::Ready(Ok(()))
     }
 
-    fn poll_shutdown(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        self.with(|s| s.close());
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        self.close();
         Poll::Ready(Ok(()))
     }
 }
