@@ -58,6 +58,7 @@ android-build-debug:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - pushd android/OnionmasqAndroid
+    - ./gradlew build
     - ./gradlew assembleDebug
     - popd
   artifacts:
