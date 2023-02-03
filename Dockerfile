@@ -4,10 +4,10 @@ ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="31" \
     ANDROID_BUILD_TOOLS="32.0.0" \
     ANDROID_SDK_TOOLS="9477386" \
-    ANDROID_NDK_VERSION="20.1.5948944" \
-    ANDROID_NDK_SHA1="d903fdf077039ad9331fb6c3bee78aa46d45527b" \
+    ANDROID_NDK_VERSION="25.2.9519653" \
+    ANDROID_NDK_SHA1="53af80a1cce9144025b81c78c8cd556bff42bd0e" \
     ANDROID_CLT_SHA256="bd1aa17c7ef10066949c88dc6c9c8d536be27f992a1f3b5a584f9bd2ba5646a0" \
-    ANDROID_NDK_RELNAME="r20b" \
+    ANDROID_NDK_RELNAME="r25c" \
     JAVA_VERSION="jdk-11.0.11+9"
 
 RUN install -d $ANDROID_HOME \
@@ -70,7 +70,7 @@ RUN rustup install "stable" \
 
 # Get Android ndk
 RUN cd $ANDROID_HOME \
-    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELNAME}-linux-x86_64.zip \
+    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELNAME}-linux.zip \
     && echo "${ANDROID_NDK_SHA1} ndk.zip" | sha1sum -c - \
     && unzip -qq -d ndk ndk.zip \
     && rm -f ndk.zip \
@@ -101,9 +101,3 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
-
-WORKDIR /onionmasq
-COPY . ./
-RUN find / -name armv7a-linux-androideabi21-ar
-RUN armv7a-linux-androideabi21-ar
-RUN ./build-ndk.sh
