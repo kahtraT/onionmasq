@@ -1,6 +1,4 @@
 #![allow(non_snake_case)]
-
-use futures::channel::oneshot;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
@@ -11,6 +9,7 @@ use std::io;
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::os::unix::io::RawFd;
+use tokio::sync::broadcast;
 use tracing::{debug, error, info};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
@@ -65,16 +64,16 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
         let data_dir = env.get_string(data_dir).expect("data_dir is invalid");
         let data_dir = data_dir.to_string_lossy();
 
-        // the onshot channel created here is stored on java and is accessible in different methods without storing it globally.
-        let (sender, receiver) = oneshot::channel::<i32>();
+        // the broadcast channel created here is stored on java and is accessible in different methods without storing it globally.
+        let (android_exit_sender, android_exit_receiver) = broadcast::channel(2);
 
-        let _ = match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, sender) {
+        let _ = match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender) {
             Ok(()) => {
                 //debug log
-                println!("exit pointer stored in java");
+                debug!("exit pointer stored in java");
             }
             Err(error) => {
-                println!("Error in storing exit pointer in java: {:?}", error);
+                debug!("Error in storing exit pointer in java: {:?}", error);
             }
         };
 
@@ -108,8 +107,9 @@ pub extern "C" fn Java_org_torproject_OnionMasq_runProxy(
                 }
             }
             debug!("starting onionmasq...");
-            _ = onion_tunnel.start().await;
-            _ = receiver.await;
+            onion_tunnel
+                .start_with_receiver(Some(android_exit_receiver))
+                .await;
             debug!("stopped onionmasq...");
         });
     })
@@ -125,22 +125,19 @@ pub extern "C" fn Java_org_torproject_OnionMasq_closeProxy(
         debug!("closing proxy...");
 
         // Retriving sender to trigger close
-        match env.take_rust_field::<JObject, &str, futures::channel::oneshot::Sender<i32>>(
+        match env.take_rust_field::<JObject, &str, tokio::sync::broadcast::Sender<i32>>(
             exit_pointer,
             HOLDER_FIELD_NAME,
         ) {
-            Ok(sender) => {
-                // debug!("is cancelled {}", sender.is_canceled());
-                match sender.send(1) {
-                    Ok(()) => {
-                        debug!("send OK");
-                    }
-                    Err(error) => {
-                        debug!("send FAILED");
-                        debug!("{:?}", error);
-                    }
+            Ok(android_exit_sender) => match android_exit_sender.send(1) {
+                Ok(_) => {
+                    debug!("send exit OK");
                 }
-            }
+                Err(error) => {
+                    debug!("send exit FAILED");
+                    debug!("{:?}", error);
+                }
+            },
             Err(error) => debug!("take_rust_field error {:?}", error),
         }
     })

@@ -27,6 +27,8 @@ use std::{
     io::Error,
     sync::{Arc, Mutex},
 };
+use tokio::sync::broadcast::Receiver;
+use tokio::task;
 use tracing::{debug, error, info, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
@@ -132,7 +134,7 @@ impl OnionTunnel {
         }
     }
 
-    fn proxy(&mut self, mut socket: TcpSocket) {
+    fn proxy(&mut self, mut socket: TcpSocket) -> tokio::task::JoinHandle<()> {
         info!(
             "New proxied connection to {}:{}",
             socket.dest().0,
@@ -168,17 +170,21 @@ impl OnionTunnel {
                 .lock()
                 .unwrap()
                 .poll(smoltcp::time::Instant::now());
-        });
+        })
     }
 
-    fn dns(&mut self) {
+    fn dns(&mut self) -> tokio::task::JoinHandle<()> {
         // Spawn the DNS manager service.
         let mut dns_manager = DnsManager::new(self.iface.clone());
         self.dns_cookies = Some(dns_manager.cookies());
-        tokio::spawn(async move { dns_manager.start().await });
+        tokio::spawn(async move { dns_manager.start().await })
     }
 
     pub async fn start(&mut self) {
+        self.start_with_receiver(Option::None).await
+    }
+
+    pub async fn start_with_receiver(&mut self, mut exit_receiver: Option<Receiver<i32>>) {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
         let tc = self.arti.clone();
         tokio::spawn(async move {
@@ -190,7 +196,7 @@ impl OnionTunnel {
         });
 
         // Spawn the DNS manager service.
-        self.dns();
+        let dns_join_handle = self.dns();
 
         loop {
             let timestamp = smoltcp::time::Instant::now();
@@ -200,11 +206,14 @@ impl OnionTunnel {
 
             let mut packets = self.iface.lock().unwrap().device_mut().take_recv_queue();
 
+            let mut proxy_handle: Vec<task::JoinHandle<()>> = Vec::new();
             // Handle incoming packet. Drain packets as we process them.
             while let Some(packet) = packets.pop_front() {
                 if let Some(tcp_socket) = Parser::parse(packet.clone()).take() {
                     let socket = TcpSocket::new(self.iface.clone(), tcp_socket);
-                    self.proxy(socket);
+                    if proxy_handle.is_empty() {
+                        proxy_handle.push(self.proxy(socket))
+                    }
                 }
                 self.iface.lock().unwrap().device_mut().put_packet(packet);
             }
@@ -223,13 +232,35 @@ impl OnionTunnel {
                 .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
                 .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()));
 
-            tokio::select! {
-                _ = poll_delay => {
-                    // poll delay elapsed
+            if let Some(receiver) = exit_receiver.as_mut() {
+                tokio::select! {
+                    _ = poll_delay => {
+                        // poll delay elapsed
+                    }
+                    res = self.pollable_adev.next() => {
+                        res.expect("asyncdevice error").expect("what");
+                        // asyncdevice did something
+                    }
+                    _ = receiver.recv() => {
+                        debug!("force closing: dns");
+                        dns_join_handle.abort();
+                        for handle in &proxy_handle {
+                            debug!("force closing: proxy");
+                            handle.abort()
+                        }
+                        // FIXME: we need to close arti as well
+                        return;
+                    }
                 }
-                res = self.pollable_adev.next() => {
-                    res.expect("asyncdevice error").expect("what");
-                    // asyncdevice did something
+            } else {
+                tokio::select! {
+                    _ = poll_delay => {
+                        // poll delay elapsed
+                    }
+                    res = self.pollable_adev.next() => {
+                        res.expect("asyncdevice error").expect("what");
+                        // asyncdevice did something
+                    }
                 }
             }
         }
