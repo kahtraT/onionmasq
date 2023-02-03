@@ -11,7 +11,6 @@ use std::task::{Context, Poll};
 use std::{io, mem};
 use tokio::io::unix::AsyncFd;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tracing::{trace, warn};
 
 /// An asynchronous TUN/TAP interface, implementing `AsyncRead` and `AsyncWrite`.
 pub struct AsyncTunTapInterface {

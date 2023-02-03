@@ -9,7 +9,6 @@ use onion_tunnel::OnionTunnel;
 use std::fmt::{Debug, Formatter, Result};
 use std::io;
 use std::io::ErrorKind;
-use std::iter::Once;
 use std::net::{IpAddr, SocketAddr};
 use std::os::unix::io::RawFd;
 use tracing::{debug, error, info};
