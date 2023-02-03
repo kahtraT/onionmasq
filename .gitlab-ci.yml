@@ -15,25 +15,20 @@ build-docker-image:
     services:
       - docker:dind
     rules:
-      #only this will build periodically
+      # This stage is built with a daily schedule, configured in gitlab
       - if: $CI_PIPELINE_SOURCE == "schedule" 
     variables:
       IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     script:
        - echo "${CI_REGISTRY} | ${CI_REGISTRY_IMAGE} | ${IMAGE_TAG}"
-       #
        - echo $CI_REGISTRY_PASSWORD | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
-       #- docker build -t $IMAGE_TAG -f "./docker/android-ndk/dockerfile" .
        - docker build -t $IMAGE_TAG .
-       #- docker tag rust-android-custom-image:1 $CI_REGISTRY_IMAGE
        - docker push $IMAGE_TAG
 
-#RUST build steps
+# Rust build steps
 rust-latest:
   stage: build_rust
   image: rust:latest
-#  tags:
-#    - amd64
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
@@ -42,6 +37,7 @@ rust-latest:
     - rustup component add rustfmt
     - cargo fmt -- --check
 
+# Cross-compile for each supported Android architecture
 rust-android-crosscompile:
   interruptible: true
   stage: cross_compile_rust
@@ -51,11 +47,10 @@ rust-android-crosscompile:
   script:
     - git submodule update --init --recursive
     - rustup show
-    - ./build-ndk.sh armeabi-v7a
-  #tags:
-  #  - macos
+    # cross-compile for all architectures
+    - ./build-ndk.sh
     
-#Android debug build steps
+# Android debug build steps
 android-build-debug:
   interruptible: true
   image : "registry.0xacab.org/leap/tor/onionmasq:main"
@@ -64,7 +59,6 @@ android-build-debug:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - pushd android/ArtiToyVPN
-    - chmod +x ./gradlew
     - ./gradlew assembleDebug
     - popd
   artifacts:
@@ -72,6 +66,4 @@ android-build-debug:
       - android/ArtiToyVPN/app/build/outputs/apk/debug/
     exclude:
       - android/ArtiToyVPN/app/build/outputs/apk/debug/**/*.json
-#  tags:
-#      - macos
     

@@ -4,10 +4,10 @@ ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="31" \
     ANDROID_BUILD_TOOLS="32.0.0" \
     ANDROID_SDK_TOOLS="9477386" \
-    ANDROID_NDK="25.2.9519653" \
-    ANDROID_NDK_SHA256="769ee342ea75f80619d985c2da990c48b3d8eaf45f48783a2d48870d04b46108" \
-    ANDROID_CLT_SH256="bd1aa17c7ef10066949c88dc6c9c8d536be27f992a1f3b5a584f9bd2ba5646a0" \
-    ANDROID_NDK_VERSION="r25c" \
+    ANDROID_NDK_VERSION="25.2.9519653" \
+    ANDROID_NDK_SHA1="53af80a1cce9144025b81c78c8cd556bff42bd0e" \
+    ANDROID_CLT_SHA256="bd1aa17c7ef10066949c88dc6c9c8d536be27f992a1f3b5a584f9bd2ba5646a0" \
+    ANDROID_NDK_RELNAME="r25c" \
     JAVA_VERSION="jdk-11.0.11+9"
 
 RUN install -d $ANDROID_HOME \
@@ -70,26 +70,26 @@ RUN rustup install "stable" \
 
 # Get Android ndk
 RUN cd $ANDROID_HOME \
-    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_VERSION}-linux.zip \
-    && echo "${ANDROID_NDK_SHA256} ndk.zip" | sha256sum -c -; \
+    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELNAME}-linux.zip \
+    && echo "${ANDROID_NDK_SHA1} ndk.zip" | sha1sum -c - \
     && unzip -qq -d ndk ndk.zip \
     && rm -f ndk.zip \
-    && mv ndk/android-ndk-${ANDROID_NDK_VERSION}/ ndk/${ANDROID_NDK}/ \
+    && mv ndk/android-ndk-${ANDROID_NDK_RELNAME}/ ndk/${ANDROID_NDK_VERSION}/ \
     && cd ..
   
 # Exporting required ndk paths
-ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK} \
-    ANDROID_NDK=$ANDROID_HOME/ndk/${ANDROID_NDK} \
-    LLVM_PREBUILD=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin \
+ENV ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION} \
+    ANDROID_NDK=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION} \
+    LLVM_PREBUILD=$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin \
     PATH=$ANDROID_NDK_HOME:$PATH \
-    PATH=$ANDROID_NDK:$PATH \
+    PATH=$ANDROID_NDK_VERSION:$PATH \
     PATH=$LLVM_PREBUILD:$PATH
     #- ./install-toolchains.sh
 
 # Get Android sdk
 RUN wget -nv --output-document=$ANDROID_HOME/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_TOOLS}_latest.zip \
     && cd $ANDROID_HOME \
-    && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum -c -; \
+    && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum -c - \
     && unzip -qq -d cmdline-tools cmdline-tools.zip \
     && rm -f cmdline-tools.zip \
     && cd ..
