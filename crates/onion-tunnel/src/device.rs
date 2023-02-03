@@ -4,10 +4,11 @@
 use smoltcp::phy::{Device, DeviceCapabilities, RxToken as SmolRxToken};
 use smoltcp::time::Instant;
 use std::collections::VecDeque;
+use tracing::trace;
 
 pub type Packet = Vec<u8>;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 enum DevicePollState {
     Processing,
     Queuing,
@@ -39,15 +40,16 @@ where
         self.recv_queue.push_back(packet);
     }
 
+    pub fn done_inspecting(&mut self) {
+        self.poll_mode = DevicePollState::Processing;
+    }
+
     fn queue(
         &'a mut self,
     ) -> Option<(
         <VirtualDevice<D> as Device<'a>>::RxToken,
         <VirtualDevice<D> as Device<'a>>::TxToken,
     )> {
-        // Next poll state after we've queued.
-        self.poll_mode = DevicePollState::Processing;
-
         // We receive packets from our internal device and discard the Tx-token since we can
         // regenerate that from the transmit() method later.
         while let Some((rx_token, _tx_token)) = self.device.receive() {
