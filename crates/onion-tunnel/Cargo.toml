@@ -11,9 +11,7 @@ dns-message-parser = "~0.6.0"
 futures = "0.3"
 libc = "0.2"
 ipnetwork = "*"
-netlink-packet-route = "0.11.0"
 onionmasq-device-testing = { path = "../onionmasq-device-testing" }
-rtnetlink = "0.9"
 simple_logger = "1"
 smoltcp = { version = "0.8.2", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
@@ -22,3 +20,6 @@ arti-client = "0.8.0"
 tokio-util = { version = "0.7.4", features = ["compat"] }
 tor-rtcompat = "0.8.0"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rtnetlink = "0.9"
+netlink-packet-route = "0.11.0"

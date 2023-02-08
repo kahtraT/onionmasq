@@ -1,5 +1,6 @@
 mod device;
 mod dns;
+#[cfg(target_os = "linux")]
 mod netlink;
 mod parser;
 mod proxy;
@@ -113,6 +114,7 @@ impl OnionTunnel {
         Self::create_inner(protect, iface_name, tuntap, arti_config).await
     }
 
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     pub async fn new<F>(protect: F, iface_name: &str, arti_config: TorClientConfig) -> Self
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,

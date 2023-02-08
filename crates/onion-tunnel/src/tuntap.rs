@@ -3,6 +3,7 @@
 //! (This is more of a generic anything device than it is a TUN/TAP device, though :p)
 
 use libc::{c_int, c_void};
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use smoltcp::phy::{Medium, TunTapInterface};
 use std::io::Error;
 use std::os::unix::io::{AsRawFd, RawFd};
@@ -33,6 +34,7 @@ impl AsyncTunTapInterface {
     /// or a corresponding capability set on the executable.
     ///
     /// (This calls out to smoltcp's `TunTapInterface`).
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     pub fn new(iface_name: &str, medium: Medium) -> io::Result<Self> {
         let stcp = TunTapInterface::new(iface_name, medium)?;
         Ok(Self::new_from_fd(stcp)?)
