@@ -41,9 +41,15 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
 
     $ cargo ndk --target arm64-v8a --target armeabi-v7a build --release
 
-## Running
+## Running outside Android
 
-Create the `onion0` interface using (remember to replace `ahf` with
+The VPN logic can also be run outside the Android app, on a standalone Linux
+computer. Run the `onionmasq` crate to give this a go:
+
+    $ cargo run -p onionmasq
+
+On first run, this will complain of a missing TUN interface.
+Create this `onion0` interface using (remember to replace `ahf` with
 your own username):
 
     $ sudo ip tuntap add name onion0 mode tun user ahf
@@ -57,6 +63,28 @@ To route traffic to a specific IP:
 To remove it:
 
     $ ip route del <IP>/32 via 10.42.42.2 dev onion0
+
+### Additional notes for macOS Apple Silicon users
+
+You can't run the `onionmasq` crate on macOS yet. However, you can set up
+a Linux VM and run it inside there for a nicer development experience.
+
+(I set up my VM with [this UTM Ubuntu guide](https://docs.getutm.app/guides/ubuntu/),
+but you don't have to.)
+
+In order to cross compile from macOS to Linux, first install
+[a cross compiler](https://github.com/FiloSottile/homebrew-musl-cross):
+
+    $ brew install filosottile/musl-cross/musl-cross --with-aarch64
+
+Then, you should be able to install the target and build the crate:
+
+    $ rustup target add aarch64-unknown-linux-musl
+    $ cargo build -p onionmasq --target aarch64-unknown-linux-musl
+
+Copy the resulting binary to your Linux VM over SSH (example):
+
+    $ scp target/aarch64-unknown-linux-musl/debug/onionmasq <address of Linux VM>:~/
 
 ## Resources
 
