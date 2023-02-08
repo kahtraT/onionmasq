@@ -15,6 +15,7 @@ use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
 use tracing::{info, warn};
 
+#[cfg(target_os = "linux")]
 use crate::netlink::Netlink;
 
 pub type OnionTunnelArtiRuntime =
@@ -26,6 +27,7 @@ where
 {
     let rt = ArtiRuntime::current().expect("Unable to get runtime");
     let tcp_provider = OnionTunnelArtiTcpProvider {
+        #[cfg(target_os = "linux")]
         netlink: Netlink::new().await,
         protect: Arc::new(protect),
     };
@@ -34,6 +36,7 @@ where
 
 #[derive(Clone)]
 pub struct OnionTunnelArtiTcpProvider {
+    #[cfg(target_os = "linux")]
     netlink: Netlink,
     /// Protect function.
     protect: Arc<dyn Fn(RawFd) -> io::Result<()> + Send + Sync>,
@@ -52,6 +55,7 @@ impl TcpProvider for OnionTunnelArtiTcpProvider {
 
     async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::TcpStream> {
         info!("New Arti TCP connection to {}", addr);
+        #[cfg(target_os = "linux")]
         let _ = self.netlink.add_passthrough_route(&addr.ip().into()).await;
         let socket = if addr.is_ipv4() {
             TcpSocket::new_v4()?
