@@ -21,14 +21,13 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
    for managing your Rust toolchains -- you will need multiple toolchains, so it
    is unlikely you can use your distribution provided Rust packages.
 
-3. Once you have `rustup` available, please make sure you have the arm64, and
-   arm32 Android targets available using:
+3. Once you have `rustup` available, please make sure you have all required targets available using:
 
-    $ rustup target add aarch64-linux-android armv7-linux-androideabi
+    `$ ./install-toolchains.sh`
 
 4. Install `cargo-ndk` using
 
-    $ cargo install cargo-ndk
+    `$ cargo install cargo-ndk`
 
 5. Set the environment variables necessary to find the Android SDK/NDK bits
     (note, your ndk version may be different from the example below):
@@ -37,18 +36,19 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
 
     (alternatively, place these in your shell environment initialization files)
 
-5. Try to build `onionmasq.so`'s using
+6. Try to build `onionmasq.so`'s using
 
-    $ cargo ndk --target arm64-v8a --target armeabi-v7a build --release
+    `./build-ndk.sh`
+    (you can specify x86, x86_64, armeabi-v7a and arm64-v8 if you want to build only particular targets and speed up the build)
 
-6. Create onionmasq aar lib locally
+7. Create the onionmasq aar lib:
 
-    $ cd android/OnionmasqAndroid
-    $ ./gradlew build
+    `$ cd android/OnionmasqAndroid`
+    `$ ./gradlew build`
 
-7. Create Onionmasq VPN sample app
+8. Create the Onionmasq VPN sample app:
 
-    $ ./gradlew assembleDebug
+    `$ ./gradlew assembleDebug`
 
 ## Running
 
