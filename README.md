@@ -37,9 +37,18 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
 
     (alternatively, place these in your shell environment initialization files)
 
-5. Try to build onionmasq using
+5. Try to build `onionmasq.so`'s using
 
     $ cargo ndk --target arm64-v8a --target armeabi-v7a build --release
+
+6. Create onionmasq aar lib locally
+
+    $ cd android/OnionmasqAndroid
+    $ ./gradlew build
+
+7. Create Onionmasq VPN sample app
+
+    $ ./gradlew assembleDebug
 
 ## Running
 
