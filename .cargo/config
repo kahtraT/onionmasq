@@ -1,0 +1,3 @@
+[target.aarch64-unknown-linux-musl]
+# Installed via https://github.com/FiloSottile/homebrew-musl-cross
+linker = "aarch64-linux-musl-ld"

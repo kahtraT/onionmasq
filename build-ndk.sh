@@ -75,7 +75,6 @@ CARGO_TOOLCHAIN=+stable-$ARCH-${DATE_SPECIFIER}${TOOLCHAIN_HOST}
 
 LLVM_PREBUILD=$TOOLCHAIN/bin
 export PATH=$LLVM_PREBUILD:$PATH
-export CFLAGS=-D__ANDROID_API__=21
 
 # Check if the argument is a correct architecture:
 if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then

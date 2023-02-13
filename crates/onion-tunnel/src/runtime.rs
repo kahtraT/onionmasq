@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 use futures::{AsyncRead, AsyncWrite, Stream};
 use tokio::net::{TcpSocket, TcpStream};
 use tokio_util::compat::TokioAsyncReadCompatExt;
-use tor_rtcompat::tokio::TokioNativeTlsRuntime as ArtiRuntime;
+use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
 use tracing::{info, warn};
