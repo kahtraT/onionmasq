@@ -1,3 +1,8 @@
+//! A custom Arti runtime that lets us "protect" TCP sockets.
+
+// TODO: This currently also does netlink crap unconditionally, which should be factored out into
+//       the `onionmasq` crate.
+
 use async_trait::async_trait;
 use std::io;
 use std::io::{IoSlice, IoSliceMut, Result as IoResult};
@@ -13,14 +18,28 @@ use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 #[cfg(target_os = "linux")]
 use crate::netlink::Netlink;
 
+/// A custom Arti runtime for onion-tunnel.
+///
+/// # Warning
+///
+/// This runtime does NOT implement `TcpProvider::listen`. Attempting to use that function will
+/// result in a panic.
 pub type OnionTunnelArtiRuntime =
     CompoundRuntime<ArtiRuntime, ArtiRuntime, OnionTunnelArtiTcpProvider, ArtiRuntime, ArtiRuntime>;
 
+/// Make a new onion-tunnel runtime.
+///
+/// # Protecting
+///
+/// The `protect` function is called with a raw file descriptor for every TCP socket created for
+/// use with arti. If you're using onion-tunnel as a system-wide VPN, you should make arrangements
+/// for this socket not to be proxied in said VPN. (otherwise, arti would attempt to connect to
+/// the Tor network using itself, and get nowhere.)
 pub async fn make_runtime<F>(protect: F) -> OnionTunnelArtiRuntime
 where
     F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
@@ -63,11 +82,11 @@ impl TcpProvider for OnionTunnelArtiTcpProvider {
             TcpSocket::new_v6()?
         };
         let fd = socket.as_raw_fd();
-        info!("protecting fd {} for socket to {}", fd, addr);
+        debug!("protecting fd {} for socket to {}", fd, addr);
         (self.protect)(fd)?;
         let inner = match socket.connect(*addr).await {
             Ok(x) => {
-                info!("Arti connection to {} successful", addr);
+                debug!("Arti connection to {} successful", addr);
                 x
             }
             Err(e) => {

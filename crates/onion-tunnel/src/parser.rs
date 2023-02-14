@@ -2,7 +2,9 @@ use smoltcp::{
     socket::{TcpSocket, TcpSocketBuffer},
     wire::{IpProtocol, Ipv4Packet, TcpPacket},
 };
-use tracing::{trace, warn};
+#[cfg(feature = "very-verbose")]
+use tracing::trace;
+use tracing::warn;
 
 use crate::device::Packet;
 
@@ -24,6 +26,7 @@ impl Parser {
         match packet.protocol() {
             IpProtocol::Tcp => match TcpPacket::new_checked(packet.payload()) {
                 Ok(tcp_packet) => {
+                    #[cfg(feature = "very-verbose")]
                     trace!(
                         "pkt {}:{} -> {}:{}{}{}{}{}{}{}",
                         packet.src_addr(),
@@ -68,7 +71,7 @@ impl Parser {
         None
     }
 
-    pub fn parse(packet: Packet) -> Option<TcpSocket<'static>> {
+    pub fn parse(packet: &Packet) -> Option<TcpSocket<'static>> {
         match Ipv4Packet::new_checked(packet.as_slice()) {
             Ok(v) => Parser::parse_ipv4_packet(&v),
             Err(e) => {
