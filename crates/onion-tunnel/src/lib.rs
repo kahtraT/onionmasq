@@ -9,6 +9,7 @@ mod socket;
 mod tuntap;
 
 use arti_client::TorClient;
+use arti_client::status::BootstrapEvents;
 use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
 use futures::future::Either;
@@ -299,4 +300,9 @@ impl OnionTunnel {
             }
         }
     }
+
+    pub fn get_bootstrap_events(&mut self) -> BootstrapEvents {
+        self.arti.bootstrap_events()
+    }
+
 }
