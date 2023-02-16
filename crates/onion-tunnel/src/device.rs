@@ -91,16 +91,18 @@ where
         <VirtualDevice<D> as Device<'a>>::RxToken,
         <VirtualDevice<D> as Device<'a>>::TxToken,
     )> {
-        self.processed.pop_front().map(|packet| {
-            let device_tx_token = self.device.transmit().unwrap();
+        if let Some(device_tx_token) = self.device.transmit() {
+            self.processed.pop_front().map(|packet| {
+                let rx_token = RxToken { packet };
+                let tx_token = TxToken {
+                    lower: device_tx_token,
+                };
 
-            let rx_token = RxToken { packet };
-            let tx_token = TxToken {
-                lower: device_tx_token,
-            };
-
-            (rx_token, tx_token)
-        })
+                (rx_token, tx_token)
+            })
+        } else {
+            None
+        }
     }
 }
 
