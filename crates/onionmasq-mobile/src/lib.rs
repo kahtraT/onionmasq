@@ -188,7 +188,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_init(env: JNIEnv, _: J
             // which, unlike `JNIEnv` is `Send`.
             let jvm = env.get_java_vm().unwrap();
             GLOBAL_JVM_PROVIDER.set(JvmProvider::new(jvm)).unwrap();
-            info!("Getting reference to \"org.torproject.OnionMasq\" class...");
+            info!("Getting reference to \"org.torproject.onionmasq.OnionMasq\" class...");
             let class = env
                 .find_class("org/torproject/onionmasq/OnionMasq")
                 .expect("Failed to load the target class");
