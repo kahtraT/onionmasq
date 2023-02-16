@@ -1,4 +1,7 @@
 #![allow(non_snake_case)]
+use arti_client::status::BootstrapEvents;
+use futures::stream;
+use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
@@ -16,7 +19,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
-static PROTECT_REF: OnceCell<GlobalRef> = OnceCell::new();
+static CLASS_REF: OnceCell<GlobalRef> = OnceCell::new();
 const HOLDER_FIELD_NAME: &str = "exitPointer";
 
 pub struct JvmProvider {
@@ -106,6 +109,32 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
                     return;
                 }
             }
+            let mut events = onion_tunnel.get_bootstrap_events();
+            let handle = tokio::spawn(async move {
+                debug!("starting bootstrap event listening ...");
+                while let Some(bootstrap_status) = events.next().await {
+
+                    let mut percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
+                    if bootstrap_status.ready_for_traffic() {
+                        percent = 100;
+                    }
+
+                    let local_jvm = JvmProvider::getJavaVM();
+                    let local_env = local_jvm.attach_current_thread().unwrap();
+                    let class = CLASS_REF.get().expect("no protect ref!");
+
+                    info!("got {:?}", percent);
+                    local_env
+                        .call_static_method(
+                            class,
+                            "updateProgress",
+                            "(I)V",
+                            &[JValue::from(percent)],
+                        )
+                        .expect("Failed to call updateProgress");
+                }
+            });
+
             debug!("starting onionmasq...");
             onion_tunnel
                 .start_with_receiver(Some(android_exit_receiver))
@@ -166,7 +195,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_init(env: JNIEnv, _: J
             let reference = env
                 .new_global_ref(class)
                 .expect("Failed to make global ref");
-            let _ = PROTECT_REF.set(reference);
+            let _ = CLASS_REF.set(reference);
             info!("Stored class reference!");
         } else {
             error!("init is only allowed to be called once")
@@ -188,7 +217,7 @@ pub fn getAndroidAPI() -> i32 {
 
 pub fn protect(socket: RawFd) -> std::io::Result<()> {
     info!("protect(): getting ref");
-    let pref = PROTECT_REF.get().expect("no protect ref!");
+    let pref = CLASS_REF.get().expect("no protect ref!");
     info!("protect(): getting VM");
     let local_jvm = JvmProvider::getJavaVM();
     let guard = local_jvm.attach_current_thread().unwrap();
