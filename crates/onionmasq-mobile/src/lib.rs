@@ -1,6 +1,5 @@
 #![allow(non_snake_case)]
 use arti_client::status::BootstrapEvents;
-use futures::stream;
 use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
@@ -67,8 +66,8 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
         let data_dir = env.get_string(data_dir).expect("data_dir is invalid");
         let data_dir = data_dir.to_string_lossy();
 
-        // the broadcast channel created here is stored on java and is accessible in different methods without storing it globally.
         let (android_exit_sender, android_exit_receiver) = broadcast::channel(2);
+        let mut event_loop_exit_receiver = android_exit_sender.subscribe();
 
         let _ = match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender) {
             Ok(()) => {
@@ -110,28 +109,35 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
                 }
             }
             let mut events = onion_tunnel.get_bootstrap_events();
-            let handle = tokio::spawn(async move {
+            tokio::spawn(async move {
                 debug!("starting bootstrap event listening ...");
-                while let Some(bootstrap_status) = events.next().await {
+                loop {
+                    tokio::select! {
+                        Some(bootstrap_status) = events.next() => {
+                            let mut percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
+                            if bootstrap_status.ready_for_traffic() {
+                                percent = 100;
+                            }
 
-                    let mut percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
-                    if bootstrap_status.ready_for_traffic() {
-                        percent = 100;
+                            let local_jvm = JvmProvider::getJavaVM();
+                            let local_env = local_jvm.attach_current_thread().unwrap();
+                            let class = CLASS_REF.get().expect("no protect ref!");
+
+                            info!("got {:?}", percent);
+                            local_env
+                                .call_static_method(
+                                    class,
+                                    "updateProgress",
+                                    "(I)V",
+                                    &[JValue::from(percent)],
+                                )
+                                .expect("Failed to call updateProgress");
+                        },
+                        _ = event_loop_exit_receiver.recv() => {
+                            debug!("stopped event listener...");
+                            break;
+                        }
                     }
-
-                    let local_jvm = JvmProvider::getJavaVM();
-                    let local_env = local_jvm.attach_current_thread().unwrap();
-                    let class = CLASS_REF.get().expect("no protect ref!");
-
-                    info!("got {:?}", percent);
-                    local_env
-                        .call_static_method(
-                            class,
-                            "updateProgress",
-                            "(I)V",
-                            &[JValue::from(percent)],
-                        )
-                        .expect("Failed to call updateProgress");
                 }
             });
 
