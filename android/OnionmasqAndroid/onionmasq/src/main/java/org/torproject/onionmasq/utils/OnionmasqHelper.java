@@ -9,7 +9,11 @@ import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.IBinder;
 
+import androidx.lifecycle.MutableLiveData;
+
 import org.torproject.onionmasq.ISocketProtect;
+import org.torproject.onionmasq.OnionmasqEvent;
+import org.torproject.onionmasq.OnionmasqEventObservable;
 import org.torproject.onionmasq.logging.LogObservable;
 
 import java.net.InetAddress;
@@ -18,10 +22,12 @@ import java.net.UnknownHostException;
 
 public class OnionmasqHelper {
 
+    private static final String TAG = OnionmasqHelper.class.getSimpleName();
     private static OnionmasqHelper instance;
     private final ConnectivityManager connectivityManager;
     private final Context appContext;
     private ISocketProtect serviceBinder;
+    private OnionmasqEventObservable eventObservable;
 
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -58,6 +64,7 @@ public class OnionmasqHelper {
     private OnionmasqHelper(Context context) {
         this.appContext = context.getApplicationContext();
         this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+        this.eventObservable = new OnionmasqEventObservable();
     }
 
 
@@ -92,5 +99,13 @@ public class OnionmasqHelper {
         }
 
         return  getInstance().serviceBinder.protect(socket);
+    }
+
+    public static MutableLiveData<OnionmasqEvent> getProgressEvent() {
+        return getInstance().eventObservable.getEvent();
+    }
+
+    public static void updateProgressEvent(OnionmasqEvent event) {
+        getInstance().eventObservable.update(event);
     }
 }

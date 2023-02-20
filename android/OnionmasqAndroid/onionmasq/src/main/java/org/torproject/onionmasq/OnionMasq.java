@@ -109,6 +109,7 @@ public class OnionMasq {
     @SuppressWarnings("unused")
     public static void updateProgress(String update) {
         Log.d(TAG, "updateProgress: " + update);
+        OnionmasqHelper.updateProgressEvent(OnionmasqEvent.fromJson(update));
     }
 
     static {

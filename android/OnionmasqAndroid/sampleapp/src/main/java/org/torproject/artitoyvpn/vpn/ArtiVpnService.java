@@ -9,12 +9,16 @@ import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Binder;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 
+import androidx.lifecycle.Observer;
+
 import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.onionmasq.ISocketProtect;
+import org.torproject.onionmasq.OnionmasqEvent;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
@@ -37,6 +41,8 @@ public class ArtiVpnService extends VpnService {
     private Thread onionThread;
     private LogHelper logHelper;
     private OnionMasq.ExitSender exitSender = new OnionMasq.ExitSender(0);
+    private Observer<? super OnionmasqEvent> observer;
+    private Handler mainHandler;
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
@@ -60,6 +66,7 @@ public class ArtiVpnService extends VpnService {
         notificationManager = new VpnNotificationManager(this);
         logHelper = new LogHelper();
         OnionmasqHelper.bindVPNService(ArtiVpnService.class);
+        mainHandler = new Handler(getMainLooper());
     }
 
     @Override
@@ -97,6 +104,7 @@ public class ArtiVpnService extends VpnService {
     private void stop() {
         exitSender.close();
         logHelper.stopLog();
+        mainHandler.post(() -> OnionmasqHelper.getProgressEvent().removeObserver(observer));
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
@@ -147,9 +155,13 @@ public class ArtiVpnService extends VpnService {
             onionThread = new Thread(() -> {
                 OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath(), exitSender);
             });
+            observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
+                if (onionmasqEvent.bootstrapPercent == 100 || onionmasqEvent.bootstrapPercent == 42 /*WTF*/) {
+                    VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+                }
+            };
+            mainHandler.post(() -> OnionmasqHelper.getProgressEvent().observeForever(observer));
             onionThread.start();
-
-            VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
         } catch (Exception e) {
             // Catch any exception
             exitSender.close();
