@@ -24,7 +24,7 @@ import org.torproject.artitoyvpn.databinding.FragmentHomeBinding;
 import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status;
-import org.torproject.onionmasq.utils.OnionmasqHelper;
+import org.torproject.onionmasq.OnionMasq;
 
 public class HomeFragment extends Fragment {
 
@@ -54,7 +54,7 @@ public class HomeFragment extends Fragment {
         final TextView textView = binding.textVpnState;
         homeViewModel.getText().observe(getViewLifecycleOwner(), s -> textView.setText(s));
 
-        OnionmasqHelper.getProgressEvent().observe(getViewLifecycleOwner(), event -> homeViewModel.update(event, getContext()));
+        OnionMasq.getProgressEvent().observe(getViewLifecycleOwner(), event -> homeViewModel.update(event, getContext()));
         final TextView progressTextView = binding.textProgress;;
         homeViewModel.getProgressText().observe(getViewLifecycleOwner(), s -> progressTextView.setText(s));
 

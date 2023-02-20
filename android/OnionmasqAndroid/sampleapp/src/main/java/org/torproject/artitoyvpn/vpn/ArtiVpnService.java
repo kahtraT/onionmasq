@@ -23,13 +23,11 @@ import org.torproject.onionmasq.OnionmasqEvent;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
-import org.torproject.onionmasq.OnionMasq;
+import org.torproject.onionmasq.OnionMasqJni;
 import org.torproject.onionmasq.logging.LogObservable;
-import org.torproject.onionmasq.utils.OnionmasqHelper;
+import org.torproject.onionmasq.OnionMasq;
 
 import java.io.IOException;
-import java.net.NetworkInterface;
-import java.util.Enumeration;
 import java.util.Set;
 
 public class ArtiVpnService extends VpnService {
@@ -42,7 +40,6 @@ public class ArtiVpnService extends VpnService {
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
     private Thread onionThread;
     private LogHelper logHelper;
-    private OnionMasq.ExitSender exitSender = new OnionMasq.ExitSender(0);
     private Observer<? super OnionmasqEvent> observer;
     private Handler mainHandler;
 
@@ -67,7 +64,7 @@ public class ArtiVpnService extends VpnService {
         super.onCreate();
         notificationManager = new VpnNotificationManager(this);
         logHelper = new LogHelper();
-        OnionmasqHelper.bindVPNService(ArtiVpnService.class);
+        OnionMasq.bindVPNService(ArtiVpnService.class);
         mainHandler = new Handler(getMainLooper());
     }
 
@@ -104,13 +101,13 @@ public class ArtiVpnService extends VpnService {
     }
 
     private void stop() {
-        exitSender.close();
+        OnionMasq.stop();
         logHelper.stopLog();
-        mainHandler.post(() -> OnionmasqHelper.getProgressEvent().removeObserver(observer));
+        mainHandler.post(() -> OnionMasq.getProgressEvent().removeObserver(observer));
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
-        OnionmasqHelper.unbindVPNService();
+        OnionMasq.unbindVPNService();
         stopSelf();
     }
 
@@ -155,7 +152,7 @@ public class ArtiVpnService extends VpnService {
 
             logHelper.readLog();
             onionThread = new Thread(() -> {
-                OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath(), exitSender);
+                OnionMasq.start(fd.detachFd());
             });
             observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
                 // TODO: we should use onionmasqEvent.isReadyForTraffic here as soon as the flag works correctly
@@ -164,29 +161,15 @@ public class ArtiVpnService extends VpnService {
                 }
                 LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, onionmasqEvent.boostrapStatus));
             };
-            mainHandler.post(() -> OnionmasqHelper.getProgressEvent().observeForever(observer));
+            mainHandler.post(() -> OnionMasq.getProgressEvent().observeForever(observer));
             onionThread.start();
         } catch (Exception e) {
             // Catch any exception
-            exitSender.close();
+            OnionMasq.stop();
             e.printStackTrace();
             VpnStatusObservable.update(ERROR);
             stopSelf();
         }
-    }
-
-    private String getTunName() {
-        try {
-            for (Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces(); en.hasMoreElements(); ) {
-                NetworkInterface networkInterface = en.nextElement();
-                if (networkInterface.getName().contains("tun")) {
-                    return networkInterface.getName();
-                }
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return "";
     }
 
     /**

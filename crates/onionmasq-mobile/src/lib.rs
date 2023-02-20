@@ -51,7 +51,7 @@ impl JvmProvider {
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
     env: JNIEnv,
     _: JClass,
     fd: i32,
@@ -151,7 +151,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_closeProxy(
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(
     env: JNIEnv,
     _: JClass,
     exit_pointer: JObject,
@@ -179,7 +179,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_closeProxy(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_init(env: JNIEnv, _: JClass) {
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_init(env: JNIEnv, _: JClass) {
     panic_handling::capture_unwind!(env, {
         if GLOBAL_JVM_PROVIDER.get().is_none() {
             panic_handling::register_panic_hook();
@@ -194,9 +194,9 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_init(env: JNIEnv, _: J
             // which, unlike `JNIEnv` is `Send`.
             let jvm = env.get_java_vm().unwrap();
             GLOBAL_JVM_PROVIDER.set(JvmProvider::new(jvm)).unwrap();
-            info!("Getting reference to \"org.torproject.onionmasq.OnionMasq\" class...");
+            info!("Getting reference to \"org.torproject.onionmasq.OnionMasqJni\" class...");
             let class = env
-                .find_class("org/torproject/onionmasq/OnionMasq")
+                .find_class("org/torproject/onionmasq/OnionMasqJni")
                 .expect("Failed to load the target class");
             let reference = env
                 .new_global_ref(class)
@@ -213,7 +213,7 @@ pub fn getAndroidAPI() -> i32 {
     let local_jvm = JvmProvider::getJavaVM();
     let guard = local_jvm.attach_current_thread().unwrap();
     let class = guard
-        .find_class("org/torproject/onionmasq/OnionMasq")
+        .find_class("org/torproject/onionmasq/OnionMasqJni")
         .expect("Failed to load the target class");
     match guard.call_static_method(class, "getAndroidAPI", "()I", &[]) {
         Ok(result) => result.i().unwrap() as i32,
@@ -276,7 +276,7 @@ pub fn getConnectionOwnerUid(
 
     let guard = local_jvm.attach_current_thread().unwrap();
     let class = guard
-        .find_class("org/torproject/onionmasq/OnionMasq")
+        .find_class("org/torproject/onionmasq/OnionMasqJni")
         .expect("Failed to load the target class");
 
     let source_ip_bytes = match source_address {
