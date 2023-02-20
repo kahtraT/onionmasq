@@ -107,8 +107,8 @@ public class OnionMasq {
     }
 
     @SuppressWarnings("unused")
-    public static void updateProgress(int progress) {
-        Log.d(TAG, "updateProgress: " + progress);
+    public static void updateProgress(String update) {
+        Log.d(TAG, "updateProgress: " + update);
     }
 
     static {

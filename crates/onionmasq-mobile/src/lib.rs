@@ -1,11 +1,16 @@
 #![allow(non_snake_case)]
+
+mod ffi_event;
+
 use arti_client::status::BootstrapEvents;
+use ffi_event::BootstrapEvent;
 use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
+use serde::{Deserialize, Serialize};
 use std::fmt::{Debug, Formatter, Result};
 use std::io;
 use std::io::ErrorKind;
@@ -114,22 +119,19 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
                 loop {
                     tokio::select! {
                         Some(bootstrap_status) = events.next() => {
-                            let mut percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
-                            if bootstrap_status.ready_for_traffic() {
-                                percent = 100;
-                            }
+                            let bootstrap_event = BootstrapEvent::new(bootstrap_status);
+                            let serialized_bootstrap_status = serde_json::to_string(&bootstrap_event).unwrap();
 
                             let local_jvm = JvmProvider::getJavaVM();
                             let local_env = local_jvm.attach_current_thread().unwrap();
                             let class = CLASS_REF.get().expect("no protect ref!");
 
-                            info!("got {:?}", percent);
                             local_env
                                 .call_static_method(
                                     class,
                                     "updateProgress",
-                                    "(I)V",
-                                    &[JValue::from(percent)],
+                                    "(Ljava/lang/String;)V",
+                                    &[JValue::from(local_env.new_string(serialized_bootstrap_status).expect("JString creation failed"))],
                                 )
                                 .expect("Failed to call updateProgress");
                         },
