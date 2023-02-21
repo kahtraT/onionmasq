@@ -16,6 +16,7 @@ import android.system.OsConstants;
 
 import androidx.lifecycle.Observer;
 
+import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.OnionmasqEvent;
@@ -23,6 +24,7 @@ import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 import org.torproject.onionmasq.OnionMasq;
+import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.utils.OnionmasqHelper;
 
 import java.io.IOException;
@@ -159,6 +161,7 @@ public class ArtiVpnService extends VpnService {
                 if (onionmasqEvent.bootstrapPercent == 100 || onionmasqEvent.bootstrapPercent == 42 /*WTF*/) {
                     VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
                 }
+                LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, onionmasqEvent.boostrapStatus));
             };
             mainHandler.post(() -> OnionmasqHelper.getProgressEvent().observeForever(observer));
             onionThread.start();

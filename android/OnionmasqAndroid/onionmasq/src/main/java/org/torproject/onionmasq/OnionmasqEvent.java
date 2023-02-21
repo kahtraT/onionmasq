@@ -6,6 +6,7 @@ import com.google.gson.GsonBuilder;
 
 public class OnionmasqEvent {
     public int bootstrapPercent = 0;
+    public String boostrapStatus;
     public boolean isReadyForTraffic = false;
     public String blockageKind;
     public String errorMsg;

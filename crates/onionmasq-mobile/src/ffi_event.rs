@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub struct BootstrapEvent {
     bootstrap_percent: i32,
     is_ready_for_traffic: bool,
+    boostrap_status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     blockage_kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -22,6 +23,7 @@ impl BootstrapEvent {
         Self {
             bootstrap_percent: percent,
             is_ready_for_traffic: bootstrap_status.ready_for_traffic(),
+            boostrap_status: bootstrap_status.to_string(),
             // TODO: implement blockage and error msg
             blockage_kind: Option::None,
             error_msg: Option::None,
