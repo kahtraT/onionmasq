@@ -158,6 +158,7 @@ public class ArtiVpnService extends VpnService {
                 OnionMasq.runProxy(fd.detachFd(), getTunName(), getCacheDir().getAbsolutePath(), getFilesDir().getAbsolutePath(), exitSender);
             });
             observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
+                // TODO: we should use onionmasqEvent.isReadyForTraffic here as soon as the flag works correctly
                 if (onionmasqEvent.bootstrapPercent == 100 || onionmasqEvent.bootstrapPercent == 42 /*WTF*/) {
                     VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
                 }

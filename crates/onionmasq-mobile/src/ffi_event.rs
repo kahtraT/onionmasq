@@ -1,4 +1,4 @@
-use arti_client::status::{Blockage, BootstrapStatus};
+use arti_client::status::BootstrapStatus;
 use serde::{Deserialize, Serialize};
 
 // Bootstrap event for sending over FFI as json String
@@ -16,17 +16,14 @@ pub struct BootstrapEvent {
 
 impl BootstrapEvent {
     pub fn new(bootstrap_status: BootstrapStatus) -> Self {
-        let mut percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
-        if bootstrap_status.ready_for_traffic() {
-            percent = 100;
-        }
+        let percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
         Self {
             bootstrap_percent: percent,
             is_ready_for_traffic: bootstrap_status.ready_for_traffic(),
             boostrap_status: bootstrap_status.to_string(),
             // TODO: implement blockage and error msg
-            blockage_kind: Option::None,
-            error_msg: Option::None,
+            blockage_kind: None,
+            error_msg: None,
         }
     }
 }

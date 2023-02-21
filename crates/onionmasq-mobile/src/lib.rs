@@ -2,7 +2,6 @@
 
 mod ffi_event;
 
-use arti_client::status::BootstrapEvents;
 use ffi_event::BootstrapEvent;
 use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
@@ -10,7 +9,6 @@ use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
-use serde::{Deserialize, Serialize};
 use std::fmt::{Debug, Formatter, Result};
 use std::io;
 use std::io::ErrorKind;
