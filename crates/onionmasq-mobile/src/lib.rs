@@ -22,6 +22,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
 static CLASS_REF: OnceCell<GlobalRef> = OnceCell::new();
+static PCAP_PATH: OnceCell<String> = OnceCell::new();
 const HOLDER_FIELD_NAME: &str = "exitPointer";
 
 pub struct JvmProvider {
@@ -99,6 +100,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
                     .to_string_lossy(),
                 fd,
                 config,
+                PCAP_PATH.get().cloned(),
             )
             .await
             {
@@ -206,6 +208,21 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_init(env: JNIEnv, _
         } else {
             error!("init is only allowed to be called once")
         }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setPcapPath(
+    env: JNIEnv,
+    _: JClass,
+    path: JString,
+) {
+    panic_handling::capture_unwind!(env, {
+        debug!("setPcapPath()");
+        let path = env.get_string(path).expect("path is invalid");
+        let path = path.to_string_lossy();
+        info!("enabling pcap logging to path: {}", path);
+        let _ = PCAP_PATH.set(path.into());
     })
 }
 

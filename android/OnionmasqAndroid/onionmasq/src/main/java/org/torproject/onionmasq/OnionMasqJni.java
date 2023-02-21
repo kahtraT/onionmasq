@@ -60,6 +60,17 @@ public class OnionMasqJni {
      */
     public static native void init();
 
+
+    /**
+     * Set a path that the proxy should write a .pcap file of all observed traffic to.
+     * Should be called only once prior to calling runProxy().
+     *
+     * FIXME(eta): This shouldn't have such stringent requirements, you should be able to turn it off, etc.
+     *
+     * @param path Path to write a pcap file to.
+     */
+    public static native void setPcapPath(String path);
+
     /**
      * Returns an apps UID from a packets IP source and destination address.
      * This method doesn't block, i.e. no reverse name service lookup is performed.

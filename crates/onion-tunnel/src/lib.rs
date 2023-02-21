@@ -3,6 +3,7 @@ mod dns;
 #[cfg(target_os = "linux")]
 mod netlink;
 mod parser;
+mod pcap;
 mod proxy;
 mod runtime;
 mod socket;
@@ -35,15 +36,23 @@ use tracing::{debug, error, info, trace, warn};
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
+use crate::pcap::OnionPcapSink;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
+use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
 use smoltcp::time::Instant;
 use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
-pub type IFace =
-    Arc<Mutex<Interface<'static, VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>>>>;
+pub type IFace = Arc<
+    Mutex<
+        Interface<
+            'static,
+            PcapWriter<VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>, OnionPcapSink>,
+        >,
+    >,
+>;
 
 /// Poll the smoltcp interface to make progress on it.
 pub fn iface_poll(iface: &IFace) {
@@ -69,6 +78,7 @@ impl OnionTunnel {
         iface_name: &str,
         device: AsyncTunTapInterface,
         arti_config: TorClientConfig,
+        pcap_path: Option<String>,
     ) -> Result<Self, Error>
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
@@ -86,7 +96,12 @@ impl OnionTunnel {
             .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
             .expect("Unable to add default IPv4 route");
 
-        let iface_builder = InterfaceBuilder::new(VirtualDevice::new(adev), Vec::new())
+        let pcap_sink = OnionPcapSink::new(pcap_path)?;
+        // FIXME(eta): The `PcapWriter` is used even if you don't write pcaps, which is a source of
+        //             unnecessary overhead!
+        let device = PcapWriter::new(VirtualDevice::new(adev), pcap_sink, PcapMode::Both);
+
+        let iface_builder = InterfaceBuilder::new(device, Vec::new())
             .ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)])
             .routes(routes)
             .any_ip(true);
@@ -108,11 +123,15 @@ impl OnionTunnel {
         iface_name: &str,
         fd: i32,
         arti_config: TorClientConfig,
+        pcap_path: Option<String>,
     ) -> Result<Self, Error>
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
     {
-        debug!("OnionTunnel create_with_fd {}", &iface_name);
+        debug!(
+            "OnionTunnel create_with_fd {} pcap_path {:?}",
+            &iface_name, pcap_path
+        );
         let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
             Ok(v) => {
                 debug!("successfully created tun interface");
@@ -124,7 +143,7 @@ impl OnionTunnel {
             }
         };
 
-        Self::create_inner(protect, iface_name, tuntap, arti_config).await
+        Self::create_inner(protect, iface_name, tuntap, arti_config, pcap_path).await
     }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -135,7 +154,7 @@ impl OnionTunnel {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
 
-        Self::create_inner(protect, iface_name, tun, arti_config)
+        Self::create_inner(protect, iface_name, tun, arti_config, None)
             .await
             .expect("create failed")
     }
@@ -214,7 +233,7 @@ impl OnionTunnel {
 
                 // Get all the enqueued packets, extract things that look like TCP SYN, and
                 // make `TcpSocket`s for those packets.
-                let device = iface_locked.device_mut();
+                let device = iface_locked.device_mut().get_mut();
                 device.inspect_packets(|packet| {
                     if let Some(tcp_socket) = Parser::parse(packet) {
                         sockets.push(tcp_socket);
@@ -253,7 +272,12 @@ impl OnionTunnel {
 
             // Now we've registered the sockets, we can let smoltcp have the packets we just
             // looked at.
-            self.iface.lock().unwrap().device_mut().done_inspecting();
+            self.iface
+                .lock()
+                .unwrap()
+                .device_mut()
+                .get_mut()
+                .done_inspecting();
             iface_poll(&self.iface);
 
             let poll_delay = self
