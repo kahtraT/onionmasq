@@ -1865,6 +1865,7 @@ name = "onionmasq-mobile"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "arti-client",
  "async-std",
  "backtrace",
  "cc",
@@ -1876,6 +1877,8 @@ dependencies = [
  "onion-tunnel",
  "procfs",
  "rusqlite",
+ "serde",
+ "serde_json",
  "simple_logger 1.16.0",
  "tokio",
  "tracing",

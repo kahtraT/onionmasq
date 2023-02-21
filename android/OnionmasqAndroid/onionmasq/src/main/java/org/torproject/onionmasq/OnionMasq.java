@@ -2,6 +2,7 @@ package org.torproject.onionmasq;
 
 import android.content.Context;
 import android.os.Build;
+import android.util.Log;
 
 import androidx.annotation.WorkerThread;
 
@@ -10,6 +11,8 @@ import org.torproject.onionmasq.utils.OnionmasqHelper;
 import java.io.Closeable;
 
 public class OnionMasq {
+
+    private static final String TAG = OnionMasq.class.getSimpleName();
 
     /**
      * Java Holder Class for a rust futures::channel::oneshot::Sender
@@ -101,6 +104,12 @@ public class OnionMasq {
     @SuppressWarnings("unused")
     public static int getAndroidAPI() {
         return Build.VERSION.SDK_INT;
+    }
+
+    @SuppressWarnings("unused")
+    public static void updateProgress(String update) {
+        Log.d(TAG, "updateProgress: " + update);
+        OnionmasqHelper.updateProgressEvent(OnionmasqEvent.fromJson(update));
     }
 
     static {

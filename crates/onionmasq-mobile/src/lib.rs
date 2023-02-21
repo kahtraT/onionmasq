@@ -1,4 +1,9 @@
 #![allow(non_snake_case)]
+
+mod ffi_event;
+
+use ffi_event::BootstrapEvent;
+use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
@@ -16,7 +21,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 static GLOBAL_JVM_PROVIDER: OnceCell<JvmProvider> = OnceCell::new();
-static PROTECT_REF: OnceCell<GlobalRef> = OnceCell::new();
+static CLASS_REF: OnceCell<GlobalRef> = OnceCell::new();
 const HOLDER_FIELD_NAME: &str = "exitPointer";
 
 pub struct JvmProvider {
@@ -64,8 +69,8 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
         let data_dir = env.get_string(data_dir).expect("data_dir is invalid");
         let data_dir = data_dir.to_string_lossy();
 
-        // the broadcast channel created here is stored on java and is accessible in different methods without storing it globally.
         let (android_exit_sender, android_exit_receiver) = broadcast::channel(2);
+        let mut event_loop_exit_receiver = android_exit_sender.subscribe();
 
         let _ = match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender) {
             Ok(()) => {
@@ -106,6 +111,36 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_runProxy(
                     return;
                 }
             }
+            let mut events = onion_tunnel.get_bootstrap_events();
+            tokio::spawn(async move {
+                debug!("starting bootstrap event listening ...");
+                loop {
+                    tokio::select! {
+                        Some(bootstrap_status) = events.next() => {
+                            let bootstrap_event = BootstrapEvent::new(bootstrap_status);
+                            let serialized_bootstrap_status = serde_json::to_string(&bootstrap_event).unwrap();
+
+                            let local_jvm = JvmProvider::getJavaVM();
+                            let local_env = local_jvm.attach_current_thread().unwrap();
+                            let class = CLASS_REF.get().expect("no protect ref!");
+
+                            local_env
+                                .call_static_method(
+                                    class,
+                                    "updateProgress",
+                                    "(Ljava/lang/String;)V",
+                                    &[JValue::from(local_env.new_string(serialized_bootstrap_status).expect("JString creation failed"))],
+                                )
+                                .expect("Failed to call updateProgress");
+                        },
+                        _ = event_loop_exit_receiver.recv() => {
+                            debug!("stopped event listener...");
+                            break;
+                        }
+                    }
+                }
+            });
+
             debug!("starting onionmasq...");
             onion_tunnel
                 .start_with_receiver(Some(android_exit_receiver))
@@ -159,14 +194,14 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasq_init(env: JNIEnv, _: J
             // which, unlike `JNIEnv` is `Send`.
             let jvm = env.get_java_vm().unwrap();
             GLOBAL_JVM_PROVIDER.set(JvmProvider::new(jvm)).unwrap();
-            info!("Getting reference to \"org.torproject.OnionMasq\" class...");
+            info!("Getting reference to \"org.torproject.onionmasq.OnionMasq\" class...");
             let class = env
                 .find_class("org/torproject/onionmasq/OnionMasq")
                 .expect("Failed to load the target class");
             let reference = env
                 .new_global_ref(class)
                 .expect("Failed to make global ref");
-            let _ = PROTECT_REF.set(reference);
+            let _ = CLASS_REF.set(reference);
             info!("Stored class reference!");
         } else {
             error!("init is only allowed to be called once")
@@ -188,7 +223,7 @@ pub fn getAndroidAPI() -> i32 {
 
 pub fn protect(socket: RawFd) -> std::io::Result<()> {
     info!("protect(): getting ref");
-    let pref = PROTECT_REF.get().expect("no protect ref!");
+    let pref = CLASS_REF.get().expect("no protect ref!");
     info!("protect(): getting VM");
     let local_jvm = JvmProvider::getJavaVM();
     let guard = local_jvm.attach_current_thread().unwrap();
