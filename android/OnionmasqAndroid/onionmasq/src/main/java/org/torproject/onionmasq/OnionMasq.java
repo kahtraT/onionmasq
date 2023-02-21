@@ -1,118 +1,139 @@
 package org.torproject.onionmasq;
 
+import android.annotation.TargetApi;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.net.ConnectivityManager;
 import android.os.Build;
-import android.util.Log;
+import android.os.IBinder;
 
-import androidx.annotation.WorkerThread;
+import androidx.lifecycle.MutableLiveData;
 
-import org.torproject.onionmasq.utils.OnionmasqHelper;
+import org.torproject.onionmasq.logging.LogObservable;
 
-import java.io.Closeable;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.UnknownHostException;
+import java.util.Enumeration;
 
 public class OnionMasq {
 
     private static final String TAG = OnionMasq.class.getSimpleName();
+    private static OnionMasq instance;
+    private final ConnectivityManager connectivityManager;
+    private final Context appContext;
+    private ISocketProtect serviceBinder;
+    private final OnionmasqEventObservable eventObservable;
+    private final OnionMasqJni.ExitSender exitSender;
 
-    /**
-     * Java Holder Class for a rust futures::channel::oneshot::Sender
-     * It's responsible for sending the exit signal to an running onionmasq proxy.
-     */
-    public static class ExitSender implements Closeable {
-        // pointer to the rust sender object
-        public long exitPointer;
 
-        public ExitSender(long reference) {
-            this.exitPointer = reference;
-        }
-
-        /**
-         * Stops the proxy
-         */
+    private final ServiceConnection connection = new ServiceConnection() {
         @Override
-        public void close() {
-            closeProxy(this);
-            this.exitPointer = 0;
+        public void onServiceConnected(ComponentName className,
+                                       IBinder service) {
+            if (service instanceof ISocketProtect) {
+                serviceBinder =  (ISocketProtect) service;
+            } else {
+                throw new IllegalArgumentException("Bound service needs to implement ISocketProtect interface");
+            }
+
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName arg0) {
+            serviceBinder = null;
+        }
+    };
+
+    private static OnionMasq getInstance() throws IllegalStateException {
+        if (instance == null) {
+            throw new IllegalStateException("OnionmasqHelper is not initialized");
+        }
+        return instance;
+    }
+
+    public static void init(Context context) {
+        if (instance == null) {
+            instance = new OnionMasq(context);
         }
     }
 
-    /**
-     * Starts onionmasq to route all packets over the tun interface into the tor network.
-     * This method is blocking and should be called from a worker thread.
-     * Always close a running proxy through the ExitSender object.
-     * @param filedescriptor the tun interface's filedescriptor
-     * @param interfaceName the tun interface name, e.g. tun0
-     * @param cacheDir temporary data dir
-     * @param dataDir persistent data dir
-     * @param exitSender holds a reference to the rust object used to close the proxy. Do not clone the java object otherwise you will leak memory.
-     * */
-    @WorkerThread
-    public static native void runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir, ExitSender exitSender);
-
-    /**
-     * Stops the proxy.
-     * This method is called via ExitSender.close(), don't call it manually.
-     * @param exitSender Java holder containing a reference to the rust object used to close the proxy
-     */
-    public static native void closeProxy(ExitSender exitSender);
-
-    /**
-     * Initializes the logcat logging and the Java environment in Rust.
-     * Call this method from the main thread and only once during the app's lifecycle.
-     */
-    public static native void init();
-
-    /**
-     * Returns an apps UID from a packets IP source and destination address.
-     * This method doesn't block, i.e. no reverse name service lookup is performed.
-     * IPv4 address byte array must be 4 bytes long and IPv6 byte array must be 16 bytes long
-     * This method can be called from Rust after the Java environment has been initialized ({@link #init()}).
-     * @param rawSourceAddress: the raw IP source address in network byte order (the highest order byte of the address is in rawSourceAddress[0]).
-     * @param sourcePort: the source IP's port
-     * @param rawDestinationAddress: the raw IP destination address in network byte order
-     * @param destinationPort: the destination IP's port
-     * @return an app's UID or -1 if no UID could be found
-     */
-    @SuppressWarnings("unused")
-    public static int getConnectionOwnerUid(int protocol, byte[] rawSourceAddress, int sourcePort, byte[] rawDestinationAddress, int destinationPort) {
-        return OnionmasqHelper.getConnectionOwnerUid(protocol, rawSourceAddress, sourcePort, rawDestinationAddress, destinationPort);
+    private OnionMasq(Context context) {
+        this.appContext = context.getApplicationContext();
+        this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+        this.eventObservable = new OnionmasqEventObservable();
+        this.exitSender = new OnionMasqJni.ExitSender(0);
+        OnionMasqJni.init();
     }
 
-    /**
-     * Protect a socket from VPN connections.
-     * After protecting, data sent through this socket will go directly to the underlying network,
-     * so its traffic will not be forwarded through the VPN. This method is useful if some connections
-     * need to be kept outside of VPN.
-     * For example, a VPN tunnel should protect itself if its destination is covered by VPN routes.
-     * Otherwise its outgoing packets will be sent back to the VPN interface and cause an infinite loop.
-     * This method will fail if the Android VPN Service is not prepared ({@link android.net.VpnService#prepare(Context)})
-     * or is revoked.
-     * The socket is NOT closed by this method.
-     * @param socket fd of a socket
-     * @return true on success.
-     */
-    @SuppressWarnings("unused")
-    public static boolean protect(int socket) {
-        return OnionmasqHelper.protect(socket);
+    @TargetApi(Build.VERSION_CODES.Q)
+    static int getConnectionOwnerUid(int protocol, byte[] rawSourceAddress, int sourcePort, byte[] rawDestinationAddress, int destinationPort) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                InetSocketAddress sourceSocketAddress = new InetSocketAddress(InetAddress.getByAddress(rawSourceAddress), sourcePort);
+                InetSocketAddress destinationSocketAddress = new InetSocketAddress(InetAddress.getByAddress(rawDestinationAddress), destinationPort);
+                return getInstance().connectivityManager.getConnectionOwnerUid(protocol, sourceSocketAddress, destinationSocketAddress);
+            } catch (UnknownHostException | IllegalStateException e) {
+                e.printStackTrace();
+            }
+        }
+
+        return -1; // Process.INVALID_UID
     }
 
-    /**
-     * Returns the Android SDK Version number.
-     * This method can be called from Rust after the Java environment has been initialized ({@link #init()}).
-     * @return Android SDK Version number
-     */
-    @SuppressWarnings("unused")
-    public static int getAndroidAPI() {
-        return Build.VERSION.SDK_INT;
+    public static void bindVPNService(Class vpnServiceClass) {
+        Intent intent = new Intent(getInstance().appContext, vpnServiceClass);
+        getInstance().appContext.bindService(intent, getInstance().connection, Context.BIND_AUTO_CREATE);
     }
 
-    @SuppressWarnings("unused")
-    public static void updateProgress(String update) {
-        Log.d(TAG, "updateProgress: " + update);
-        OnionmasqHelper.updateProgressEvent(OnionmasqEvent.fromJson(update));
+    public static void unbindVPNService() {
+        getInstance().appContext.unbindService(getInstance().connection);
     }
 
-    static {
-        System.loadLibrary("onionmasq_mobile");
+    public static void start(int fileDescriptor) {
+        OnionMasqJni.runProxy(
+                fileDescriptor,
+                getTunName(),
+                getInstance().appContext.getCacheDir().getAbsolutePath(),
+                getInstance().appContext.getFilesDir().getAbsolutePath(),
+                getInstance().exitSender);
+    }
+
+    public static void stop() {
+        getInstance().exitSender.close();
+    }
+
+    static boolean protect(int socket)  {
+        if (getInstance().serviceBinder == null) {
+            LogObservable.getInstance().addLog("Cannot protect Socket " + socket + ". VpnService is not registered.");
+            return false;
+        }
+
+        return  getInstance().serviceBinder.protect(socket);
+    }
+
+    public static MutableLiveData<OnionmasqEvent> getProgressEvent() {
+        return getInstance().eventObservable.getEvent();
+    }
+
+    static void updateProgressEvent(OnionmasqEvent event) {
+        getInstance().eventObservable.update(event);
+    }
+
+    private static String getTunName() {
+        try {
+            for (Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces(); en.hasMoreElements(); ) {
+                NetworkInterface networkInterface = en.nextElement();
+                if (networkInterface.getName().contains("tun")) {
+                    return networkInterface.getName();
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return "";
     }
 }

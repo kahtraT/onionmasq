@@ -3,7 +3,7 @@ package org.torproject.onionmasq;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
-public class OnionmasqEventObservable extends ViewModel {
+class OnionmasqEventObservable extends ViewModel {
     private final MutableLiveData<OnionmasqEvent> event;
     public OnionmasqEventObservable() {
         event = new MutableLiveData<>();
