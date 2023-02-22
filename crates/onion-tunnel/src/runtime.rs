@@ -1,8 +1,5 @@
 //! A custom Arti runtime that lets us "protect" TCP sockets.
 
-// TODO: This currently also does netlink crap unconditionally, which should be factored out into
-//       the `onionmasq` crate.
-
 use async_trait::async_trait;
 use std::io;
 use std::io::{IoSlice, IoSliceMut, Result as IoResult};
@@ -19,9 +16,6 @@ use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
 use tracing::{debug, info, warn};
-
-#[cfg(target_os = "linux")]
-use crate::netlink::Netlink;
 
 /// A custom Arti runtime for onion-tunnel.
 ///
@@ -42,13 +36,11 @@ pub type OnionTunnelArtiRuntime =
 /// the Tor network using itself, and get nowhere.)
 pub async fn make_runtime<F>(protect: F) -> OnionTunnelArtiRuntime
 where
-    F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+    F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
 {
     #[allow(clippy::expect_used)]
     let rt = ArtiRuntime::current().expect("Unable to get runtime");
     let tcp_provider = OnionTunnelArtiTcpProvider {
-        #[cfg(target_os = "linux")]
-        netlink: Netlink::new().await,
         protect: Arc::new(protect),
     };
     CompoundRuntime::new(rt.clone(), rt.clone(), tcp_provider, rt.clone(), rt)
@@ -56,10 +48,8 @@ where
 
 #[derive(Clone)]
 pub struct OnionTunnelArtiTcpProvider {
-    #[cfg(target_os = "linux")]
-    netlink: Netlink,
     /// Protect function.
-    protect: Arc<dyn Fn(RawFd) -> io::Result<()> + Send + Sync>,
+    protect: Arc<dyn Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync>,
 }
 
 pub struct OnionTcpStream {
@@ -75,8 +65,6 @@ impl TcpProvider for OnionTunnelArtiTcpProvider {
 
     async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::TcpStream> {
         info!("New Arti TCP connection to {}", addr);
-        #[cfg(target_os = "linux")]
-        let _ = self.netlink.add_passthrough_route(&addr.ip().into()).await;
         let socket = if addr.is_ipv4() {
             TcpSocket::new_v4()?
         } else {
@@ -84,7 +72,7 @@ impl TcpProvider for OnionTunnelArtiTcpProvider {
         };
         let fd = socket.as_raw_fd();
         debug!("protecting fd {} for socket to {}", fd, addr);
-        (self.protect)(fd)?;
+        (self.protect)(fd, &addr)?;
         let inner = match socket.connect(*addr).await {
             Ok(x) => {
                 debug!("Arti connection to {} successful", addr);

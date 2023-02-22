@@ -1820,7 +1820,6 @@ dependencies = [
  "bytes",
  "dns-message-parser",
  "futures",
- "ipnetwork",
  "libc",
  "netlink-packet-route",
  "onionmasq-device-testing",
@@ -1839,8 +1838,12 @@ name = "onionmasq"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
+ "ipnetwork",
  "log",
+ "netlink-packet-route",
  "onion-tunnel",
+ "rtnetlink",
  "rusqlite",
  "tokio",
  "tracing-subscriber",

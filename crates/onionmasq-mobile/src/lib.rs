@@ -241,7 +241,7 @@ pub fn getAndroidAPI() -> i32 {
     }
 }
 
-pub fn protect(socket: RawFd) -> io::Result<()> {
+pub fn protect(socket: RawFd, _: &SocketAddr) -> io::Result<()> {
     info!("protect(): getting ref");
     let pref = CLASS_REF.get().expect("no protect ref!");
     info!("protect(): getting VM");
