@@ -37,6 +37,18 @@ rust-latest:
     - rustup component add rustfmt
     - cargo fmt -- --check
 
+rust-clippy:
+  interruptible: true
+  allow_failure: true
+  stage: build_rust
+  image : "registry.0xacab.org/leap/tor/onionmasq:main"
+  rules:
+      - if: $CI_PIPELINE_SOURCE != "schedule"
+  script:
+    - rustup show
+    - cargo clippy -p onionmasq -- -D warnings
+    - cargo ndk --target armeabi-v7a clippy -- -D warnings
+
 # Cross-compile for each supported Android architecture
 rust-android-crosscompile:
   interruptible: true
