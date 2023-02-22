@@ -1827,6 +1827,7 @@ dependencies = [
  "rtnetlink",
  "simple_logger 1.16.0",
  "smoltcp",
+ "thiserror",
  "tokio",
  "tokio-util",
  "tor-rtcompat",

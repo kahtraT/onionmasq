@@ -95,7 +95,7 @@ where
         {
             while let Some(pkt) = this.tx_buffer.read() {
                 trace!("PollableAsyncDevice: attempting transmit");
-                match this.inner.as_mut().poll_write(cx, &*pkt) {
+                match this.inner.as_mut().poll_write(cx, &pkt) {
                     Poll::Ready(Ok(n)) => {
                         if n != pkt.len() {
                             // That's not supposed to happen: we assume our underlying writer won't
@@ -136,7 +136,7 @@ where
         if let Ok(mut grant) = this.rx_buffer.grant(this.mtu) {
             trace!("PollableAsyncDevice: attempting read");
             assert_eq!(grant.len(), this.mtu);
-            let mut readbuf = ReadBuf::new(&mut *grant);
+            let mut readbuf = ReadBuf::new(&mut grant);
             match this.inner.as_mut().poll_read(cx, &mut readbuf) {
                 Poll::Ready(Ok(())) => {
                     let n_filled = readbuf.filled().len();
@@ -163,7 +163,7 @@ where
     }
 }
 
-/// A smoltcp [`Device`](smoltcp::phy::Device) that uses a tokio reader/writer for I/O.
+/// A smoltcp [`Device`](phy::Device) that uses a tokio reader/writer for I/O.
 ///
 /// `N` is the size, in octets, of the ring buffer queue used to communicate between this
 /// and the [`PollableAsyncDevice`].
@@ -208,10 +208,7 @@ impl<const N: usize> AsyncDevice<N> {
         // check the const parameter
         let buf_size = std::mem::size_of::<[u8; N]>();
         if (mtu * 2) >= buf_size {
-            panic!(
-                "AsyncDevice::new() called with too small mtu! N = {}, mtu = {}",
-                buf_size, mtu
-            );
+            panic!("AsyncDevice::new() called with too small mtu! N = {buf_size}, mtu = {mtu}");
         }
         // SAFETY: We store the `bbs` in the returned structs, so it won't get dropped for as long
         //         as those structs continue to live.
@@ -255,7 +252,7 @@ impl<'a, const N: usize> phy::RxToken for AsyncDeviceRxToken<'a, N> {
     where
         F: FnOnce(&mut [u8]) -> smoltcp::Result<R>,
     {
-        let ret = f(&mut *self.grant);
+        let ret = f(&mut self.grant);
         self.grant.release();
         self.sem.notify();
         trace!(

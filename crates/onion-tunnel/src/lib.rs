@@ -1,5 +1,9 @@
+#![warn(clippy::unwrap_used)]
+#![warn(clippy::expect_used)]
+
 mod device;
 mod dns;
+mod errors;
 #[cfg(target_os = "linux")]
 mod netlink;
 mod parser;
@@ -27,7 +31,6 @@ use std::os::unix::io::RawFd;
 use std::{
     collections::BTreeMap,
     io,
-    io::Error,
     sync::{Arc, Mutex},
 };
 use tokio::sync::broadcast::Receiver;
@@ -36,6 +39,7 @@ use tracing::{debug, error, info, trace, warn};
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
+use crate::errors::{TunnelError, TunnelResult};
 use crate::pcap::OnionPcapSink;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use smoltcp::phy::{PcapMode, PcapWriter};
@@ -56,6 +60,7 @@ pub type IFace = Arc<
 
 /// Poll the smoltcp interface to make progress on it.
 pub fn iface_poll(iface: &IFace) {
+    #[allow(clippy::unwrap_used)]
     match iface.lock().unwrap().poll(Instant::now()) {
         Ok(_) | Err(smoltcp::Error::Exhausted) => {}
         Err(error) => {
@@ -79,7 +84,7 @@ impl OnionTunnel {
         device: AsyncTunTapInterface,
         arti_config: TorClientConfig,
         pcap_path: Option<String>,
-    ) -> Result<Self, Error>
+    ) -> TunnelResult<Self>
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
     {
@@ -88,15 +93,17 @@ impl OnionTunnel {
 
         let rt = runtime::make_runtime(protect).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
-        let arti = arti_builder.create_unbootstrapped().unwrap();
+        let arti = arti_builder
+            .create_unbootstrapped()
+            .map_err(TunnelError::ArtiSetup)?;
 
         // Create our iface.
         let mut routes = Routes::new(BTreeMap::new());
         routes
             .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
-            .expect("Unable to add default IPv4 route");
+            .map_err(TunnelError::SmoltcpSetup)?;
 
-        let pcap_sink = OnionPcapSink::new(pcap_path)?;
+        let pcap_sink = OnionPcapSink::new(pcap_path).map_err(TunnelError::PcapSetup)?;
         // FIXME(eta): The `PcapWriter` is used even if you don't write pcaps, which is a source of
         //             unnecessary overhead!
         let device = PcapWriter::new(VirtualDevice::new(adev), pcap_sink, PcapMode::Both);
@@ -124,7 +131,7 @@ impl OnionTunnel {
         fd: i32,
         arti_config: TorClientConfig,
         pcap_path: Option<String>,
-    ) -> Result<Self, Error>
+    ) -> TunnelResult<Self>
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
     {
@@ -139,7 +146,7 @@ impl OnionTunnel {
             }
             Err(e) => {
                 warn!("couldn't create tun interface: {}", e);
-                return Err(e);
+                return Err(TunnelError::TunSetup(e));
             }
         };
 
@@ -147,16 +154,18 @@ impl OnionTunnel {
     }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    pub async fn new<F>(protect: F, iface_name: &str, arti_config: TorClientConfig) -> Self
+    pub async fn new<F>(
+        protect: F,
+        iface_name: &str,
+        arti_config: TorClientConfig,
+    ) -> TunnelResult<Self>
     where
         F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
     {
         let tun =
-            AsyncTunTapInterface::new(iface_name, Medium::Ip).expect("Unable to create TUN iface");
+            AsyncTunTapInterface::new(iface_name, Medium::Ip).map_err(TunnelError::TunSetup)?;
 
-        Self::create_inner(protect, iface_name, tun, arti_config, None)
-            .await
-            .expect("create failed")
+        Self::create_inner(protect, iface_name, tun, arti_config, None).await
     }
 
     fn proxy(&mut self, socket: TcpSocket) -> JoinHandle<()> {
@@ -165,6 +174,7 @@ impl OnionTunnel {
             socket.dest().0,
             socket.dest().1
         );
+        #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy::new(
             socket.clone(),
             self.arti.clone(),
@@ -193,18 +203,21 @@ impl OnionTunnel {
         })
     }
 
-    fn dns(&mut self) -> JoinHandle<()> {
+    fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
         // Spawn the DNS manager service.
-        let mut dns_manager = DnsManager::new(self.iface.clone());
+        let mut dns_manager = DnsManager::new(self.iface.clone())?;
         self.dns_cookies = Some(dns_manager.cookies());
-        tokio::spawn(async move { dns_manager.start().await })
+        Ok(tokio::spawn(async move { dns_manager.start().await }))
     }
 
-    pub async fn start(&mut self) {
+    pub async fn start(&mut self) -> TunnelResult<()> {
         self.start_with_receiver(None).await
     }
 
-    pub async fn start_with_receiver(&mut self, mut exit_receiver: Option<Receiver<i32>>) {
+    pub async fn start_with_receiver(
+        &mut self,
+        mut exit_receiver: Option<Receiver<i32>>,
+    ) -> TunnelResult<()> {
         info!("Starting onion tunnel on TUN iface {}", self.iface_name);
         let tc = self.arti.clone();
         tokio::spawn(async move {
@@ -216,7 +229,7 @@ impl OnionTunnel {
         });
 
         // Spawn the DNS manager service.
-        let dns_join_handle = self.dns();
+        let dns_join_handle = self.dns()?;
 
         // reusable buffer
         let mut sockets = vec![];
@@ -229,6 +242,7 @@ impl OnionTunnel {
             iface_poll(&self.iface);
 
             {
+                #[allow(clippy::unwrap_used)]
                 let mut iface_locked = self.iface.lock().unwrap();
 
                 // Get all the enqueued packets, extract things that look like TCP SYN, and
@@ -272,6 +286,7 @@ impl OnionTunnel {
 
             // Now we've registered the sockets, we can let smoltcp have the packets we just
             // looked at.
+            #[allow(clippy::unwrap_used)]
             self.iface
                 .lock()
                 .unwrap()
@@ -280,6 +295,7 @@ impl OnionTunnel {
                 .done_inspecting();
             iface_poll(&self.iface);
 
+            #[allow(clippy::unwrap_used)]
             let poll_delay = self
                 .iface
                 .lock()
@@ -288,38 +304,36 @@ impl OnionTunnel {
                 .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
                 .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()));
 
+            let maybe_exit_receiver = exit_receiver
+                .as_mut()
+                .map(|x| Either::Left(x.recv()))
+                .unwrap_or_else(|| Either::Right(futures::future::pending()));
+
             // Garbage collect proxy handles that point to closed tasks.
             proxy_handles.retain(|x| !x.is_finished());
 
-            if let Some(receiver) = exit_receiver.as_mut() {
-                tokio::select! {
-                    _ = poll_delay => {
-                        // poll delay elapsed
-                    }
-                    res = self.pollable_adev.next() => {
-                        res.expect("asyncdevice error").expect("what");
-                        // asyncdevice did something
-                    }
-                    _ = receiver.recv() => {
-                        debug!("force closing: dns");
-                        dns_join_handle.abort();
-                        for handle in proxy_handles {
-                            debug!("force closing: proxy");
-                            handle.abort()
-                        }
-                        // FIXME: we need to close arti as well
-                        return;
-                    }
+            tokio::select! {
+                _ = poll_delay => {
+                    // poll delay elapsed
                 }
-            } else {
-                tokio::select! {
-                    _ = poll_delay => {
-                        // poll delay elapsed
+                res = self.pollable_adev.next() => {
+                    // PollableAsyncDevice did something; check for an I/O error.
+                    // If it returns None, panic; this can only happen if we polled it after
+                    // it returned an error (impossible).
+                    #[allow(clippy::expect_used)]
+                    res
+                        .expect("PollableAsyncDevice returned None")
+                        .map_err(TunnelError::TunIo)?;
+                }
+                _ = maybe_exit_receiver => {
+                    debug!("force closing: dns");
+                    dns_join_handle.abort();
+                    for handle in proxy_handles {
+                        debug!("force closing: proxy");
+                        handle.abort()
                     }
-                    res = self.pollable_adev.next() => {
-                        res.expect("asyncdevice error").expect("what");
-                        // asyncdevice did something
-                    }
+                    // FIXME: we need to close arti as well
+                    return Ok(());
                 }
             }
         }

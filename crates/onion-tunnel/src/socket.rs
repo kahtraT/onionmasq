@@ -30,11 +30,13 @@ pub struct UdpSocket {
 
 impl UdpSocket {
     pub fn new(iface: IFace, s: smoltcp::socket::UdpSocket<'static>) -> Self {
+        #[allow(clippy::unwrap_used)]
         let handle = iface.lock().unwrap().add_socket(s);
         Self { handle, iface }
     }
 
     fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::UdpSocket) -> R) -> R {
+        #[allow(clippy::unwrap_used)]
         f(self
             .iface
             .lock()
@@ -42,22 +44,24 @@ impl UdpSocket {
             .get_socket::<smoltcp::socket::UdpSocket>(self.handle))
     }
 
-    pub fn bind(&mut self, addr: smoltcp::wire::IpAddress, port: u16) {
-        self.with(|s| {
-            s.bind((addr, port)).expect("Unable to UDP bind");
-        })
+    pub fn bind(
+        &mut self,
+        addr: smoltcp::wire::IpAddress,
+        port: u16,
+    ) -> Result<(), smoltcp::Error> {
+        self.with(|s| s.bind((addr, port)))
     }
 
-    pub fn send(&mut self, payload: &[u8], endpoint: IpEndpoint) {
-        self.with(|s| {
-            let _ = s.send_slice(payload, endpoint);
-        });
+    pub fn send(&mut self, payload: &[u8], endpoint: IpEndpoint) -> Result<(), smoltcp::Error> {
+        let ret = self.with(|s| s.send_slice(payload, endpoint));
         iface_poll(&self.iface);
+        ret
     }
 }
 
 impl Drop for UdpSocket {
     fn drop(&mut self) {
+        #[allow(clippy::unwrap_used)]
         self.iface.lock().unwrap().remove_socket(self.handle);
     }
 }
@@ -70,7 +74,7 @@ impl Stream for UdpSocket {
             true => match s.recv() {
                 Err(_) => Poll::Ready(None),
                 Ok((payload, endpoint)) => {
-                    Poll::Ready(Some((Bytes::copy_from_slice(payload), endpoint.clone())))
+                    Poll::Ready(Some((Bytes::copy_from_slice(payload), endpoint)))
                 }
             },
             false => {
@@ -86,12 +90,14 @@ impl TcpSocket {
     ///
     /// `notify` is used to make the main loop poll `smoltcp` after sending some packets.
     pub fn new(iface: IFace, socket: smoltcp::socket::TcpSocket<'static>) -> Self {
+        #[allow(clippy::unwrap_used)]
         let handle = iface.lock().unwrap().add_socket(socket);
         Self { handle, iface }
     }
 
     /// Run a function `f` with a copy of the actual `smoltcp` socket as argument.
     fn with<R>(&self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
+        #[allow(clippy::unwrap_used)]
         f(self
             .iface
             .lock()
@@ -130,12 +136,10 @@ impl AsyncRead for TcpSocket {
             true => {
                 let rbuf = s.recv_slice(buf.initialize_unfilled());
                 match rbuf {
-                    Err(e) => {
-                        return Poll::Ready(Err(std::io::Error::new(
-                            std::io::ErrorKind::Other,
-                            format!("{}", e),
-                        )))
-                    }
+                    Err(e) => Poll::Ready(Err(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        e.to_string(),
+                    ))),
                     Ok(n) => {
                         if n > 0 {
                             buf.set_filled(n);
@@ -174,7 +178,7 @@ impl AsyncWrite for TcpSocket {
                 Ok(n) => Poll::Ready(Ok(n)),
                 Err(e) => Poll::Ready(Err(std::io::Error::new(
                     std::io::ErrorKind::Other,
-                    format!("{}", e),
+                    e.to_string(),
                 ))),
             },
             false => {
@@ -186,13 +190,10 @@ impl AsyncWrite for TcpSocket {
                 }
             }
         });
-        match p {
-            Poll::Ready(_) => {
-                // We need to poll in order to process the ingress packets.
-                iface_poll(&self.iface);
-            }
-            _ => (),
-        };
+        if p.is_ready() {
+            // We need to poll in order to process the ingress packets.
+            iface_poll(&self.iface);
+        }
         p
     }
 

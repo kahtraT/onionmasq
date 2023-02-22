@@ -4,7 +4,7 @@ use smoltcp::{
 };
 #[cfg(feature = "very-verbose")]
 use tracing::trace;
-use tracing::warn;
+use tracing::{debug, info, warn};
 
 use crate::device::Packet;
 
@@ -23,8 +23,8 @@ impl Parser {
     }
 
     fn parse_ipv4_packet(packet: &Ipv4Packet<&[u8]>) -> Option<TcpSocket<'static>> {
-        match packet.protocol() {
-            IpProtocol::Tcp => match TcpPacket::new_checked(packet.payload()) {
+        if packet.protocol() == IpProtocol::Tcp {
+            match TcpPacket::new_checked(packet.payload()) {
                 Ok(tcp_packet) => {
                     #[cfg(feature = "very-verbose")]
                     trace!(
@@ -47,35 +47,36 @@ impl Parser {
                         let dst_addr = packet.dst_addr();
                         let dst_port = tcp_packet.dst_port();
 
-                        tracing::info!(
+                        info!(
                             "New incoming TCP connection: {}:{} -> {}:{}",
-                            src_addr,
-                            src_port,
-                            dst_addr,
-                            dst_port
+                            src_addr, src_port, dst_addr, dst_port
                         );
 
                         assert!(!socket.is_open());
                         assert!(!socket.is_active());
 
-                        socket.listen((dst_addr, dst_port)).unwrap();
+                        if let Err(e) = socket.listen((dst_addr, dst_port)) {
+                            // This is either because it's unaddressable or already open. Either way,
+                            // it's not a serious problem.
+                            warn!("Failed to create listening socket: {}", e);
+                        }
                     }
                     return tcp_socket;
                 }
                 Err(err) => {
-                    tracing::error!("Unable to create TCP packet: {}", err);
+                    warn!("Unable to create TCP packet: {}", err);
                 }
-            },
-            _ => {} // Ignore non TCP streams.
+            }
         }
         None
     }
 
     pub fn parse(packet: &Packet) -> Option<TcpSocket<'static>> {
+        // FIXME(eta): Surely we should check the protocol on the packet first...?
         match Ipv4Packet::new_checked(packet.as_slice()) {
             Ok(v) => Parser::parse_ipv4_packet(&v),
             Err(e) => {
-                warn!("Failed to parse packet: {}", e);
+                debug!("Failed to parse packet as IPv4: {}", e);
                 None
             }
         }

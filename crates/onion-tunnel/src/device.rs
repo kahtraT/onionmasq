@@ -27,7 +27,7 @@ pub struct VirtualDevice<D> {
 
 impl<'a, D> VirtualDevice<D>
 where
-    D: for<'d> smoltcp::phy::Device<'d>,
+    D: for<'d> Device<'d>,
 {
     /// Wrap an existing `smoltcp::phy::Device`.
     pub fn new(device: D) -> Self {
@@ -63,6 +63,7 @@ where
     }
 
     /// Move packets into the unprocessed queue.
+    #[allow(clippy::type_complexity)]
     fn queue(
         &'a mut self,
     ) -> Option<(
@@ -74,6 +75,7 @@ where
         while let Some((rx_token, _tx_token)) = self.device.receive() {
             // We consume the Rx-token to extract the packet content for inspection. The call to
             // unwrap() should be safe here since we return Ok(...) explicitly.
+            #[allow(clippy::unwrap_used)]
             let packet = rx_token
                 .consume(Instant::now(), |packet| Ok(Packet::from(packet)))
                 .unwrap();
@@ -85,6 +87,7 @@ where
     }
 
     /// Yield packets from our processed queue.
+    #[allow(clippy::type_complexity)]
     fn forward(
         &'a mut self,
     ) -> Option<(
@@ -97,7 +100,6 @@ where
                 let tx_token = TxToken {
                     lower: device_tx_token,
                 };
-
                 (rx_token, tx_token)
             })
         } else {
@@ -133,9 +135,9 @@ impl<Tx: smoltcp::phy::TxToken> smoltcp::phy::TxToken for TxToken<Tx> {
     }
 }
 
-impl<'a, D> smoltcp::phy::Device<'a> for VirtualDevice<D>
+impl<'a, D> Device<'a> for VirtualDevice<D>
 where
-    D: for<'d> smoltcp::phy::Device<'d>,
+    D: for<'d> Device<'d>,
 {
     type RxToken = RxToken;
     type TxToken = TxToken<<D as Device<'a>>::TxToken>;
