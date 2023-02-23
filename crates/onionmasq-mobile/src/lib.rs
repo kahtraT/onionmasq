@@ -73,19 +73,19 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
         let (android_exit_sender, android_exit_receiver) = broadcast::channel(2);
         let mut event_loop_exit_receiver = android_exit_sender.subscribe();
 
-        let _ = match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender) {
+        match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender) {
             Ok(()) => {
                 //debug log
                 debug!("exit pointer stored in java");
             }
             Err(error) => {
-                debug!("Error in storing exit pointer in java: {:?}", error);
+                error!("Error in storing exit pointer in java: {:?}", error);
             }
         };
 
         let config = onion_tunnel::TorClientConfigBuilder::from_directories(
-            format!("{}/arti-data", data_dir),
-            format!("{}/arti-cache", cache_dir),
+            format!("{data_dir}/arti-data"),
+            format!("{cache_dir}/arti-cache"),
         )
         .build()
         .unwrap();
@@ -144,9 +144,12 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
             });
 
             debug!("starting onionmasq...");
-            onion_tunnel
+            if let Err(e) = onion_tunnel
                 .start_with_receiver(Some(android_exit_receiver))
-                .await;
+                .await {
+                // FIXME(eta): This needs to be communicated to the JNI side!
+                error!("onion-tunnel failed: {e}");
+            }
             debug!("stopped onionmasq...");
         });
     })
@@ -233,12 +236,12 @@ pub fn getAndroidAPI() -> i32 {
         .find_class("org/torproject/onionmasq/OnionMasqJni")
         .expect("Failed to load the target class");
     match guard.call_static_method(class, "getAndroidAPI", "()I", &[]) {
-        Ok(result) => result.i().unwrap() as i32,
+        Ok(result) => result.i().unwrap(),
         _Error => -1,
     }
 }
 
-pub fn protect(socket: RawFd) -> std::io::Result<()> {
+pub fn protect(socket: RawFd) -> io::Result<()> {
     info!("protect(): getting ref");
     let pref = CLASS_REF.get().expect("no protect ref!");
     info!("protect(): getting VM");
@@ -251,7 +254,7 @@ pub fn protect(socket: RawFd) -> std::io::Result<()> {
             Ok(true) => Ok(()),
             Ok(false) => Err(io::Error::new(
                 ErrorKind::Other,
-                format!("JNI protect() returned error"),
+                "JNI protect() returned error".to_string(),
             )),
             Err(_) => Err(io::Error::new(
                 ErrorKind::Other,
@@ -263,11 +266,11 @@ pub fn protect(socket: RawFd) -> std::io::Result<()> {
         },
         Err(e) => Err(io::Error::new(
             ErrorKind::Other,
-            format!("failed to call JNI protect(): {:?}", e),
+            format!("failed to call JNI protect(): {e:?}"),
         )),
     };
     if let Err(ref e) = ret {
-        error!("JNI protect() failed: {}", e);
+        error!("JNI protect() failed: {e}");
     }
     ret
 }
@@ -324,7 +327,7 @@ pub fn getConnectionOwnerUid(
             JValue::from(destination_port),
         ],
     ) {
-        Ok(result) => result.i().unwrap() as i32,
+        Ok(result) => result.i().unwrap(),
         _Error => -1,
     }
 }

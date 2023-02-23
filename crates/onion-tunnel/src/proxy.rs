@@ -128,6 +128,7 @@ impl ArtiProxy {
         let dest = self.socket.dest();
         let tor_addr;
 
+        #[allow(clippy::unwrap_used)]
         if let Some(hostname) = self.cookies.lock().unwrap().get(&dest.0) {
             tor_addr = TorAddr::from((hostname.clone(), dest.1));
         } else {
@@ -140,7 +141,7 @@ impl ArtiProxy {
             Err(e) => {
                 return Err(Error::new(
                     ErrorKind::Other,
-                    format!("failed to resolve {:?} into a TorAddr: {:?}", dest, e),
+                    format!("failed to resolve {dest:?} into a TorAddr: {e:?}"),
                 ));
             }
         };
@@ -151,7 +152,7 @@ impl ArtiProxy {
             Err(e) => {
                 return Err(Error::new(
                     ErrorKind::Other,
-                    format!("failed to connect to {:?} via Arti: {}", tor_addr, e),
+                    format!("failed to connect to {tor_addr:?} via Arti: {e}"),
                 ));
             }
         };
@@ -165,7 +166,7 @@ impl ArtiProxy {
             tokio::select! {
                 result = arti_to_tun => break result,
                 result = tun_to_arti => break result,
-            };
+            }
         }
     }
 }

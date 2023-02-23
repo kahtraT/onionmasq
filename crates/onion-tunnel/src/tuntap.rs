@@ -37,7 +37,7 @@ impl AsyncTunTapInterface {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     pub fn new(iface_name: &str, medium: Medium) -> io::Result<Self> {
         let stcp = TunTapInterface::new(iface_name, medium)?;
-        Ok(Self::new_from_fd(stcp)?)
+        Self::new_from_fd(stcp)
     }
 
     /// Wrap a file descriptor, which is assumed to be a fully configured TUN/TAP device.

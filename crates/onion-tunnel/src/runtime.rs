@@ -44,6 +44,7 @@ pub async fn make_runtime<F>(protect: F) -> OnionTunnelArtiRuntime
 where
     F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
 {
+    #[allow(clippy::expect_used)]
     let rt = ArtiRuntime::current().expect("Unable to get runtime");
     let tcp_provider = OnionTunnelArtiTcpProvider {
         #[cfg(target_os = "linux")]
@@ -102,7 +103,7 @@ impl TcpProvider for OnionTunnelArtiTcpProvider {
     }
 }
 
-impl futures::io::AsyncRead for OnionTcpStream {
+impl AsyncRead for OnionTcpStream {
     fn poll_read(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -124,7 +125,7 @@ impl futures::io::AsyncRead for OnionTcpStream {
     }
 }
 
-impl futures::io::AsyncWrite for OnionTcpStream {
+impl AsyncWrite for OnionTcpStream {
     fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<IoResult<usize>> {
         let this = Pin::into_inner(self);
         let this = &mut this.inner;
