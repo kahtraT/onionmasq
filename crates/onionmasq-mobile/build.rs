@@ -14,6 +14,8 @@ fn main() {
         .include("bionic-missing/src/internal")
         .include(include_arch())
         .flag("-Wno-parentheses")
+        .flag("-Wno-sign-compare")
+        .flag("-Wno-unused-parameter")
         .compile("libbionic-missing.a");
 }
 
