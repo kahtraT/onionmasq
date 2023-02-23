@@ -283,6 +283,7 @@ pub fn getConnectionOwnerUid(
     destination_port: i32,
 ) -> i32 {
     // https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress)
+    #[cfg(target_os = "android")]
     if getAndroidAPI() < 29 {
         return get_connection_owner_from_procfs(
             protocol,
@@ -332,6 +333,7 @@ pub fn getConnectionOwnerUid(
     }
 }
 
+#[cfg(target_os = "android")]
 pub fn get_connection_owner_from_procfs(
     protocol: i32,
     source: SocketAddr,
