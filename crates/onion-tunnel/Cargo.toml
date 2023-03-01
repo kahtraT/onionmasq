@@ -13,7 +13,6 @@ bytes = "~1.1.0"
 dns-message-parser = "~0.6.0"
 futures = "0.3"
 libc = "0.2"
-ipnetwork = "*"
 onionmasq-device-testing = { path = "../onionmasq-device-testing" }
 simple_logger = "1"
 smoltcp = { version = "0.8.2", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }

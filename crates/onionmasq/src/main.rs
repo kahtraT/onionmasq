@@ -1,11 +1,9 @@
-use log::info;
+use crate::netlink::Netlink;
+use log::{info, warn};
 use onion_tunnel::OnionTunnel;
-use std::os::unix::io::RawFd;
 use tracing_subscriber::FmtSubscriber;
 
-fn protect_dummy(_unused: RawFd) -> std::io::Result<()> {
-    Ok(())
-}
+mod netlink;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -15,7 +13,24 @@ async fn main() -> anyhow::Result<()> {
 
     info!("Starting tunnel on interface 'onion0'...");
 
-    let mut onion_tunnel = OnionTunnel::new(protect_dummy, "onion0", Default::default()).await?;
+    let rt = tokio::runtime::Handle::current();
+
+    let netlink = Netlink::new().await;
+
+    let mut onion_tunnel = OnionTunnel::new(
+        move |_, addr| {
+            // HACK(eta): protect() isn't async, so we just block. Oh well!
+            tokio::task::block_in_place(|| {
+                if let Err(e) = rt.block_on(netlink.add_passthrough_route(&addr.ip().into())) {
+                    warn!("adding netlink passthrough route failed: {}", e);
+                }
+            });
+            Ok(())
+        },
+        "onion0",
+        Default::default(),
+    )
+    .await?;
 
     tokio::select! {
         _ = onion_tunnel.start() => (),

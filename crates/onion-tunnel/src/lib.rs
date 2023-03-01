@@ -4,8 +4,6 @@
 mod device;
 mod dns;
 mod errors;
-#[cfg(target_os = "linux")]
-mod netlink;
 mod parser;
 mod pcap;
 mod proxy;
@@ -27,6 +25,7 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
+use std::net::SocketAddr;
 use std::os::unix::io::RawFd;
 use std::{
     collections::BTreeMap,
@@ -86,7 +85,7 @@ impl OnionTunnel {
         pcap_path: Option<String>,
     ) -> TunnelResult<Self>
     where
-        F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+        F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
     {
         // FIXME(eta): MTU?
         let (adev, pollable_adev) = AsyncDevice::new(device, Medium::Ip, 1500);
@@ -133,7 +132,7 @@ impl OnionTunnel {
         pcap_path: Option<String>,
     ) -> TunnelResult<Self>
     where
-        F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+        F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
     {
         debug!(
             "OnionTunnel create_with_fd {} pcap_path {:?}",
@@ -160,7 +159,7 @@ impl OnionTunnel {
         arti_config: TorClientConfig,
     ) -> TunnelResult<Self>
     where
-        F: Fn(RawFd) -> io::Result<()> + Send + Sync + 'static,
+        F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
     {
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).map_err(TunnelError::TunSetup)?;

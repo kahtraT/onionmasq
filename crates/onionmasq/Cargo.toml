@@ -12,3 +12,7 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 rusqlite = { version = "0.28.0", features = ["bundled"] }
 log = "0.4"
 tracing-subscriber = { version = "0.3.16", features = ["fmt", "tracing-log", "env-filter"] }
+rtnetlink = "0.9"
+netlink-packet-route = "0.11.0"
+ipnetwork = "*"
+futures = "0.3"
