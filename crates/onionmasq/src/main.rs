@@ -17,6 +17,7 @@ async fn main() -> anyhow::Result<()> {
 
     let netlink = Netlink::new().await;
 
+    #[cfg(target_os = "linux")]
     let mut onion_tunnel = OnionTunnel::new(
         move |_, addr| {
             // HACK(eta): protect() isn't async, so we just block. Oh well!
@@ -32,6 +33,7 @@ async fn main() -> anyhow::Result<()> {
     )
     .await?;
 
+    #[cfg(target_os = "linux")]
     tokio::select! {
         _ = onion_tunnel.start() => (),
     };
