@@ -1,3 +1,4 @@
+use smoltcp::wire::IpEndpoint;
 use smoltcp::{
     socket::{TcpSocket, TcpSocketBuffer},
     wire::{IpProtocol, Ipv4Packet, TcpPacket},
@@ -7,6 +8,12 @@ use tracing::trace;
 use tracing::{debug, info, warn};
 
 use crate::device::Packet;
+
+pub struct ParseResult {
+    pub source: IpEndpoint,
+    pub dest: IpEndpoint,
+    pub socket: TcpSocket<'static>,
+}
 
 pub struct Parser {}
 
@@ -22,7 +29,7 @@ impl Parser {
         }
     }
 
-    fn parse_ipv4_packet(packet: &Ipv4Packet<&[u8]>) -> Option<TcpSocket<'static>> {
+    fn parse_ipv4_packet(packet: &Ipv4Packet<&[u8]>) -> Option<ParseResult> {
         if packet.protocol() == IpProtocol::Tcp {
             match TcpPacket::new_checked(packet.payload()) {
                 Ok(tcp_packet) => {
@@ -40,8 +47,7 @@ impl Parser {
                         if tcp_packet.psh() { " psh" } else { "" },
                         if tcp_packet.urg() { " urg" } else { "" },
                     );
-                    let mut tcp_socket = Parser::parse_tcp_packet(&tcp_packet);
-                    if let Some(ref mut socket) = tcp_socket {
+                    if let Some(mut socket) = Parser::parse_tcp_packet(&tcp_packet) {
                         let src_addr = packet.src_addr();
                         let src_port = tcp_packet.src_port();
                         let dst_addr = packet.dst_addr();
@@ -60,8 +66,18 @@ impl Parser {
                             // it's not a serious problem.
                             warn!("Failed to create listening socket: {}", e);
                         }
+                        return Some(ParseResult {
+                            source: IpEndpoint {
+                                addr: src_addr.into(),
+                                port: src_port,
+                            },
+                            dest: IpEndpoint {
+                                addr: dst_addr.into(),
+                                port: dst_port,
+                            },
+                            socket,
+                        });
                     }
-                    return tcp_socket;
                 }
                 Err(err) => {
                     warn!("Unable to create TCP packet: {}", err);
@@ -71,7 +87,7 @@ impl Parser {
         None
     }
 
-    pub fn parse(packet: &Packet) -> Option<TcpSocket<'static>> {
+    pub fn parse(packet: &Packet) -> Option<ParseResult> {
         // FIXME(eta): Surely we should check the protocol on the packet first...?
         match Ipv4Packet::new_checked(packet.as_slice()) {
             Ok(v) => Parser::parse_ipv4_packet(&v),

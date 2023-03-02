@@ -1,6 +1,6 @@
-use arti_client::DangerouslyIntoTorAddr;
 use arti_client::TorAddr;
 use arti_client::TorClient;
+use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
 use std::future::Future;
 use std::io;
 use std::io::{Error, ErrorKind};
@@ -11,10 +11,12 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tracing::info;
 
 use crate::dns::LockedDnsCookies;
+use crate::isolation::OnionIsolationKey;
 use crate::runtime::OnionTunnelArtiRuntime;
 use crate::socket::TcpSocket;
 use crate::TunnelScaffolding;
 
+// TODO(eta): This is probably very overengineered, and might be better off getting removed...
 struct InteractiveCopier<R, W> {
     reader: R,
     writer: W,
@@ -110,6 +112,7 @@ pub struct ArtiProxy<S: TunnelScaffolding> {
     socket: TcpSocket,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     cookies: LockedDnsCookies,
+    isolation_key: u64,
 }
 
 impl<S> ArtiProxy<S>
@@ -120,11 +123,13 @@ where
         socket: TcpSocket,
         arti: TorClient<OnionTunnelArtiRuntime<S>>,
         cookies: LockedDnsCookies,
+        isolation_key: u64,
     ) -> Self {
         Self {
             socket,
             arti,
             cookies,
+            isolation_key,
         }
     }
 
@@ -133,11 +138,11 @@ where
         let tor_addr;
 
         #[allow(clippy::unwrap_used)]
-        if let Some(hostname) = self.cookies.lock().unwrap().get(&dest.0) {
-            tor_addr = TorAddr::from((hostname.clone(), dest.1));
+        if let Some(hostname) = self.cookies.lock().unwrap().get(&dest.addr) {
+            tor_addr = TorAddr::from((hostname.clone(), dest.port));
         } else {
-            let ip_addr: IpAddr = dest.0.into();
-            tor_addr = (ip_addr, dest.1).into_tor_addr_dangerously();
+            let ip_addr: IpAddr = dest.addr.into();
+            tor_addr = (ip_addr, dest.port).into_tor_addr_dangerously();
         }
 
         let tor_addr = match tor_addr {
@@ -151,7 +156,22 @@ where
         };
 
         info!("Initiating Arti connection to {:?}", tor_addr);
-        let arti_stream = match self.arti.connect(tor_addr.clone()).await {
+
+        let mut stream_prefs = StreamPrefs::new();
+        // We might as well enable optimistic mode: by the time we get here, we've already syn-acked
+        // the connection, so nothing is gained by waiting to see if it was successful (we'll still
+        // have to do synack-then-RST).
+        // In the happy path case, this might even reduce connection time.
+        stream_prefs.optimistic();
+
+        // Isolate with our homegrown isolation token.
+        stream_prefs.set_isolation(OnionIsolationKey(self.isolation_key));
+
+        let arti_stream = match self
+            .arti
+            .connect_with_prefs(tor_addr.clone(), &stream_prefs)
+            .await
+        {
             Ok(v) => v,
             Err(e) => {
                 return Err(Error::new(

@@ -8,7 +8,7 @@ use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
-use onion_tunnel::{OnionTunnel, TunnelScaffolding};
+use onion_tunnel::{IpEndpoint, OnionTunnel, TunnelScaffolding};
 use std::fmt::{Debug, Formatter, Result};
 use std::io;
 use std::io::ErrorKind;
@@ -272,6 +272,24 @@ impl TunnelScaffolding for AndroidScaffolding {
             error!("JNI protect() failed: {e}");
         }
         ret
+    }
+    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<u64> {
+        debug!("isolate(): calling getConnectionOwnerUid(6, {src:?}, {dst:?})");
+        let ret = getConnectionOwnerUid(
+            6, /* IPPROTO_TCP */
+            src.addr.into(),
+            src.port.into(),
+            dst.addr.into(),
+            dst.port.into(),
+        );
+        debug!("isolate(): got uid of {}", ret);
+        match u64::try_from(ret) {
+            Ok(v) => Ok(v),
+            Err(_) => Err(io::Error::new(
+                ErrorKind::Other,
+                "failed to determine a connection's owner UID",
+            )),
+        }
     }
 }
 

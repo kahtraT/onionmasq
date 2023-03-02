@@ -35,12 +35,11 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     /// be coming from the same exit node IP address). Care will be taken to ensure connections
     /// with two different isolation keys do not share circuits.
     ///
-    /// However, if `None` is returned from this function, the connection will be able to use any
-    /// Tor circuit.
-    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<Option<u64>> {
+    /// The default implementation returns 0 for all endpoint pairs.
+    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<u64> {
         let _ = src;
         let _ = dst;
-        Ok(None)
+        Ok(0)
     }
 }
 

@@ -4,6 +4,7 @@
 mod device;
 mod dns;
 mod errors;
+mod isolation;
 mod parser;
 mod pcap;
 mod proxy;
@@ -37,12 +38,14 @@ use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
 use crate::errors::{TunnelError, TunnelResult};
+use crate::parser::ParseResult;
 use crate::pcap::OnionPcapSink;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
 use smoltcp::time::Instant;
+pub use smoltcp::wire::IpEndpoint;
 use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
@@ -75,7 +78,6 @@ where
     pollable_adev: PollableAsyncDevice<AsyncTunTapInterface, ASYNC_DEVICE_BUFFER_SIZE>,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     dns_cookies: Option<LockedDnsCookies>,
-    #[allow(dead_code)] // FIXME(eta): use this for isolation
     scaffolding: Arc<S>,
 }
 
@@ -162,39 +164,42 @@ where
         Self::create_inner(scaffolding, tun, arti_config, None).await
     }
 
-    fn proxy(&mut self, socket: TcpSocket) -> JoinHandle<()> {
+    fn proxy(
+        &mut self,
+        socket: TcpSocket,
+        source: IpEndpoint,
+        dest: IpEndpoint,
+    ) -> TunnelResult<JoinHandle<()>> {
+        let isolation = match self.scaffolding.isolate(source, dest) {
+            Ok(v) => v,
+            Err(e) => {
+                socket.abort();
+                return Err(TunnelError::ScaffoldingIsolation(e));
+            }
+        };
         info!(
-            "New proxied connection to {}:{}",
-            socket.dest().0,
-            socket.dest().1
+            "{}->{}: new proxied connection, isolation {isolation:?}",
+            source, dest
         );
         #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy::new(
             socket.clone(),
             self.arti.clone(),
             self.dns_cookies.as_ref().unwrap().clone(),
+            isolation,
         );
-        tokio::spawn(async move {
+        Ok(tokio::spawn(async move {
             match proxy.start().await {
                 Ok(_) => {
-                    info!(
-                        "Proxied connection to {}:{} closed.",
-                        socket.dest().0,
-                        socket.dest().1
-                    );
+                    info!("{}->{}: connection closed", source, dest);
                     socket.close();
                 }
                 Err(e) => {
-                    warn!(
-                        "Proxied connection to {}:{} failed: {}",
-                        socket.dest().0,
-                        socket.dest().1,
-                        e
-                    );
+                    warn!("{}->{}: connection failed: {}", source, dest, e);
                     socket.abort();
                 }
             }
-        })
+        }))
     }
 
     fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
@@ -273,9 +278,19 @@ where
 
             // Start proxying all the sockets we made. This registers them with `smoltcp`, ensuring
             // there's a corresponding listening socket for every TCP SYN we observed.`
-            for socket in sockets.drain(..) {
+            for ParseResult {
+                source,
+                dest,
+                socket,
+            } in sockets.drain(..)
+            {
                 let socket = TcpSocket::new(self.iface.clone(), socket);
-                proxy_handles.push(self.proxy(socket));
+                match self.proxy(socket, source, dest) {
+                    Ok(v) => proxy_handles.push(v),
+                    Err(e) => {
+                        warn!("{}->{}: failed to proxy: {}", source, dest, e);
+                    }
+                }
             }
 
             // Now we've registered the sockets, we can let smoltcp have the packets we just
