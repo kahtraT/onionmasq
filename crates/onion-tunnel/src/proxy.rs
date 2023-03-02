@@ -13,6 +13,7 @@ use tracing::info;
 use crate::dns::LockedDnsCookies;
 use crate::runtime::OnionTunnelArtiRuntime;
 use crate::socket::TcpSocket;
+use crate::TunnelScaffolding;
 
 struct InteractiveCopier<R, W> {
     reader: R,
@@ -105,16 +106,19 @@ where
     }
 }
 
-pub struct ArtiProxy {
+pub struct ArtiProxy<S: TunnelScaffolding> {
     socket: TcpSocket,
-    arti: TorClient<OnionTunnelArtiRuntime>,
+    arti: TorClient<OnionTunnelArtiRuntime<S>>,
     cookies: LockedDnsCookies,
 }
 
-impl ArtiProxy {
+impl<S> ArtiProxy<S>
+where
+    S: TunnelScaffolding,
+{
     pub fn new(
         socket: TcpSocket,
-        arti: TorClient<OnionTunnelArtiRuntime>,
+        arti: TorClient<OnionTunnelArtiRuntime<S>>,
         cookies: LockedDnsCookies,
     ) -> Self {
         Self {

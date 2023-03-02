@@ -1,10 +1,9 @@
 //! A custom Arti runtime that lets us "protect" TCP sockets.
 
 use async_trait::async_trait;
-use std::io;
 use std::io::{IoSlice, IoSliceMut, Result as IoResult};
 use std::net::SocketAddr;
-use std::os::unix::io::{AsRawFd, RawFd};
+use std::os::unix::io::AsRawFd;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -15,6 +14,7 @@ use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
+use crate::scaffolding::TunnelScaffolding;
 use tracing::{debug, info, warn};
 
 /// A custom Arti runtime for onion-tunnel.
@@ -23,33 +23,33 @@ use tracing::{debug, info, warn};
 ///
 /// This runtime does NOT implement `TcpProvider::listen`. Attempting to use that function will
 /// result in a panic.
-pub type OnionTunnelArtiRuntime =
-    CompoundRuntime<ArtiRuntime, ArtiRuntime, OnionTunnelArtiTcpProvider, ArtiRuntime, ArtiRuntime>;
+pub type OnionTunnelArtiRuntime<S> = CompoundRuntime<
+    ArtiRuntime,
+    ArtiRuntime,
+    OnionTunnelArtiTcpProvider<S>,
+    ArtiRuntime,
+    ArtiRuntime,
+>;
 
-/// Make a new onion-tunnel runtime.
-///
-/// # Protecting
-///
-/// The `protect` function is called with a raw file descriptor for every TCP socket created for
-/// use with arti. If you're using onion-tunnel as a system-wide VPN, you should make arrangements
-/// for this socket not to be proxied in said VPN. (otherwise, arti would attempt to connect to
-/// the Tor network using itself, and get nowhere.)
-pub async fn make_runtime<F>(protect: F) -> OnionTunnelArtiRuntime
-where
-    F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
-{
+/// Make a new onion-tunnel runtime, using the provided [`TunnelScaffolding`].
+pub async fn make_runtime<S: TunnelScaffolding>(scaffolding: Arc<S>) -> OnionTunnelArtiRuntime<S> {
     #[allow(clippy::expect_used)]
     let rt = ArtiRuntime::current().expect("Unable to get runtime");
-    let tcp_provider = OnionTunnelArtiTcpProvider {
-        protect: Arc::new(protect),
-    };
+    let tcp_provider = OnionTunnelArtiTcpProvider { scaffolding };
     CompoundRuntime::new(rt.clone(), rt.clone(), tcp_provider, rt.clone(), rt)
 }
 
-#[derive(Clone)]
-pub struct OnionTunnelArtiTcpProvider {
-    /// Protect function.
-    protect: Arc<dyn Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync>,
+pub struct OnionTunnelArtiTcpProvider<S> {
+    scaffolding: Arc<S>,
+}
+
+// manually implemented, since derive tries to have `S: Clone`
+impl<S> Clone for OnionTunnelArtiTcpProvider<S> {
+    fn clone(&self) -> Self {
+        Self {
+            scaffolding: Arc::clone(&self.scaffolding),
+        }
+    }
 }
 
 pub struct OnionTcpStream {
@@ -59,7 +59,7 @@ pub struct OnionTcpStream {
 pub struct Unimplemented;
 
 #[async_trait]
-impl TcpProvider for OnionTunnelArtiTcpProvider {
+impl<S: TunnelScaffolding> TcpProvider for OnionTunnelArtiTcpProvider<S> {
     type TcpStream = OnionTcpStream;
     type TcpListener = Unimplemented;
 
@@ -72,7 +72,7 @@ impl TcpProvider for OnionTunnelArtiTcpProvider {
         };
         let fd = socket.as_raw_fd();
         debug!("protecting fd {} for socket to {}", fd, addr);
-        (self.protect)(fd, &addr)?;
+        self.scaffolding.protect(fd, addr)?;
         let inner = match socket.connect(*addr).await {
             Ok(x) => {
                 debug!("Arti connection to {} successful", addr);

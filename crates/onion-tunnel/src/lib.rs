@@ -8,6 +8,7 @@ mod parser;
 mod pcap;
 mod proxy;
 mod runtime;
+mod scaffolding;
 mod socket;
 mod tuntap;
 
@@ -25,11 +26,8 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
-use std::net::SocketAddr;
-use std::os::unix::io::RawFd;
 use std::{
     collections::BTreeMap,
-    io,
     sync::{Arc, Mutex},
 };
 use tokio::sync::broadcast::Receiver;
@@ -40,6 +38,7 @@ use crate::{parser::Parser, socket::TcpSocket};
 
 use crate::errors::{TunnelError, TunnelResult};
 use crate::pcap::OnionPcapSink;
+pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
@@ -68,29 +67,34 @@ pub fn iface_poll(iface: &IFace) {
     }
 }
 
-pub struct OnionTunnel {
-    iface_name: String,
+pub struct OnionTunnel<S = ()>
+where
+    S: TunnelScaffolding,
+{
     iface: IFace,
     pollable_adev: PollableAsyncDevice<AsyncTunTapInterface, ASYNC_DEVICE_BUFFER_SIZE>,
-    arti: TorClient<OnionTunnelArtiRuntime>,
+    arti: TorClient<OnionTunnelArtiRuntime<S>>,
     dns_cookies: Option<LockedDnsCookies>,
+    #[allow(dead_code)] // FIXME(eta): use this for isolation
+    scaffolding: Arc<S>,
 }
 
-impl OnionTunnel {
-    async fn create_inner<F>(
-        protect: F,
-        iface_name: &str,
+impl<S> OnionTunnel<S>
+where
+    S: TunnelScaffolding,
+{
+    async fn create_inner(
+        scaffolding: S,
         device: AsyncTunTapInterface,
         arti_config: TorClientConfig,
         pcap_path: Option<String>,
-    ) -> TunnelResult<Self>
-    where
-        F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
-    {
+    ) -> TunnelResult<Self> {
         // FIXME(eta): MTU?
         let (adev, pollable_adev) = AsyncDevice::new(device, Medium::Ip, 1500);
 
-        let rt = runtime::make_runtime(protect).await;
+        let scaffolding = Arc::new(scaffolding);
+
+        let rt = runtime::make_runtime(Arc::clone(&scaffolding)).await;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder
             .create_unbootstrapped()
@@ -117,27 +121,20 @@ impl OnionTunnel {
 
         Ok(Self {
             arti,
-            iface_name: iface_name.to_string(),
             iface,
             pollable_adev,
             dns_cookies: None,
+            scaffolding,
         })
     }
 
-    pub async fn create_with_fd<F>(
-        protect: F,
-        iface_name: &str,
+    pub async fn create_with_fd(
+        scaffolding: S,
         fd: i32,
         arti_config: TorClientConfig,
         pcap_path: Option<String>,
-    ) -> TunnelResult<Self>
-    where
-        F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
-    {
-        debug!(
-            "OnionTunnel create_with_fd {} pcap_path {:?}",
-            &iface_name, pcap_path
-        );
+    ) -> TunnelResult<Self> {
+        debug!("OnionTunnel::create_with_fd({fd}, {pcap_path:?})");
         let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
             Ok(v) => {
                 debug!("successfully created tun interface");
@@ -149,22 +146,20 @@ impl OnionTunnel {
             }
         };
 
-        Self::create_inner(protect, iface_name, tuntap, arti_config, pcap_path).await
+        Self::create_inner(scaffolding, tuntap, arti_config, pcap_path).await
     }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    pub async fn new<F>(
-        protect: F,
+    pub async fn new(
+        scaffolding: S,
         iface_name: &str,
         arti_config: TorClientConfig,
-    ) -> TunnelResult<Self>
-    where
-        F: Fn(RawFd, &SocketAddr) -> io::Result<()> + Send + Sync + 'static,
-    {
+    ) -> TunnelResult<Self> {
+        debug!("OnionTunnel::new({iface_name:?})");
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).map_err(TunnelError::TunSetup)?;
 
-        Self::create_inner(protect, iface_name, tun, arti_config, None).await
+        Self::create_inner(scaffolding, tun, arti_config, None).await
     }
 
     fn proxy(&mut self, socket: TcpSocket) -> JoinHandle<()> {
@@ -217,7 +212,7 @@ impl OnionTunnel {
         &mut self,
         mut exit_receiver: Option<Receiver<i32>>,
     ) -> TunnelResult<()> {
-        info!("Starting onion tunnel on TUN iface {}", self.iface_name);
+        info!("Starting tunnel...");
         let tc = self.arti.clone();
         tokio::spawn(async move {
             info!("Bootstrapping Arti...");
