@@ -126,6 +126,33 @@ impl TcpSocket {
     }
 }
 
+/// Extension of smoltcp's `TcpSocket::may_recv` that also accommodates for our hack with listening
+/// sockets.
+///
+/// This is needed because we start trying to read from a smoltcp socket before it's actually
+/// finished doing the TCP 3-way handshake. smoltcp's `may_recv` would return false in this case,
+/// and cause us to return EOF from `async_read()`, which means connections just die.
+fn socket_may_recv_soon(s: &smoltcp::socket::TcpSocket) -> bool {
+    use smoltcp::socket::TcpState;
+    match s.state() {
+        TcpState::Listen => true,
+        TcpState::SynReceived => true,
+        _ => s.may_recv(),
+    }
+}
+
+/// `may_send` version of `socket_may_recv_soon`.
+///
+/// See that function's docstring for rationale.
+fn socket_may_send_soon(s: &smoltcp::socket::TcpSocket) -> bool {
+    use smoltcp::socket::TcpState;
+    match s.state() {
+        TcpState::Listen => true,
+        TcpState::SynReceived => true,
+        _ => s.may_send(),
+    }
+}
+
 impl AsyncRead for TcpSocket {
     fn poll_read(
         self: Pin<&mut Self>,
@@ -152,7 +179,9 @@ impl AsyncRead for TcpSocket {
                 }
             }
             false => {
-                if s.may_recv() {
+                // NOTE: We need to check whether the socket is listening here too, since we'll
+                //       probably get here before smoltcp actually has a chance to process the SYN.
+                if socket_may_recv_soon(s) {
                     s.register_recv_waker(cx.waker());
                     Poll::Pending
                 } else {
@@ -182,7 +211,7 @@ impl AsyncWrite for TcpSocket {
                 ))),
             },
             false => {
-                if s.may_send() {
+                if socket_may_send_soon(s) {
                     s.register_send_waker(cx.waker());
                     Poll::Pending
                 } else {
