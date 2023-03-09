@@ -105,12 +105,15 @@ impl TcpSocket {
             .get_socket::<smoltcp::socket::TcpSocket>(self.handle))
     }
 
-    /// Get the socket's destination.
-    pub fn dest(&self) -> (smoltcp::wire::IpAddress, u16) {
-        self.with(|s| {
-            let endpoint = s.local_endpoint();
-            (endpoint.addr, endpoint.port)
-        })
+    /// Get the socket's destination (i.e. the proxy side of the socket)
+    pub fn dest(&self) -> IpEndpoint {
+        self.with(|s| s.local_endpoint())
+    }
+
+    /// Get the socket's source (i.e. the user side of the socket)
+    #[allow(dead_code)]
+    pub fn source(&self) -> IpEndpoint {
+        self.with(|s| s.remote_endpoint())
     }
 
     /// Close the socket.

@@ -1,9 +1,32 @@
 use crate::netlink::Netlink;
 use log::{info, warn};
-use onion_tunnel::OnionTunnel;
+use onion_tunnel::{OnionTunnel, TunnelScaffolding};
+use std::net::SocketAddr;
+use std::os::fd::RawFd;
+use tokio::runtime::Handle;
 use tracing_subscriber::FmtSubscriber;
 
 mod netlink;
+
+struct NetlinkScaffolding {
+    netlink: Netlink,
+    rt: Handle,
+}
+
+impl TunnelScaffolding for NetlinkScaffolding {
+    fn protect(&self, _: RawFd, addr: &SocketAddr) -> std::io::Result<()> {
+        // HACK(eta): protect() isn't async, so we just block. Oh well!
+        tokio::task::block_in_place(|| {
+            if let Err(e) = self
+                .rt
+                .block_on(self.netlink.add_passthrough_route(&addr.ip().into()))
+            {
+                warn!("adding netlink passthrough route failed: {}", e);
+            }
+        });
+        Ok(())
+    }
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -13,25 +36,13 @@ async fn main() -> anyhow::Result<()> {
 
     info!("Starting tunnel on interface 'onion0'...");
 
-    let rt = tokio::runtime::Handle::current();
-
-    let netlink = Netlink::new().await;
+    let scaffolding = NetlinkScaffolding {
+        netlink: Netlink::new().await,
+        rt: Handle::current(),
+    };
 
     #[cfg(target_os = "linux")]
-    let mut onion_tunnel = OnionTunnel::new(
-        move |_, addr| {
-            // HACK(eta): protect() isn't async, so we just block. Oh well!
-            tokio::task::block_in_place(|| {
-                if let Err(e) = rt.block_on(netlink.add_passthrough_route(&addr.ip().into())) {
-                    warn!("adding netlink passthrough route failed: {}", e);
-                }
-            });
-            Ok(())
-        },
-        "onion0",
-        Default::default(),
-    )
-    .await?;
+    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", Default::default()).await?;
 
     #[cfg(target_os = "linux")]
     tokio::select! {

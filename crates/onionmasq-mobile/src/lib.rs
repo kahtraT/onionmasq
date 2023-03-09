@@ -8,7 +8,7 @@ use jni::objects::{GlobalRef, JString};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
-use onion_tunnel::OnionTunnel;
+use onion_tunnel::{IpEndpoint, OnionTunnel, TunnelScaffolding};
 use std::fmt::{Debug, Formatter, Result};
 use std::io;
 use std::io::ErrorKind;
@@ -92,12 +92,8 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
         rt.block_on(async move {
             debug!("creating onion_tunnel...");
 
-            let mut onion_tunnel: OnionTunnel;
-            match OnionTunnel::create_with_fd(
-                protect,
-                &env.get_string(interface_name)
-                    .expect("interface_name is invalid")
-                    .to_string_lossy(),
+            let mut onion_tunnel = match OnionTunnel::create_with_fd(
+                AndroidScaffolding,
                 fd,
                 config,
                 PCAP_PATH.get().cloned(),
@@ -106,13 +102,13 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
             {
                 Ok(v) => {
                     debug!("successfully created tun interface");
-                    onion_tunnel = v;
+                    v
                 }
                 Err(e) => {
                     debug!("couldn't start onionmasq proxy ({:?})", e);
                     return;
                 }
-            }
+            };
             let mut events = onion_tunnel.get_bootstrap_events();
             tokio::spawn(async move {
                 debug!("starting bootstrap event listening ...");
@@ -241,38 +237,60 @@ pub fn getAndroidAPI() -> i32 {
     }
 }
 
-pub fn protect(socket: RawFd, _: &SocketAddr) -> io::Result<()> {
-    info!("protect(): getting ref");
-    let pref = CLASS_REF.get().expect("no protect ref!");
-    info!("protect(): getting VM");
-    let local_jvm = JvmProvider::getJavaVM();
-    let guard = local_jvm.attach_current_thread().unwrap();
-    info!("protect(): calling method");
+struct AndroidScaffolding;
 
-    let ret = match guard.call_static_method(pref, "protect", "(I)Z", &[JValue::Int(socket)]) {
-        Ok(result) => match result.z() {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(io::Error::new(
+impl TunnelScaffolding for AndroidScaffolding {
+    fn protect(&self, socket: RawFd, _: &SocketAddr) -> io::Result<()> {
+        info!("protect(): getting ref");
+        let pref = CLASS_REF.get().expect("no protect ref!");
+        info!("protect(): getting VM");
+        let local_jvm = JvmProvider::getJavaVM();
+        let guard = local_jvm.attach_current_thread().unwrap();
+        info!("protect(): calling method");
+
+        let ret = match guard.call_static_method(pref, "protect", "(I)Z", &[JValue::Int(socket)]) {
+            Ok(result) => match result.z() {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(io::Error::new(
+                    ErrorKind::Other,
+                    "JNI protect() returned error".to_string(),
+                )),
+                Err(_) => Err(io::Error::new(
+                    ErrorKind::Other,
+                    format!(
+                        "JNI protect() failed to be a boolean: was {}",
+                        result.type_name()
+                    ),
+                )),
+            },
+            Err(e) => Err(io::Error::new(
                 ErrorKind::Other,
-                "JNI protect() returned error".to_string(),
+                format!("failed to call JNI protect(): {e:?}"),
             )),
+        };
+        if let Err(ref e) = ret {
+            error!("JNI protect() failed: {e}");
+        }
+        ret
+    }
+    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<u64> {
+        debug!("isolate(): calling getConnectionOwnerUid(6, {src:?}, {dst:?})");
+        let ret = getConnectionOwnerUid(
+            6, /* IPPROTO_TCP */
+            src.addr.into(),
+            src.port.into(),
+            dst.addr.into(),
+            dst.port.into(),
+        );
+        debug!("isolate(): got uid of {}", ret);
+        match u64::try_from(ret) {
+            Ok(v) => Ok(v),
             Err(_) => Err(io::Error::new(
                 ErrorKind::Other,
-                format!(
-                    "JNI protect() failed to be a boolean: was {}",
-                    result.type_name()
-                ),
+                "failed to determine a connection's owner UID",
             )),
-        },
-        Err(e) => Err(io::Error::new(
-            ErrorKind::Other,
-            format!("failed to call JNI protect(): {e:?}"),
-        )),
-    };
-    if let Err(ref e) = ret {
-        error!("JNI protect() failed: {e}");
+        }
     }
-    ret
 }
 
 pub fn getConnectionOwnerUid(

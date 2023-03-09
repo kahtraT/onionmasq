@@ -15,6 +15,8 @@ pub enum TunnelError {
     PcapSetup(#[source] io::Error),
     #[error("TUN interface I/O error: {0}")]
     TunIo(#[source] io::Error),
+    #[error("Failed to get isolation from scaffolding: {0}")]
+    ScaffoldingIsolation(#[source] io::Error),
 }
 
 pub type TunnelResult<T> = Result<T, TunnelError>;
