@@ -24,9 +24,8 @@ async fn get_default_gateway4(handle: &Handle) -> Result<Ipv4Addr, Error> {
             && msg.header.scope == RT_SCOPE_UNIVERSE
             && msg.header.kind == RTN_UNICAST
         {
-            match msg.gateway().unwrap() {
-                IpAddr::V4(v4) => return Ok(v4),
-                _ => (),
+            if let IpAddr::V4(v4) = msg.gateway().unwrap() {
+                return Ok(v4);
             }
         }
     }
@@ -59,7 +58,7 @@ impl Netlink {
                     .add()
                     .v4()
                     .destination_prefix(v4.ip(), v4.prefix())
-                    .gateway(self.gw4_addr.into())
+                    .gateway(self.gw4_addr)
                     .execute()
                     .await?;
             }
