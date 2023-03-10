@@ -46,6 +46,7 @@ rust-clippy:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
+    - cargo install cargo-ndk
     - cargo clippy -p onionmasq -- -D warnings
     - cargo ndk --target armeabi-v7a clippy -- -D warnings
 
