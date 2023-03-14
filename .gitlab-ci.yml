@@ -46,7 +46,7 @@ rust-clippy:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
-    - cargo install cargo-ndk
+    - cargo install cargo-ndk --version 2.12.6
     - cargo clippy -p onionmasq -- -D warnings
     - cargo ndk --target armeabi-v7a clippy -- -D warnings
 
@@ -59,6 +59,7 @@ rust-android-crosscompile:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
+    - cargo install cargo-ndk --version 2.12.6
     # cross-compile for all architectures
     - ./build-ndk.sh
     
