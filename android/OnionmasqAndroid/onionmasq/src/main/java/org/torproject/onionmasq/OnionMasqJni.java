@@ -45,7 +45,7 @@ public class OnionMasqJni {
      * @param exitSender holds a reference to the rust object used to close the proxy. Do not clone the java object otherwise you will leak memory.
      * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String interfaceName, String cacheDir, String dataDir, ExitSender exitSender);
+    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir, ExitSender exitSender);
 
     /**
      * Stops the proxy.

@@ -96,7 +96,6 @@ public class OnionMasq {
     public static void start(int fileDescriptor) {
         OnionMasqJni.runProxy(
                 fileDescriptor,
-                getTunName(),
                 getInstance().appContext.getCacheDir().getAbsolutePath(),
                 getInstance().appContext.getFilesDir().getAbsolutePath(),
                 getInstance().exitSender);
@@ -121,19 +120,5 @@ public class OnionMasq {
 
     static void updateProgressEvent(OnionmasqEvent event) {
         getInstance().eventObservable.update(event);
-    }
-
-    private static String getTunName() {
-        try {
-            for (Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces(); en.hasMoreElements(); ) {
-                NetworkInterface networkInterface = en.nextElement();
-                if (networkInterface.getName().contains("tun")) {
-                    return networkInterface.getName();
-                }
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return "";
     }
 }
