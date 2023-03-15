@@ -1,7 +1,5 @@
 #!/bin/bash
 
-# Creating the jni is not implemented yet, this script just cross-compiles arti for now
-
 # If you want to speed up compilation, you can run this script with your
 # architecture as an argument:
 #
@@ -101,9 +99,6 @@ fi
 
 # Lint checking
 cargo fmt --check --package onionmasq-mobile || quit "Please fix your formatting"
-
-# Install the cargo-ndk crate
-cargo install cargo-ndk
 
 if test -z $1 || test $1 = armeabi-v7a; then
     echo "-- cross compiling to armv7-linux-androideabi (arm) --"
