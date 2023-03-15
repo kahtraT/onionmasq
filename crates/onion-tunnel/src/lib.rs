@@ -27,6 +27,7 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
+use std::error::Error;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -223,7 +224,14 @@ where
             info!("Bootstrapping Arti...");
             match tc.bootstrap().await {
                 Ok(_) => info!("Bootstrapping complete."),
-                Err(e) => error!("Failed to bootstrap: {}", e),
+                Err(e) => {
+                    error!("Failed to bootstrap: {}", e);
+                    let mut next_cause = e.source();
+                    while let Some(cause) = next_cause.take() {
+                        error!("Caused by: {}", cause);
+                        next_cause = cause.source();
+                    }
+                }
             }
         });
 
