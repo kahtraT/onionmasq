@@ -28,7 +28,7 @@ public class LogObservable extends ViewModel {
     public void addLog(String log) {
         LinkedList<LogItem> list = logListData.getValue();
         if (list != null) {
-            list.addFirst(new LogItem(Utils.getFormattedDate(System.currentTimeMillis(), Locale.getDefault()), log));
+            list.addFirst(new LogItem(System.currentTimeMillis(), log));
             logListData.postValue(list);
         }
     }
