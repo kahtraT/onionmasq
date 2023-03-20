@@ -74,7 +74,7 @@ where
                         } else {
                             // Advance the start pointer to the start of the bit
                             // we haven't written yet, and try to write that bit.
-                            this.start = v;
+                            this.start += v;
                             continue;
                         }
                     }
@@ -192,5 +192,95 @@ where
                 result = tun_to_arti => break result,
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod test {
+    use crate::proxy::InteractiveCopier;
+    use rand::prelude::*;
+    use std::cmp;
+    use std::io::Error;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+    use tokio::io::AsyncWrite;
+
+    /// A writer that only writes up to `bound` bytes every poll_write() call.
+    ///
+    /// In addition, we'll keep track of the total number of bytes written and panic if it
+    /// exceeds `total_expected`. (This is to prevent the copier from writing indefinitely.)
+    ///
+    /// This exists to catch bugs in `InteractiveCopier`.
+    struct BoundedWriter<T> {
+        bound: usize,
+        total_written: usize,
+        total_expected: usize,
+        inner: T,
+    }
+
+    impl<T: AsyncWrite + Unpin> AsyncWrite for BoundedWriter<T> {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<Result<usize, Error>> {
+            let end = cmp::min(buf.len(), self.bound);
+            match Pin::new(&mut self.inner).poll_write(cx, &buf[0..end]) {
+                Poll::Ready(Ok(v)) => {
+                    self.total_written += v;
+                    if self.total_written > self.total_expected {
+                        panic!("wrote too much!");
+                    }
+                    Poll::Ready(Ok(v))
+                }
+                x => x,
+            }
+        }
+
+        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Error>> {
+            Pin::new(&mut self.inner).poll_flush(cx)
+        }
+
+        fn poll_shutdown(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+        ) -> Poll<Result<(), Error>> {
+            Pin::new(&mut self.inner).poll_shutdown(cx)
+        }
+    }
+
+    #[tokio::test]
+    async fn interactive_copier_basic() {
+        let mut data = vec![0u8; 4096];
+        let mut out = vec![];
+
+        rand::thread_rng().fill_bytes(&mut data);
+
+        InteractiveCopier::new(&data as &[u8], &mut out)
+            .await
+            .unwrap();
+
+        assert_eq!(data, out);
+    }
+
+    #[tokio::test]
+    async fn interactive_copier_bounded() {
+        let mut data = vec![0u8; 2048];
+        let mut out = vec![];
+        let mut writer = BoundedWriter {
+            bound: 500,
+            total_written: 0,
+            total_expected: 2048,
+            inner: &mut out,
+        };
+
+        rand::thread_rng().fill_bytes(&mut data);
+
+        InteractiveCopier::new(&data as &[u8], &mut writer)
+            .await
+            .unwrap();
+
+        assert_eq!(data, out);
     }
 }

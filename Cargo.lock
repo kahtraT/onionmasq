@@ -1823,6 +1823,7 @@ dependencies = [
  "libc",
  "netlink-packet-route",
  "onionmasq-device-testing",
+ "rand 0.8.5",
  "rtnetlink",
  "simple_logger 1.16.0",
  "smoltcp",
