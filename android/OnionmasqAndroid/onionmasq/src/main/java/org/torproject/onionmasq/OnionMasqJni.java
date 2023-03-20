@@ -39,7 +39,6 @@ public class OnionMasqJni {
      * This method is blocking and should be called from a worker thread.
      * Always close a running proxy through the ExitSender object.
      * @param filedescriptor the tun interface's filedescriptor
-     * @param interfaceName the tun interface name, e.g. tun0
      * @param cacheDir temporary data dir
      * @param dataDir persistent data dir
      * @param exitSender holds a reference to the rust object used to close the proxy. Do not clone the java object otherwise you will leak memory.
