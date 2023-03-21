@@ -27,6 +27,7 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
+use std::collections::HashMap;
 use std::error::Error;
 use std::{
     collections::BTreeMap,
@@ -43,6 +44,7 @@ use crate::parser::ParseResult;
 use crate::pcap::OnionPcapSink;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
+use smoltcp::iface::SocketHandle;
 use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
 use smoltcp::time::Instant;
@@ -178,9 +180,10 @@ where
                 return Err(TunnelError::ScaffoldingIsolation(e));
             }
         };
+        let handle = socket.handle();
         info!(
-            "{}->{}: new proxied connection, isolation {isolation:?}",
-            source, dest
+            "socket {}: new proxied connection {}->{}, isolation {isolation:?}",
+            handle, source, dest
         );
         #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy::new(
@@ -192,11 +195,11 @@ where
         Ok(tokio::spawn(async move {
             match proxy.start().await {
                 Ok(_) => {
-                    info!("{}->{}: connection closed", source, dest);
+                    info!("socket {}: connection closed", handle);
                     socket.close();
                 }
                 Err(e) => {
-                    warn!("{}->{}: connection failed: {}", source, dest, e);
+                    warn!("socket {}: connection failed: {}", handle, e);
                     socket.abort();
                 }
             }
@@ -242,7 +245,7 @@ where
         let mut sockets = vec![];
 
         // stores joinhandles for spawned proxy tasks
-        let mut proxy_handles = vec![];
+        let mut proxy_handles: HashMap<SocketHandle, JoinHandle<()>> = HashMap::new();
 
         loop {
             // Do one poll to make sure we enqueue packets in the `VirtualDevice`'s queue.
@@ -267,11 +270,20 @@ where
                     .filter_map(|(h, s)| {
                         if let Socket::Tcp(tsock) = s {
                             if tsock.state() == TcpState::Closed {
-                                trace!(
-                                    "garbage collecting closed socket {} -> {}",
-                                    tsock.local_endpoint(),
-                                    tsock.remote_endpoint()
-                                );
+                                if let Some(task) = proxy_handles.get(&h) {
+                                    if task.is_finished() {
+                                        trace!("socket {}: garbage collecting closed socket", h);
+                                        proxy_handles.remove(&h);
+                                    } else {
+                                        trace!("socket {}: waiting for task to finish still", h);
+                                        return None;
+                                    }
+                                } else {
+                                    trace!(
+                                        "socket {}: garbage collecting closed socket (no task)",
+                                        h
+                                    );
+                                }
                                 return Some(h);
                             }
                         }
@@ -293,8 +305,19 @@ where
             } in sockets.drain(..)
             {
                 let socket = TcpSocket::new(self.iface.clone(), socket);
+                let handle = socket.handle();
                 match self.proxy(socket, source, dest) {
-                    Ok(v) => proxy_handles.push(v),
+                    Ok(v) => {
+                        if proxy_handles.insert(handle, v).is_some() {
+                            // I think smoltcp's socket handles are based on the index of the socket
+                            // in smoltcp's internal backing store, so they could overlap like this.
+                            // Let's just log this for now.
+                            error!(
+                                "{}->{}: displaced an older socket in proxy_handles!",
+                                source, dest
+                            );
+                        }
+                    }
                     Err(e) => {
                         warn!("{}->{}: failed to proxy: {}", source, dest, e);
                     }
@@ -326,9 +349,6 @@ where
                 .map(|x| Either::Left(x.recv()))
                 .unwrap_or_else(|| Either::Right(futures::future::pending()));
 
-            // Garbage collect proxy handles that point to closed tasks.
-            proxy_handles.retain(|x| !x.is_finished());
-
             tokio::select! {
                 _ = poll_delay => {
                     // poll delay elapsed
@@ -345,9 +365,9 @@ where
                 _ = maybe_exit_receiver => {
                     debug!("force closing: dns");
                     dns_join_handle.abort();
-                    for handle in proxy_handles {
+                    for (_, task) in proxy_handles {
                         debug!("force closing: proxy");
-                        handle.abort()
+                        task.abort()
                     }
                     // FIXME: we need to close arti as well
                     return Ok(());

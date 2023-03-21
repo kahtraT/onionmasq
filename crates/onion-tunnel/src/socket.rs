@@ -95,6 +95,11 @@ impl TcpSocket {
         Self { handle, iface }
     }
 
+    /// Get the `smoltcp` `SocketHandle` for this socket wrapper.
+    pub fn handle(&self) -> SocketHandle {
+        self.handle
+    }
+
     /// Run a function `f` with a copy of the actual `smoltcp` socket as argument.
     fn with<R>(&self, f: impl FnOnce(&mut smoltcp::socket::TcpSocket) -> R) -> R {
         #[allow(clippy::unwrap_used)]
