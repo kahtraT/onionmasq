@@ -6,6 +6,8 @@ import android.util.Log;
 
 import androidx.annotation.WorkerThread;
 
+import org.torproject.onionmasq.errors.OnionmasqException;
+
 import java.io.Closeable;
 
 public class OnionMasqJni {
@@ -44,7 +46,7 @@ public class OnionMasqJni {
      * @param exitSender holds a reference to the rust object used to close the proxy. Do not clone the java object otherwise you will leak memory.
      * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir, ExitSender exitSender);
+    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir, ExitSender exitSender) throws OnionmasqException;
 
     /**
      * Stops the proxy.
@@ -57,7 +59,7 @@ public class OnionMasqJni {
      * Initializes the logcat logging and the Java environment in Rust.
      * Call this method from the main thread and only once during the app's lifecycle.
      */
-    public static native void init();
+    public static native void init() throws OnionmasqException;
 
 
     /**

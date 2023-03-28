@@ -11,6 +11,7 @@ import android.os.IBinder;
 
 import androidx.lifecycle.MutableLiveData;
 
+import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.logging.LogObservable;
 
 import java.net.InetAddress;
@@ -55,13 +56,13 @@ public class OnionMasq {
         return instance;
     }
 
-    public static void init(Context context) {
+    public static void init(Context context) throws OnionmasqException {
         if (instance == null) {
             instance = new OnionMasq(context);
         }
     }
 
-    private OnionMasq(Context context) {
+    private OnionMasq(Context context) throws OnionmasqException {
         this.appContext = context.getApplicationContext();
         this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         this.eventObservable = new OnionmasqEventObservable();
@@ -93,7 +94,7 @@ public class OnionMasq {
         getInstance().appContext.unbindService(getInstance().connection);
     }
 
-    public static void start(int fileDescriptor) {
+    public static void start(int fileDescriptor) throws OnionmasqException {
         OnionMasqJni.runProxy(
                 fileDescriptor,
                 getInstance().appContext.getCacheDir().getAbsolutePath(),

@@ -1,5 +1,7 @@
 //! Error handling.
 
+pub use arti_client::ErrorKind as ArtiErrorKind;
+pub use arti_client::HasKind;
 use std::io;
 use thiserror::Error;
 
@@ -17,6 +19,8 @@ pub enum TunnelError {
     TunIo(#[source] io::Error),
     #[error("Failed to get isolation from scaffolding: {0}")]
     ScaffoldingIsolation(#[source] io::Error),
+    #[error("Failed to connect to Tor network: {0}")]
+    BootstrapFailure(#[source] arti_client::Error),
 }
 
 pub type TunnelResult<T> = Result<T, TunnelError>;

@@ -1,9 +1,9 @@
 //! Handling the JNI foreign-function interface.
 
-use crate::{panic_handling, OnionmasqMobile};
+use crate::{errors, panic_handling, OnionmasqMobile};
 use jni::objects::{JClass, JObject, JString};
 use jni::JNIEnv;
-use tracing::{debug, info};
+use tracing::{debug, error, info};
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
@@ -15,18 +15,11 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
     exit_pointer: JObject,
 ) {
     panic_handling::capture_unwind!(env, {
-        let cache_dir = env
-            .get_string(cache_dir)
-            .expect("failed to get string cache_dir");
-        let cache_dir = cache_dir.to_string_lossy();
-        let data_dir = env
-            .get_string(data_dir)
-            .expect("failed to get string for data_dir");
-        let data_dir = data_dir.to_string_lossy();
         let mobile = OnionmasqMobile::get();
-        mobile
-            .run_proxy(env, &cache_dir, &data_dir, fd, exit_pointer)
-            .expect("OnionmasqMobile::run_proxy failed")
+        if let Err(e) = mobile.run_proxy(env, cache_dir, data_dir, fd, exit_pointer) {
+            error!("runProxy() returned error: {e:?}");
+            errors::throw_java_exception_for(env, e).unwrap();
+        }
     })
 }
 
@@ -37,30 +30,21 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(
     exit_pointer: JObject,
 ) {
     panic_handling::capture_unwind!(env, {
-        debug!("closing proxy...");
-
-        // Retriving sender to trigger close
-        match env.take_rust_field::<JObject, &str, tokio::sync::broadcast::Sender<i32>>(
-            exit_pointer,
-            crate::HOLDER_FIELD_NAME,
-        ) {
-            Ok(android_exit_sender) => match android_exit_sender.send(1) {
-                Ok(_) => {
-                    debug!("send exit OK");
-                }
-                Err(error) => {
-                    debug!("send exit FAILED");
-                    debug!("{:?}", error);
-                }
-            },
-            Err(error) => debug!("take_rust_field error {:?}", error),
+        let mobile = OnionmasqMobile::get();
+        if let Err(e) = mobile.stop_proxy(env, exit_pointer) {
+            error!("closeProxy() returned error: {e:?}");
+            errors::throw_java_exception_for(env, e).unwrap();
         }
     })
 }
+
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_init(env: JNIEnv, _: JClass) {
     panic_handling::capture_unwind!(env, {
-        OnionmasqMobile::new(env).expect("failed to initialise OnionmasqMobile");
+        if let Err(e) = OnionmasqMobile::new(env) {
+            error!("init() returned error: {e:?}");
+            errors::throw_java_exception_for(env, e).unwrap();
+        }
     })
 }
 

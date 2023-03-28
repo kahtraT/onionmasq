@@ -27,7 +27,7 @@ macro_rules! capture_unwind {
                         .unwrap_or_else(|| "<no backtrace available>".to_string());
                     let message = format!("{}\nBacktrace:\n{}", panic_information, backtrace);
                     // using unwrap here might cause issues (abort), but there isn't really a better thing to do
-                    $env.throw_new("java/lang/Exception", message).unwrap();
+                    $env.throw_new("org/torproject/onionmasq/errors/RustPanicException", message).unwrap();
                 }
             }
         }
