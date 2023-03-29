@@ -20,6 +20,7 @@ import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.OnionmasqEvent;
+import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
@@ -152,7 +153,14 @@ public class ArtiVpnService extends VpnService {
 
             logHelper.readLog();
             onionThread = new Thread(() -> {
-                OnionMasq.start(fd.detachFd());
+                try {
+                    OnionMasq.start(fd.detachFd());
+                } catch (OnionmasqException e) {
+                    // FIXME(eta): We probably want to actually show the error to the user here!
+                    e.printStackTrace();
+                    VpnStatusObservable.update(ERROR);
+                    stopSelf();
+                }
             });
             observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
                 // TODO: we should use onionmasqEvent.isReadyForTraffic here as soon as the flag works correctly

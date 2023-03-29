@@ -1,6 +1,7 @@
 //! The `onionmasq-mobile` crate provides the Rust side of the Java `OnionMasqJni` class, allowing
 //! Android applications to access the functionality provided by the Rust `onion-tunnel` crate.
 
+mod errors;
 mod ffi;
 mod ffi_event;
 mod panic_handling;
@@ -11,7 +12,7 @@ use anyhow::{Context, Result};
 use arti_client::status::BootstrapStatus;
 use ffi_event::BootstrapEvent;
 use futures::StreamExt;
-use jni::objects::GlobalRef;
+use jni::objects::{GlobalRef, JString};
 use jni::objects::{JObject, JValue};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
@@ -117,26 +118,29 @@ impl OnionmasqMobile {
     pub fn run_proxy(
         &self,
         env: JNIEnv,
-        cache_dir: &str,
-        data_dir: &str,
+        cache_dir: JString,
+        data_dir: JString,
         fd: i32,
         exit_pointer: JObject,
     ) -> Result<()> {
+        let cache_dir = env
+            .get_string(cache_dir)
+            .context("failed to get string cache_dir")?;
+        let cache_dir = cache_dir.to_string_lossy();
+        let data_dir = env
+            .get_string(data_dir)
+            .context("failed to get string for data_dir")?;
+        let data_dir = data_dir.to_string_lossy();
+
         let api_version = self.get_android_api()?;
         debug!("Onionmasq_runProxy on Android API {}", api_version);
 
         let (android_exit_sender, android_exit_receiver) = broadcast::channel(2);
         let mut event_loop_exit_receiver = android_exit_sender.subscribe();
 
-        match env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender) {
-            Ok(()) => {
-                //debug log
-                debug!("exit pointer stored in java");
-            }
-            Err(error) => {
-                error!("Error in storing exit pointer in java: {:?}", error);
-            }
-        };
+        env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender)
+            .context("error storing java exit pointer")?;
+
         let pcap_path = self.pcap_path.lock().unwrap().clone();
 
         let config = onion_tunnel::TorClientConfigBuilder::from_directories(
@@ -179,12 +183,28 @@ impl OnionmasqMobile {
                 .start_with_receiver(Some(android_exit_receiver))
                 .await
             {
-                // FIXME(eta): This needs to be communicated to the JNI side!
                 error!("onion-tunnel failed: {e}");
+                return Err(e.into());
             }
             debug!("stopped onionmasq...");
             Ok::<(), anyhow::Error>(())
         })?;
+        Ok(())
+    }
+
+    fn stop_proxy(&self, env: JNIEnv, exit_pointer: JObject) -> Result<()> {
+        debug!("closing proxy...");
+
+        // Get the sender from the Java side.
+        let sender = env
+            .take_rust_field::<JObject, &str, tokio::sync::broadcast::Sender<i32>>(
+                exit_pointer,
+                crate::HOLDER_FIELD_NAME,
+            )
+            .context("take_rust_field failed for exit pointer")?;
+
+        // If the send fails, that just means the other side is gone already.
+        let _ = sender.send(1);
         Ok(())
     }
 

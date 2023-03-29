@@ -3,7 +3,7 @@
 
 mod device;
 mod dns;
-mod errors;
+pub mod errors;
 mod isolation;
 mod parser;
 mod pcap;
@@ -28,7 +28,6 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::collections::HashMap;
-use std::error::Error;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -44,6 +43,7 @@ use crate::parser::ParseResult;
 use crate::pcap::OnionPcapSink;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
+use futures::FutureExt;
 use smoltcp::iface::SocketHandle;
 use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
@@ -223,20 +223,7 @@ where
     ) -> TunnelResult<()> {
         info!("Starting tunnel...");
         let tc = self.arti.clone();
-        tokio::spawn(async move {
-            info!("Bootstrapping Arti...");
-            match tc.bootstrap().await {
-                Ok(_) => info!("Bootstrapping complete."),
-                Err(e) => {
-                    error!("Failed to bootstrap: {}", e);
-                    let mut next_cause = e.source();
-                    while let Some(cause) = next_cause.take() {
-                        error!("Caused by: {}", cause);
-                        next_cause = cause.source();
-                    }
-                }
-            }
-        });
+        let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
 
         // Spawn the DNS manager service.
         let dns_join_handle = self.dns()?;
@@ -371,6 +358,18 @@ where
                     }
                     // FIXME: we need to close arti as well
                     return Ok(());
+                }
+                bootstrap_ret = &mut bootstrap_task => {
+                    match bootstrap_ret {
+                        Ok(Ok(_)) => info!("Bootstrapping completed."),
+                        Ok(Err(e)) => return Err(TunnelError::BootstrapFailure(e)),
+                        Err(e) => {
+                            // Propagate a panic in the bootstrapping to this thread.
+                            if e.is_panic() {
+                                std::panic::resume_unwind(e.into_panic());
+                            }
+                        }
+                    }
                 }
             }
         }
