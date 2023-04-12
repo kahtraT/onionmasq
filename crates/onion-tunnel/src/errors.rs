@@ -1,5 +1,6 @@
 //! Error handling.
 
+pub use arti_client::Error as ArtiError;
 pub use arti_client::ErrorKind as ArtiErrorKind;
 pub use arti_client::HasKind;
 use std::io;
@@ -8,7 +9,7 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 pub enum TunnelError {
     #[error("Failed to set up Arti client: {0}")]
-    ArtiSetup(#[source] arti_client::Error),
+    ArtiSetup(#[source] ArtiError),
     #[error("Failed to set up smoltcp stack: {0}")]
     SmoltcpSetup(#[source] smoltcp::Error),
     #[error("TUN interface setup failed: {0}")]

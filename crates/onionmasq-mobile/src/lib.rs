@@ -9,13 +9,13 @@ mod scaffolding;
 
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
-use arti_client::status::BootstrapStatus;
 use ffi_event::BootstrapEvent;
 use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JObject, JValue};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
+use onion_tunnel::BootstrapStatus;
 use onion_tunnel::OnionTunnel;
 use std::sync::Mutex;
 use tokio::runtime::Runtime;

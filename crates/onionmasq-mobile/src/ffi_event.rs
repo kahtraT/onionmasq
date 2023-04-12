@@ -1,4 +1,4 @@
-use arti_client::status::BootstrapStatus;
+use onion_tunnel::BootstrapStatus;
 use serde::{Deserialize, Serialize};
 
 // Bootstrap event for sending over FFI as json String
