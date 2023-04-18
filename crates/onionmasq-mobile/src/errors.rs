@@ -1,7 +1,7 @@
 //! Error handling, and communicating failures across the JNI boundary.
 
 use jni::JNIEnv;
-use onion_tunnel::errors::{ArtiErrorKind, HasKind};
+use onion_tunnel::errors::{ArtiError, ArtiErrorKind, HasKind};
 
 /// Throws a Java exception corresponding to the provided error.
 ///
@@ -22,7 +22,7 @@ pub fn throw_java_exception_for(env: JNIEnv, e: anyhow::Error) -> jni::errors::R
                 formatted,
             );
         }
-        if let Some(arti_e) = e.downcast_ref::<arti_client::Error>() {
+        if let Some(arti_e) = e.downcast_ref::<ArtiError>() {
             return match arti_e.kind() {
                 ArtiErrorKind::CacheAccessFailed
                 | ArtiErrorKind::CacheCorrupted

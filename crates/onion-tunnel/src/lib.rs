@@ -14,6 +14,7 @@ mod socket;
 mod tuntap;
 
 use arti_client::status::BootstrapEvents;
+pub use arti_client::status::BootstrapStatus;
 use arti_client::TorClient;
 use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
