@@ -14,27 +14,6 @@ public class OnionMasqJni {
 
     private static final String TAG = OnionMasqJni.class.getSimpleName();
 
-    /**
-     * Java Holder Class for a rust futures::channel::oneshot::Sender
-     * It's responsible for sending the exit signal to an running onionmasq proxy.
-     */
-    public static class ExitSender implements Closeable {
-        // pointer to the rust sender object
-        public long exitPointer;
-
-        public ExitSender(long reference) {
-            this.exitPointer = reference;
-        }
-
-        /**
-         * Stops the proxy
-         */
-        @Override
-        public void close() {
-            closeProxy(this);
-            this.exitPointer = 0;
-        }
-    }
 
     /**
      * Starts onionmasq to route all packets over the tun interface into the tor network.
@@ -43,17 +22,15 @@ public class OnionMasqJni {
      * @param filedescriptor the tun interface's filedescriptor
      * @param cacheDir temporary data dir
      * @param dataDir persistent data dir
-     * @param exitSender holds a reference to the rust object used to close the proxy. Do not clone the java object otherwise you will leak memory.
      * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir, ExitSender exitSender) throws OnionmasqException;
+    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir) throws OnionmasqException;
 
     /**
      * Stops the proxy.
      * This method is called via ExitSender.close(), don't call it manually.
-     * @param exitSender Java holder containing a reference to the rust object used to close the proxy
      */
-    public static native void closeProxy(ExitSender exitSender);
+    public static native void closeProxy();
 
     /**
      * Initializes the logcat logging and the Java environment in Rust.

@@ -42,7 +42,12 @@ public class HomeViewModel extends ViewModel {
     }
 
     public void update(OnionmasqEvent onionmasqEvent, Context context) {
-        progressText.postValue(context.getString(R.string.bootstrap_at, (onionmasqEvent.bootstrapPercent+"%")));
+        if (onionmasqEvent.bootstrapStatus != null) {
+            progressText.postValue(onionmasqEvent.bootstrapStatus);
+        }
+        else {
+            progressText.postValue(context.getString(R.string.bootstrap_at, (onionmasqEvent.bootstrapPercent + "%")));
+        }
     }
 
     public void update(VpnStatusObservable.Status status, Context context) {

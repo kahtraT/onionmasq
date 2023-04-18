@@ -32,7 +32,6 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
-use tokio::sync::broadcast::Receiver;
 use tracing::{debug, error, info, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
@@ -49,6 +48,7 @@ use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
 use smoltcp::time::Instant;
 pub use smoltcp::wire::IpEndpoint;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
@@ -214,16 +214,22 @@ where
     }
 
     pub async fn start(&mut self) -> TunnelResult<()> {
-        self.start_with_receiver(None).await
+        self.start_with_receiver(None, None).await
     }
 
     pub async fn start_with_receiver(
         &mut self,
-        mut exit_receiver: Option<Receiver<i32>>,
+        exit_receiver: Option<oneshot::Receiver<()>>,
+        mut bootstrap_done_sender: Option<oneshot::Sender<()>>,
     ) -> TunnelResult<()> {
         info!("Starting tunnel...");
         let tc = self.arti.clone();
         let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
+
+        let mut exit_receiver = match exit_receiver {
+            Some(v) => Either::Left(v),
+            None => Either::Right(futures::future::pending()),
+        };
 
         // Spawn the DNS manager service.
         let dns_join_handle = self.dns()?;
@@ -331,11 +337,6 @@ where
                 .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
                 .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()));
 
-            let maybe_exit_receiver = exit_receiver
-                .as_mut()
-                .map(|x| Either::Left(x.recv()))
-                .unwrap_or_else(|| Either::Right(futures::future::pending()));
-
             tokio::select! {
                 _ = poll_delay => {
                     // poll delay elapsed
@@ -349,7 +350,7 @@ where
                         .expect("PollableAsyncDevice returned None")
                         .map_err(TunnelError::TunIo)?;
                 }
-                _ = maybe_exit_receiver => {
+                _ = &mut exit_receiver => {
                     debug!("force closing: dns");
                     dns_join_handle.abort();
                     for (_, task) in proxy_handles {
@@ -361,7 +362,12 @@ where
                 }
                 bootstrap_ret = &mut bootstrap_task => {
                     match bootstrap_ret {
-                        Ok(Ok(_)) => info!("Bootstrapping completed."),
+                        Ok(Ok(_)) => {
+                            debug!("Arti bootstrapping complete.");
+                            if let Some(s) = bootstrap_done_sender.take() {
+                                let _ = s.send(());
+                            }
+                        },
                         Ok(Err(e)) => return Err(TunnelError::BootstrapFailure(e)),
                         Err(e) => {
                             // Propagate a panic in the bootstrapping to this thread.

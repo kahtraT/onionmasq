@@ -9,24 +9,22 @@ mod scaffolding;
 
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
-use arti_client::status::BootstrapStatus;
 use ffi_event::BootstrapEvent;
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
+use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
-use jni::objects::{JObject, JValue};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::sync::Mutex;
 use tokio::runtime::Runtime;
-use tokio::sync::broadcast;
-use tracing::{debug, error, info};
+use tokio::sync::oneshot;
+use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 static ONIONMASQ_MOBILE_SINGLETON: OnceCell<OnionmasqMobile> = OnceCell::new();
-const HOLDER_FIELD_NAME: &str = "exitPointer";
 
 /// A wrapper to run and control `onion-tunnel` from Android.
 ///
@@ -42,6 +40,8 @@ pub struct OnionmasqMobile {
     class_ref: GlobalRef,
     /// If present, a path we should configure the proxy to log pcap files to.
     pcap_path: Mutex<Option<String>>,
+    /// If present, a oneshot sender we can use to stop a currently running proxy.
+    exit_sender: Mutex<Option<oneshot::Sender<()>>>,
 }
 
 impl OnionmasqMobile {
@@ -91,6 +91,7 @@ impl OnionmasqMobile {
             rt,
             class_ref: reference,
             pcap_path: Mutex::new(None),
+            exit_sender: Mutex::new(None),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
             panic!("OnionmasqMobile::new() called concurrently somehow!");
@@ -121,7 +122,6 @@ impl OnionmasqMobile {
         cache_dir: JString,
         data_dir: JString,
         fd: i32,
-        exit_pointer: JObject,
     ) -> Result<()> {
         let cache_dir = env
             .get_string(cache_dir)
@@ -135,11 +135,10 @@ impl OnionmasqMobile {
         let api_version = self.get_android_api()?;
         debug!("Onionmasq_runProxy on Android API {}", api_version);
 
-        let (android_exit_sender, android_exit_receiver) = broadcast::channel(2);
-        let mut event_loop_exit_receiver = android_exit_sender.subscribe();
+        let (android_exit_sender, android_exit_receiver) = oneshot::channel();
+        let (bootstrap_done_sender, bootstrap_done_receiver) = oneshot::channel();
 
-        env.set_rust_field(exit_pointer, HOLDER_FIELD_NAME, android_exit_sender)
-            .context("error storing java exit pointer")?;
+        *self.exit_sender.lock().unwrap() = Some(android_exit_sender);
 
         let pcap_path = self.pcap_path.lock().unwrap().clone();
 
@@ -162,57 +161,62 @@ impl OnionmasqMobile {
             let mut events = onion_tunnel.get_bootstrap_events();
             tokio::spawn(async move {
                 debug!("starting bootstrap event listening ...");
+                let mut bootstrap_done = bootstrap_done_receiver.fuse();
                 loop {
                     tokio::select! {
-                        Some(bootstrap_status) = events.next() => {
-                            let mobile = OnionmasqMobile::get();
-                            if let Err(e) = mobile.on_bootstrap_status(bootstrap_status) {
-                                error!("Failed to update bootstrap status: {e}");
+                        event_result = events.next() => {
+                            match event_result {
+                                Some(bootstrap_status) => {
+                                    let mobile = OnionmasqMobile::get();
+                                    let event = BootstrapEvent::new(bootstrap_status);
+                                    if let Err(e) = mobile.on_bootstrap_status(event) {
+                                        error!("Failed to update bootstrap status: {e}");
+                                    }
+                                },
+                                None => return,
                             }
                         },
-                        _ = event_loop_exit_receiver.recv() => {
-                            debug!("stopped event listener...");
-                            break;
+                        Ok(_) = &mut bootstrap_done => {
+                            info!("Bootstrapping completed.");
+                            let mobile = OnionmasqMobile::get();
+                            let event = BootstrapEvent::new_done();
+                            if let Err(e) = mobile.on_bootstrap_status(event) {
+                                error!("Failed to update bootstrap status: {e}");
+                            }
+                            return;
                         }
                     }
                 }
             });
 
             debug!("starting onionmasq...");
-            if let Err(e) = onion_tunnel
-                .start_with_receiver(Some(android_exit_receiver))
-                .await
-            {
-                error!("onion-tunnel failed: {e}");
-                return Err(e.into());
-            }
+            onion_tunnel
+                .start_with_receiver(Some(android_exit_receiver), Some(bootstrap_done_sender))
+                .await?;
+
             debug!("stopped onionmasq...");
-            Ok::<(), anyhow::Error>(())
+            anyhow::Ok(())
         })?;
         Ok(())
     }
 
-    fn stop_proxy(&self, env: JNIEnv, exit_pointer: JObject) -> Result<()> {
+    fn stop_proxy(&self) -> Result<()> {
         debug!("closing proxy...");
 
-        // Get the sender from the Java side.
-        let sender = env
-            .take_rust_field::<JObject, &str, tokio::sync::broadcast::Sender<i32>>(
-                exit_pointer,
-                crate::HOLDER_FIELD_NAME,
-            )
-            .context("take_rust_field failed for exit pointer")?;
+        if let Some(sender) = self.exit_sender.lock().unwrap().take() {
+            // If the send fails, that just means the other side is gone already.
+            let _ = sender.send(());
+        } else {
+            warn!("Attempted to stop proxy when it wasn't running!");
+        }
 
-        // If the send fails, that just means the other side is gone already.
-        let _ = sender.send(1);
         Ok(())
     }
 
     /// Called as a callback when we have new bootstrap status information.
-    fn on_bootstrap_status(&self, status: BootstrapStatus) -> Result<()> {
-        let bootstrap_event = BootstrapEvent::new(status);
-        let serialized_bootstrap_status = serde_json::to_string(&bootstrap_event)
-            .context("failed to serialize bootstrap status")?;
+    fn on_bootstrap_status(&self, status: BootstrapEvent) -> Result<()> {
+        let serialized_bootstrap_status =
+            serde_json::to_string(&status).context("failed to serialize bootstrap status")?;
 
         let local_env = self
             .jvm

@@ -163,11 +163,10 @@ public class ArtiVpnService extends VpnService {
                 }
             });
             observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
-                // TODO: we should use onionmasqEvent.isReadyForTraffic here as soon as the flag works correctly
-                if (onionmasqEvent.bootstrapPercent == 100 || onionmasqEvent.bootstrapPercent == 42 /*WTF*/) {
+                if (onionmasqEvent.isReadyForTraffic) {
                     VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
                 }
-                LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, onionmasqEvent.boostrapStatus));
+                LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, onionmasqEvent.bootstrapStatus));
             };
             mainHandler.post(() -> OnionMasq.getProgressEvent().observeForever(observer));
             onionThread.start();

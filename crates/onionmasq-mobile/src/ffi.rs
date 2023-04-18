@@ -1,7 +1,7 @@
 //! Handling the JNI foreign-function interface.
 
 use crate::{errors, panic_handling, OnionmasqMobile};
-use jni::objects::{JClass, JObject, JString};
+use jni::objects::{JClass, JString};
 use jni::JNIEnv;
 use tracing::{debug, error, info};
 
@@ -12,11 +12,10 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
     fd: i32,
     cache_dir: JString,
     data_dir: JString,
-    exit_pointer: JObject,
 ) {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
-        if let Err(e) = mobile.run_proxy(env, cache_dir, data_dir, fd, exit_pointer) {
+        if let Err(e) = mobile.run_proxy(env, cache_dir, data_dir, fd) {
             error!("runProxy() returned error: {e:?}");
             errors::throw_java_exception_for(env, e).unwrap();
         }
@@ -24,14 +23,10 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(
-    env: JNIEnv,
-    _: JClass,
-    exit_pointer: JObject,
-) {
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(env: JNIEnv, _: JClass) {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
-        if let Err(e) = mobile.stop_proxy(env, exit_pointer) {
+        if let Err(e) = mobile.stop_proxy() {
             error!("closeProxy() returned error: {e:?}");
             errors::throw_java_exception_for(env, e).unwrap();
         }

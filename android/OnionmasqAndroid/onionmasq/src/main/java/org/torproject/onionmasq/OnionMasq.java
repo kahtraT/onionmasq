@@ -28,7 +28,6 @@ public class OnionMasq {
     private final Context appContext;
     private ISocketProtect serviceBinder;
     private final OnionmasqEventObservable eventObservable;
-    private final OnionMasqJni.ExitSender exitSender;
 
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -66,7 +65,6 @@ public class OnionMasq {
         this.appContext = context.getApplicationContext();
         this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         this.eventObservable = new OnionmasqEventObservable();
-        this.exitSender = new OnionMasqJni.ExitSender(0);
         OnionMasqJni.init();
     }
 
@@ -98,12 +96,11 @@ public class OnionMasq {
         OnionMasqJni.runProxy(
                 fileDescriptor,
                 getInstance().appContext.getCacheDir().getAbsolutePath(),
-                getInstance().appContext.getFilesDir().getAbsolutePath(),
-                getInstance().exitSender);
+                getInstance().appContext.getFilesDir().getAbsolutePath());
     }
 
     public static void stop() {
-        getInstance().exitSender.close();
+        OnionMasqJni.closeProxy();
     }
 
     static boolean protect(int socket)  {
