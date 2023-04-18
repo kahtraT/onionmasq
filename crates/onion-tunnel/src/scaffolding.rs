@@ -1,10 +1,86 @@
 //! Types for integrating the tunnel into end-user applications.
 
+use crate::errors::ArtiError;
 pub use arti_client::IsolationToken;
+pub use arti_client::TorAddr;
 use smoltcp::wire::IpEndpoint;
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::RawFd;
+use tor_linkspec::{HasAddrs, HasRelayIds};
+use tor_llcrypto::pk::ed25519::Ed25519Identity;
+use tor_llcrypto::pk::rsa::RsaIdentity;
+use tor_proto::circuit::ClientCirc;
+
+/// Information about a failed connection.
+///
+/// New fields might be added to this `struct` in new versions of the crate.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct FailedConnectionDetails {
+    /// The source IP address of the connection.
+    pub proxy_src: IpEndpoint,
+    /// The destination IP address of the connection.
+    ///
+    /// Note that this is the IP on the proxy side, not the Tor side.
+    pub proxy_dst: IpEndpoint,
+    /// The address of the final destination that we tried to connect to via Tor.
+    pub tor_dst: TorAddr,
+    /// The error returned.
+    pub error: ArtiError,
+}
+
+/// Information about a newly established connection.
+///
+/// New fields might be added to this `struct` in new versions of the crate.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct ConnectionDetails<'a> {
+    /// The source IP address of the connection.
+    pub proxy_src: IpEndpoint,
+    /// The destination IP address of the connection.
+    ///
+    /// Note that this is the IP on the proxy side, not the Tor side.
+    pub proxy_dst: IpEndpoint,
+    /// The address of the final destination that we connected to via Tor.
+    pub tor_dst: &'a TorAddr,
+    /// The isolation key returned by `TunnelScaffolding::isolate`.
+    pub isolation_key: u64,
+    /// The Tor circuit that we're using for the connection.
+    pub tor_circuit: &'a ClientCirc,
+}
+
+/// Details about a Tor relay used in a circuit.
+///
+/// This type exists to avoid having to import the various `tor-*` crates and traits
+/// in order to get this information.
+///
+/// Note that it's possible for all of these fields to be empty if the relay is a bridge?
+/// Probably? Either way, don't rely on it.
+#[derive(Clone, Debug)]
+pub struct CircuitRelayDetails {
+    /// The RSA identity of the relay, if there is one.
+    pub rsa_identity: Option<RsaIdentity>,
+    /// The Ed25519 identity of the relay, if there is one.
+    pub ed_identity: Option<Ed25519Identity>,
+    /// The IP addresses of the relay.
+    pub addresses: Vec<SocketAddr>,
+}
+
+impl<'a> ConnectionDetails<'a> {
+    /// List the relays that make up the Tor circuit we're using for this connection.
+    pub fn circuit_relays(&self) -> Vec<CircuitRelayDetails> {
+        self.tor_circuit
+            .path()
+            .into_iter()
+            .map(|x| CircuitRelayDetails {
+                rsa_identity: x.rsa_identity().copied(),
+                ed_identity: x.ed_identity().copied(),
+                addresses: x.addrs().to_vec(),
+            })
+            .collect()
+    }
+}
 
 /// Support functions used to integrate an [`OnionTunnel`] into its environment.
 ///
@@ -40,6 +116,40 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         let _ = src;
         let _ = dst;
         Ok(0)
+    }
+
+    /// Notify the scaffolding of a new proxied connection.
+    ///
+    /// This is called by the tunnel when a new connection is made through the Tor network.
+    /// You can use this to, for example, display information about the circuit a connection
+    /// is using in your app's UI.
+    fn on_established(&self, details: ConnectionDetails<'_>) {
+        let _ = details;
+    }
+
+    /// Notify the scaffolding of a failure to connect via Tor.
+    ///
+    /// This is called by the tunnel when an attempt to establish a connection through the
+    /// Tor network fails for some reason.
+    fn on_arti_failure(&self, details: FailedConnectionDetails) {
+        let _ = details;
+    }
+
+    /// Notify the scaffolding of a connection ending.
+    ///
+    /// If the connection ends abnormally, `err` will be filled with the I/O error reason why
+    /// the connection failed.
+    ///
+    /// This is called by the tunnel when a proxied connection is closed for whatever reason.
+    /// It usually matches up with a prior call to `on_established` or `on_arti_failure`.
+    ///
+    /// (Note that if a connection fails to establish, you might get a call to `on_arti_failure`
+    /// and then this function as well, signifying the failure to connect via Tor and the closing
+    /// of the proxied connection respectively.)
+    fn on_socket_close(&self, src: IpEndpoint, dst: IpEndpoint, err: Option<io::Error>) {
+        let _ = src;
+        let _ = dst;
+        let _ = err;
     }
 }
 
