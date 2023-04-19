@@ -1,11 +1,13 @@
 use arti_client::TorAddr;
 use arti_client::TorClient;
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
+use smoltcp::wire::IpEndpoint;
 use std::future::Future;
 use std::io;
 use std::io::{Error, ErrorKind};
 use std::net::IpAddr;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tracing::info;
@@ -13,6 +15,7 @@ use tracing::info;
 use crate::dns::LockedDnsCookies;
 use crate::isolation::OnionIsolationKey;
 use crate::runtime::OnionTunnelArtiRuntime;
+use crate::scaffolding::{ConnectionDetails, FailedConnectionDetails};
 use crate::socket::TcpSocket;
 use crate::TunnelScaffolding;
 
@@ -113,6 +116,9 @@ pub struct ArtiProxy<S: TunnelScaffolding> {
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     cookies: LockedDnsCookies,
     isolation_key: u64,
+    scaffolding: Arc<S>,
+    source: IpEndpoint,
+    dest: IpEndpoint,
 }
 
 impl<S> ArtiProxy<S>
@@ -124,17 +130,23 @@ where
         arti: TorClient<OnionTunnelArtiRuntime<S>>,
         cookies: LockedDnsCookies,
         isolation_key: u64,
+        scaffolding: Arc<S>,
+        source: IpEndpoint,
+        dest: IpEndpoint,
     ) -> Self {
         Self {
             socket,
             arti,
             cookies,
             isolation_key,
+            scaffolding,
+            source,
+            dest,
         }
     }
 
     pub async fn start(&mut self) -> io::Result<()> {
-        let dest = self.socket.dest();
+        let dest = self.dest;
         let tor_addr;
 
         #[allow(clippy::unwrap_used)]
@@ -174,13 +186,27 @@ where
         {
             Ok(v) => v,
             Err(e) => {
+                self.scaffolding.on_arti_failure(FailedConnectionDetails {
+                    proxy_src: self.source,
+                    proxy_dst: self.dest,
+                    tor_dst: tor_addr.clone(),
+                    error: e.clone(),
+                });
                 return Err(Error::new(
                     ErrorKind::Other,
                     format!("failed to connect to {tor_addr:?} via Arti: {e}"),
                 ));
             }
         };
+
         info!("Got Arti stream for {:?}", tor_addr);
+        self.scaffolding.on_established(ConnectionDetails {
+            proxy_src: self.source,
+            proxy_dst: self.dest,
+            tor_dst: &tor_addr,
+            isolation_key: self.isolation_key,
+            tor_circuit: arti_stream.circuit(),
+        });
 
         let (arti_r, arti_w) = arti_stream.split();
         let arti_to_tun = InteractiveCopier::new(arti_r, self.socket.clone());

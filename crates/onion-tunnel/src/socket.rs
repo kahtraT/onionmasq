@@ -111,11 +111,16 @@ impl TcpSocket {
     }
 
     /// Get the socket's destination (i.e. the proxy side of the socket)
+    ///
+    /// NOTE: This might not be populated yet if the socket hasn't finished the 3-way handshake!
+    #[allow(dead_code)]
     pub fn dest(&self) -> IpEndpoint {
         self.with(|s| s.local_endpoint())
     }
 
     /// Get the socket's source (i.e. the user side of the socket)
+    ///
+    /// NOTE: This might not be populated yet if the socket hasn't finished the 3-way handshake!
     #[allow(dead_code)]
     pub fn source(&self) -> IpEndpoint {
         self.with(|s| s.remote_endpoint())

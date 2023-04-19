@@ -186,22 +186,28 @@ where
             "socket {}: new proxied connection {}->{}, isolation {isolation:?}",
             handle, source, dest
         );
+        let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy::new(
             socket.clone(),
             self.arti.clone(),
             self.dns_cookies.as_ref().unwrap().clone(),
             isolation,
+            Arc::clone(&scaff),
+            source,
+            dest,
         );
         Ok(tokio::spawn(async move {
             match proxy.start().await {
                 Ok(_) => {
                     info!("socket {}: connection closed", handle);
                     socket.close();
+                    scaff.on_socket_close(source, dest, None);
                 }
                 Err(e) => {
                     warn!("socket {}: connection failed: {}", handle, e);
                     socket.abort();
+                    scaff.on_socket_close(source, dest, Some(e));
                 }
             }
         }))
