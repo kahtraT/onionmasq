@@ -28,6 +28,8 @@ macro_rules! capture_unwind {
                     let message = format!("{}\nBacktrace:\n{}", panic_information, backtrace);
                     // using unwrap here might cause issues (abort), but there isn't really a better thing to do
                     $env.throw_new("org/torproject/onionmasq/errors/RustPanicException", message).unwrap();
+                    // we need to return *something* from the JNI method; java will ignore it though
+                    std::default::Default::default()
                 }
             }
         }

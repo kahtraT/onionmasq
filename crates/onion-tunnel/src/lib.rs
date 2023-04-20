@@ -1,6 +1,7 @@
 #![warn(clippy::unwrap_used)]
 #![warn(clippy::expect_used)]
 
+pub mod accounting;
 mod device;
 mod dns;
 pub mod errors;
