@@ -50,6 +50,21 @@ public class OnionMasqJni {
     public static native void setPcapPath(String path);
 
     /**
+     * Get the number of bytes received over the network by the tunnel since start or last call to `resetCounters`.
+     */
+    public static native long getBytesReceived();
+
+    /**
+     * Get the number of bytes sent over the network by the tunnel since start or last call to `resetCounters`.
+     */
+    public static native long getBytesSent();
+
+    /**
+     * Reset the packet counters returned by `getBytesSent` and `getBytesReceived`.
+     */
+    public static native void resetCounters();
+
+    /**
      * Returns an apps UID from a packets IP source and destination address.
      * This method doesn't block, i.e. no reverse name service lookup is performed.
      * IPv4 address byte array must be 4 bytes long and IPv6 byte array must be 16 bytes long

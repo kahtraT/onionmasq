@@ -2,7 +2,9 @@
 
 use crate::{errors, panic_handling, OnionmasqMobile};
 use jni::objects::{JClass, JString};
+use jni::sys::jlong;
 use jni::JNIEnv;
+use onion_tunnel::accounting::BandwidthCounter;
 use tracing::{debug, error, info};
 
 #[no_mangle]
@@ -61,4 +63,31 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setPcapPath(
         };
         OnionmasqMobile::get().set_pcap_path(path);
     })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceived(
+    env: JNIEnv,
+    _: JClass,
+) -> jlong {
+    panic_handling::capture_unwind!(env, {
+        let rx = BandwidthCounter::bytes_rx();
+        // Realistically nobody is going to pass 8192 PiB of data through the tunnel, are they?
+        rx.try_into().expect("wow, large bandwidth counter")
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSent(
+    env: JNIEnv,
+    _: JClass,
+) -> jlong {
+    panic_handling::capture_unwind!(env, {
+        let tx = BandwidthCounter::bytes_tx();
+        tx.try_into().expect("wow, large bandwidth counter")
+    })
+}
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_resetCounters(env: JNIEnv, _: JClass) {
+    panic_handling::capture_unwind!(env, { BandwidthCounter::reset() })
 }

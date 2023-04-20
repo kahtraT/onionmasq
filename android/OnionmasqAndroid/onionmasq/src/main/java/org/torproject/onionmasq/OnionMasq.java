@@ -14,6 +14,7 @@ import androidx.lifecycle.MutableLiveData;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.logging.LogObservable;
 
+import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
@@ -118,5 +119,16 @@ public class OnionMasq {
 
     static void updateProgressEvent(OnionmasqEvent event) {
         getInstance().eventObservable.update(event);
+    }
+    public static long getBytesReceived() {
+        return OnionMasqJni.getBytesReceived();
+    }
+
+    public static long getBytesSent() {
+        return OnionMasqJni.getBytesSent();
+    }
+
+    public static void resetCounters() {
+        OnionMasqJni.resetCounters();
     }
 }

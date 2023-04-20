@@ -14,6 +14,7 @@ use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
+use crate::accounting::BandwidthCounter;
 use crate::scaffolding::TunnelScaffolding;
 use tracing::{debug, info, warn};
 
@@ -99,7 +100,11 @@ impl AsyncRead for OnionTcpStream {
     ) -> Poll<IoResult<usize>> {
         let this = Pin::into_inner(self);
         let this = &mut this.inner;
-        AsyncRead::poll_read(Pin::new(&mut this.compat()), cx, buf)
+        let ret = AsyncRead::poll_read(Pin::new(&mut this.compat()), cx, buf);
+        if let Poll::Ready(Ok(v)) = ret {
+            BandwidthCounter::on_rx(v as u64);
+        }
+        ret
     }
 
     fn poll_read_vectored(
@@ -109,7 +114,11 @@ impl AsyncRead for OnionTcpStream {
     ) -> Poll<IoResult<usize>> {
         let this = Pin::into_inner(self);
         let this = &mut this.inner;
-        AsyncRead::poll_read_vectored(Pin::new(&mut this.compat()), cx, bufs)
+        let ret = AsyncRead::poll_read_vectored(Pin::new(&mut this.compat()), cx, bufs);
+        if let Poll::Ready(Ok(v)) = ret {
+            BandwidthCounter::on_rx(v as u64);
+        }
+        ret
     }
 }
 
@@ -117,7 +126,11 @@ impl AsyncWrite for OnionTcpStream {
     fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<IoResult<usize>> {
         let this = Pin::into_inner(self);
         let this = &mut this.inner;
-        AsyncWrite::poll_write(Pin::new(&mut this.compat()), cx, buf)
+        let ret = AsyncWrite::poll_write(Pin::new(&mut this.compat()), cx, buf);
+        if let Poll::Ready(Ok(v)) = ret {
+            BandwidthCounter::on_tx(v as u64);
+        }
+        ret
     }
 
     fn poll_write_vectored(
@@ -127,7 +140,11 @@ impl AsyncWrite for OnionTcpStream {
     ) -> Poll<IoResult<usize>> {
         let this = Pin::into_inner(self);
         let this = &mut this.inner;
-        AsyncWrite::poll_write_vectored(Pin::new(&mut this.compat()), cx, bufs)
+        let ret = AsyncWrite::poll_write_vectored(Pin::new(&mut this.compat()), cx, bufs);
+        if let Poll::Ready(Ok(v)) = ret {
+            BandwidthCounter::on_tx(v as u64);
+        }
+        ret
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<IoResult<()>> {
