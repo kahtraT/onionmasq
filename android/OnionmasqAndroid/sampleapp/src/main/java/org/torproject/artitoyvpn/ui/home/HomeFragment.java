@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.VpnService;
 import android.os.Bundle;
+import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,12 +20,18 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.chip.Chip;
+
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.FragmentHomeBinding;
 import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status;
 import org.torproject.onionmasq.OnionMasq;
+
+import java.math.BigInteger;
+import java.util.Observable;
+import java.util.TimerTask;
 
 public class HomeFragment extends Fragment {
 
@@ -43,6 +50,14 @@ public class HomeFragment extends Fragment {
                 }
             });
 
+    private void updateBandwidth(View view, TextView bandwidthText) {
+        long rx = OnionMasq.getBytesReceived();
+        long tx = OnionMasq.getBytesSent();
+        String rx_fmt = Formatter.formatFileSize(view.getContext(), rx);
+        String tx_fmt = Formatter.formatFileSize(view.getContext(), tx);
+        bandwidthText.setText(view.getContext().getString(R.string.bandwidth_stats, rx_fmt, tx_fmt));
+    }
+
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
         homeViewModel =
@@ -57,6 +72,19 @@ public class HomeFragment extends Fragment {
         OnionMasq.getProgressEvent().observe(getViewLifecycleOwner(), event -> homeViewModel.update(event, getContext()));
         final TextView progressTextView = binding.textProgress;;
         homeViewModel.getProgressText().observe(getViewLifecycleOwner(), s -> progressTextView.setText(s));
+
+        final TextView bandwidthTextView = binding.textBandwidth;
+        final Chip bwRefresh = binding.bwUpdate;
+        final Chip bwReset = binding.bwReset;
+
+        bwRefresh.setOnClickListener(view -> {
+            updateBandwidth(view, bandwidthTextView);
+        });
+        bwReset.setOnClickListener(view -> {
+            OnionMasq.resetCounters();
+            updateBandwidth(view, bandwidthTextView);
+        });
+        updateBandwidth(root, bandwidthTextView);
 
         final Button vpnButton = binding.buttonMain;
         VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> homeViewModel.update(status, getContext()));
