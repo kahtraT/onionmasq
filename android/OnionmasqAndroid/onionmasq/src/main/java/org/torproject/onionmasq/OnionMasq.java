@@ -102,6 +102,7 @@ public class OnionMasq {
 
     public static void stop() {
         OnionMasqJni.closeProxy();
+        OnionMasqJni.resetCounters();
     }
 
     static boolean protect(int socket)  {
