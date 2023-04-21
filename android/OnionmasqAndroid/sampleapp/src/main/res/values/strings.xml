@@ -28,6 +28,7 @@
     <string name="clear_bandwidth">Clear</string>
     <string name="update_bandwidth">Update</string>
     <string name="bandwidth_stats">%1$s down, %2$s up</string>
+    <string name="bandwidth_stats_per_sec">%1$s/s down, %2$s/s up</string>
     <string name="info_app_count">Total %1$s applications installed (%2$s selected)</string>
 
 </resources>

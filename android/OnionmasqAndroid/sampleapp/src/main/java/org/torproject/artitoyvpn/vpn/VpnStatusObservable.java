@@ -17,12 +17,15 @@ public class VpnStatusObservable {
         ERROR
     }
 
+    final MutableLiveData<DataUsage> dataUsage;
+
     private final MutableLiveData<VpnStatusObservable.Status> statusLiveData;
 
     private static VpnStatusObservable instance;
 
     private VpnStatusObservable() {
         statusLiveData = new MutableLiveData<>(STOPPED);
+        dataUsage = new MutableLiveData<>(new DataUsage());
     }
 
     public static VpnStatusObservable getInstance() {
@@ -39,6 +42,33 @@ public class VpnStatusObservable {
             instance.statusLiveData.postValue(status);
         }
         LogObservable.getInstance().addLog(status.toString());
+    }
+
+    public static void updateDataUsage(long downstream, long upstream) {
+        DataUsage lastDataUsage = instance.dataUsage.getValue();
+        DataUsage updatedDataUsage = new DataUsage();
+        updatedDataUsage.downstreamData = downstream;
+        updatedDataUsage.upstreamData = upstream;
+        long timeDelta = Math.max((updatedDataUsage.timeStamp - lastDataUsage.timeStamp) / 1000, 1);
+        updatedDataUsage.upstreamDataPerSec = (updatedDataUsage.upstreamData - lastDataUsage.upstreamData) / timeDelta;
+        updatedDataUsage.downstreamDataPerSec = (updatedDataUsage.downstreamData - lastDataUsage.downstreamData) / timeDelta;
+        if (Utils.isRunningOnMainThread()) {
+            instance.dataUsage.setValue(updatedDataUsage);
+        } else {
+            instance.dataUsage.postValue(updatedDataUsage);
+        }
+    }
+
+    public static void resetDataUsage() {
+        if (Utils.isRunningOnMainThread()) {
+            instance.dataUsage.setValue(new DataUsage());
+        } else {
+            instance.dataUsage.postValue(new DataUsage());
+        }
+    }
+
+    public static LiveData<DataUsage> getDataUsage() {
+        return instance.dataUsage;
     }
 
     public static LiveData<Status> getStatus() {

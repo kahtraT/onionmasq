@@ -1,12 +1,14 @@
 package org.torproject.artitoyvpn.ui.home;
 
 import android.content.Context;
+import android.text.format.Formatter;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
 import org.torproject.artitoyvpn.R;
+import org.torproject.artitoyvpn.vpn.DataUsage;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.onionmasq.OnionmasqEvent;
 
@@ -17,12 +19,17 @@ public class HomeViewModel extends ViewModel {
     final MutableLiveData<String> progressText;
     final MutableLiveData<Boolean> isButtonEnabled;
 
+    private final MutableLiveData<String> throughputText;
+    private final MutableLiveData<String> throughputTextOverall;
+
     public HomeViewModel() {
         super();
         stateText = new MutableLiveData<>();
         buttonText = new MutableLiveData<>();
         progressText = new MutableLiveData<>();
         isButtonEnabled = new MutableLiveData<>();
+        throughputText = new MutableLiveData<>();
+        throughputTextOverall = new MutableLiveData<>();
     }
 
     public LiveData<String> getText() {
@@ -41,6 +48,23 @@ public class HomeViewModel extends ViewModel {
         return progressText;
     }
 
+    public LiveData<String> getThroughputText() {
+        return throughputText;
+    }
+
+    public LiveData<String> getOverallThroughputText() {
+        return throughputTextOverall;
+    }
+
+    public void updateDataUsage(Context context, DataUsage dataUsage) {
+        String received = Formatter.formatFileSize(context, dataUsage.downstreamDataPerSec);
+        String sent = Formatter.formatFileSize(context, dataUsage.upstreamDataPerSec);
+        String receivedOverall = Formatter.formatFileSize(context, dataUsage.downstreamData);
+        String sentOverall = Formatter.formatFileSize(context, dataUsage.upstreamData);
+
+        throughputTextOverall.postValue(context.getString(R.string.bandwidth_stats, receivedOverall, sentOverall));
+        throughputText.postValue(context.getString(R.string.bandwidth_stats_per_sec, received, sent));
+    }
     public void update(OnionmasqEvent onionmasqEvent, Context context) {
         if (onionmasqEvent.bootstrapStatus != null) {
             progressText.postValue(onionmasqEvent.bootstrapStatus);
