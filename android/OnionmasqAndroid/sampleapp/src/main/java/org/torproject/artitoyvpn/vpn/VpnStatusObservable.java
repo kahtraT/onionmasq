@@ -17,7 +17,7 @@ public class VpnStatusObservable {
         ERROR
     }
 
-    final MutableLiveData<DataUsage> dataUsage;
+    private final MutableLiveData<DataUsage> dataUsage;
 
     private final MutableLiveData<VpnStatusObservable.Status> statusLiveData;
 
