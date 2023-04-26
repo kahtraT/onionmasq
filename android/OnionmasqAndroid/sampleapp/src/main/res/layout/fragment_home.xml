@@ -7,12 +7,18 @@
     tools:context=".ui.home.HomeFragment">
 
     <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideline_top"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.2" />
+
+    <androidx.constraintlayout.widget.Guideline
         android:id="@+id/guideline_bottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_begin="512dp" />
-
+        app:layout_constraintGuide_percent="0.7" />
 
     <TextView
         android:id="@+id/text_vpn_state"
@@ -23,10 +29,9 @@
         android:layout_marginEnd="8dp"
         android:textAlignment="center"
         android:textSize="20sp"
-        app:layout_constraintBottom_toBottomOf="@+id/guideline_bottom"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintTop_toTopOf="@id/guideline_top"
         tools:text="Starting..."
         />
     <TextView
@@ -41,16 +46,15 @@
         app:layout_constraintTop_toBottomOf="@+id/text_vpn_state"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        android:maxLines="1"
+        android:maxLines="3"
         tools:text="99%"
         />
 
     <TextView
-        android:id="@+id/text_bandwidth"
+        android:id="@+id/text_bandwidth_per_sec"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_marginTop="76dp"
         android:layout_marginEnd="8dp"
         android:maxLines="1"
         android:text="No bandwidth stats yet"
@@ -59,7 +63,26 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/text_vpn_state" />
+        app:layout_constraintTop_toBottomOf="@+id/text_progress"
+        app:layout_constraintBottom_toTopOf="@id/button_main"
+        />
+    <TextView
+        android:id="@+id/text_bandwidth"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:textStyle="italic"
+        android:maxLines="1"
+        android:text="No bandwidth stats yet"
+        android:textAlignment="center"
+        android:textSize="16sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0.0"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/text_bandwidth_per_sec"
+        />
 
     <Button
         android:id="@+id/button_main"
@@ -75,27 +98,5 @@
         app:layout_constraintRight_toRightOf="parent"
         android:text="@string/start"
         />
-
-    <com.google.android.material.chip.Chip
-        android:id="@+id/bw_update"
-        style="@style/Widget.MaterialComponents.Chip.Action"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="16dp"
-        android:text="@string/update_bandwidth"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/text_bandwidth" />
-
-    <com.google.android.material.chip.Chip
-        android:id="@+id/bw_reset"
-        style="@style/Widget.MaterialComponents.Chip.Action"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="8dp"
-        android:text="@string/clear_bandwidth"
-        app:layout_constraintEnd_toStartOf="@+id/bw_update"
-        app:layout_constraintTop_toBottomOf="@+id/text_bandwidth" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

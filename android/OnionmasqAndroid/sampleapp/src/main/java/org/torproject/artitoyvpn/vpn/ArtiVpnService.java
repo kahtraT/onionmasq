@@ -30,6 +30,8 @@ import org.torproject.onionmasq.OnionMasq;
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.Timer;
+import java.util.TimerTask;
 
 public class ArtiVpnService extends VpnService {
     static final String TAG = ArtiVpnService.class.getSimpleName();
@@ -43,6 +45,8 @@ public class ArtiVpnService extends VpnService {
     private LogHelper logHelper;
     private Observer<? super OnionmasqEvent> observer;
     private Handler mainHandler;
+
+    private Timer timer;
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
@@ -67,6 +71,7 @@ public class ArtiVpnService extends VpnService {
         logHelper = new LogHelper();
         OnionMasq.bindVPNService(ArtiVpnService.class);
         mainHandler = new Handler(getMainLooper());
+        timer = new Timer();
     }
 
     @Override
@@ -105,6 +110,8 @@ public class ArtiVpnService extends VpnService {
         OnionMasq.stop();
         logHelper.stopLog();
         mainHandler.post(() -> OnionMasq.getProgressEvent().removeObserver(observer));
+        timer.cancel();
+        VpnStatusObservable.resetDataUsage();
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
@@ -170,10 +177,18 @@ public class ArtiVpnService extends VpnService {
             };
             mainHandler.post(() -> OnionMasq.getProgressEvent().observeForever(observer));
             onionThread.start();
+            timer.schedule(new TimerTask() {
+                @Override
+                public void run() {
+                    VpnStatusObservable.updateDataUsage(OnionMasq.getBytesReceived(), OnionMasq.getBytesSent());
+                }
+            }, 0, 1000);
         } catch (Exception e) {
             // Catch any exception
             OnionMasq.stop();
             e.printStackTrace();
+            timer.cancel();
+            VpnStatusObservable.resetDataUsage();
             VpnStatusObservable.update(ERROR);
             stopSelf();
         }

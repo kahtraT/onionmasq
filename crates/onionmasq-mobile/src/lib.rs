@@ -15,7 +15,6 @@ use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
-use onion_tunnel::BootstrapStatus;
 use onion_tunnel::OnionTunnel;
 use std::sync::Mutex;
 use tokio::runtime::Runtime;
