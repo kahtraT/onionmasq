@@ -3,9 +3,7 @@ use smoltcp::{
     socket::{TcpSocket, TcpSocketBuffer},
     wire::{IpProtocol, Ipv4Packet, TcpPacket},
 };
-#[cfg(feature = "very-verbose")]
-use tracing::trace;
-use tracing::{debug, info, warn};
+use tracing::{debug, trace, warn};
 
 use crate::device::Packet;
 
@@ -53,9 +51,12 @@ impl Parser {
                         let dst_addr = packet.dst_addr();
                         let dst_port = tcp_packet.dst_port();
 
-                        info!(
+                        trace!(
                             "New incoming TCP connection: {}:{} -> {}:{}",
-                            src_addr, src_port, dst_addr, dst_port
+                            src_addr,
+                            src_port,
+                            dst_addr,
+                            dst_port
                         );
 
                         assert!(!socket.is_open());

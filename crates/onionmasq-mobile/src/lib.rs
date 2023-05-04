@@ -26,6 +26,14 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 static ONIONMASQ_MOBILE_SINGLETON: OnceCell<OnionmasqMobile> = OnceCell::new();
 
+// We want to avoid logging detailed connection-level stuff in production builds to avoid
+// embarrassing privacy issues (note that the Android logcat is potentially readable by any
+// app with the required permissions!)
+#[cfg(feature = "verbose")]
+static LOG_FILTER: &str = "info,onionmasq_mobile=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug";
+#[cfg(not(feature = "verbose"))]
+static LOG_FILTER: &str = "info,onionmasq_mobile=debug";
+
 /// A wrapper to run and control `onion-tunnel` from Android.
 ///
 /// This `struct` is the main entrypoint for FFI interactions to and from the Android JNI interface.
@@ -60,12 +68,16 @@ impl OnionmasqMobile {
 
         // Set up logging via `tracing_android`:
         Subscriber::builder()
-            .with_env_filter("info,onionmasq_mobile=debug,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug")
+            .with_env_filter(LOG_FILTER)
             .finish()
             .with(tracing_android::layer("onionmasq").unwrap())
             .init();
 
         info!("Hello from Rust!");
+
+        if cfg!(feature = "verbose") {
+            warn!("Detailed debug logging enabled -- do not use in production builds!");
+        }
 
         // Make a tokio runtime.
         let rt = Runtime::new().context("couldn't create Tokio runtime")?;

@@ -208,6 +208,9 @@ public class StreamCapture {
                                 Log.w(TAG, "unhandled protocol: " + protocol);
                                 break;
                         }
+                        /*
+                        This level of logging is extremely spammy, not to mention bad for privacy,
+                        but it might be useful in future ~eta
                         if (sourceAddress != null) {
                             int uid = packetUtils.getUIDFrom(protocol, version, sourceAddress, destinationAddress);
                             String firstPackage = packetUtils.getPackageNameFromUID(uid);
@@ -215,6 +218,7 @@ public class StreamCapture {
                             LogObservable.getInstance().addLog(msg);
                             Log.v(TAG, msg);
                         }
+                         */
                         writeThrough(out, buffer, 0, r);
 
                     }

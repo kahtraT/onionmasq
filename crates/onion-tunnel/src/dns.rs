@@ -11,7 +11,7 @@ use smoltcp::{
     socket::{UdpPacketMetadata, UdpSocketBuffer},
     wire::IpAddress,
 };
-use tracing::{error, info, warn};
+use tracing::{info, trace, warn};
 
 use crate::socket::UdpSocket;
 
@@ -39,9 +39,10 @@ impl DnsCookies {
             return v4;
         }
 
-        info!(
+        trace!(
             "Added hostname cookie: {} -> {}",
-            self.next_v4_cookie, hostname
+            self.next_v4_cookie,
+            hostname
         );
         self.cookies
             .insert(self.next_v4_cookie.into(), hostname.clone());
@@ -142,11 +143,11 @@ impl DnsManager {
         let ret = dns_message_parser::Dns::decode(payload);
         match ret {
             Ok(p) => {
-                info!("DNS question: {}", p);
+                trace!("DNS question: {}", p);
                 self.build_answer(&p)
             }
             Err(e) => {
-                error!("Unable to parse DNS request: {}", e);
+                warn!("Unable to parse DNS request: {}", e);
                 None
             }
         }
