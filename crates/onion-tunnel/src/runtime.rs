@@ -16,7 +16,7 @@ use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
 
 use crate::accounting::BandwidthCounter;
 use crate::scaffolding::TunnelScaffolding;
-use tracing::{debug, info, warn};
+use tracing::{trace, warn};
 
 /// A custom Arti runtime for onion-tunnel.
 ///
@@ -65,18 +65,18 @@ impl<S: TunnelScaffolding> TcpProvider for OnionTunnelArtiTcpProvider<S> {
     type TcpListener = Unimplemented;
 
     async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::TcpStream> {
-        info!("New Arti TCP connection to {}", addr);
+        trace!("New Arti TCP connection to {}", addr);
         let socket = if addr.is_ipv4() {
             TcpSocket::new_v4()?
         } else {
             TcpSocket::new_v6()?
         };
         let fd = socket.as_raw_fd();
-        debug!("protecting fd {} for socket to {}", fd, addr);
+        trace!("protecting fd {} for socket to {}", fd, addr);
         self.scaffolding.protect(fd, addr)?;
         let inner = match socket.connect(*addr).await {
             Ok(x) => {
-                debug!("Arti connection to {} successful", addr);
+                trace!("Arti connection to {} successful", addr);
                 x
             }
             Err(e) => {

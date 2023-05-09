@@ -32,9 +32,10 @@ use smoltcp::{
 use std::collections::HashMap;
 use std::{
     collections::BTreeMap,
+    io,
     sync::{Arc, Mutex},
 };
-use tracing::{debug, error, info, trace, warn};
+use tracing::{debug, error, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
@@ -183,9 +184,11 @@ where
             }
         };
         let handle = socket.handle();
-        info!(
+        trace!(
             "socket {}: new proxied connection {}->{}, isolation {isolation:?}",
-            handle, source, dest
+            handle,
+            source,
+            dest
         );
         let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
@@ -201,12 +204,12 @@ where
         Ok(tokio::spawn(async move {
             match proxy.start().await {
                 Ok(_) => {
-                    info!("socket {}: connection closed", handle);
+                    trace!("socket {}: connection closed", handle);
                     socket.close();
                     scaff.on_socket_close(source, dest, None);
                 }
                 Err(e) => {
-                    warn!("socket {}: connection failed: {}", handle, e);
+                    trace!("socket {}: connection failed: {}", handle, e);
                     socket.abort();
                     scaff.on_socket_close(source, dest, Some(e));
                 }
@@ -230,7 +233,7 @@ where
         exit_receiver: Option<oneshot::Receiver<()>>,
         mut bootstrap_done_sender: Option<oneshot::Sender<()>>,
     ) -> TunnelResult<()> {
-        info!("Starting tunnel...");
+        debug!("Starting tunnel...");
         let tc = self.arti.clone();
         let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
 
@@ -320,7 +323,13 @@ where
                         }
                     }
                     Err(e) => {
-                        warn!("{}->{}: failed to proxy: {}", source, dest, e);
+                        trace!("{}->{}: failed to proxy: {}", source, dest, e);
+                        // TODO(eta): maybe this error type should be `TunnelError`
+                        self.scaffolding.on_socket_close(
+                            source,
+                            dest,
+                            Some(io::Error::new(io::ErrorKind::Other, e.to_string())),
+                        );
                     }
                 }
             }
@@ -359,13 +368,11 @@ where
                         .map_err(TunnelError::TunIo)?;
                 }
                 _ = &mut exit_receiver => {
-                    debug!("force closing: dns");
+                    debug!("Shutting down proxy due to exit receiver ({} handles)", proxy_handles.len());
                     dns_join_handle.abort();
                     for (_, task) in proxy_handles {
-                        debug!("force closing: proxy");
                         task.abort()
                     }
-                    // FIXME: we need to close arti as well
                     return Ok(());
                 }
                 bootstrap_ret = &mut bootstrap_task => {

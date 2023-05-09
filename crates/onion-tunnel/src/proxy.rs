@@ -10,7 +10,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tracing::info;
+use tracing::trace;
 
 use crate::dns::LockedDnsCookies;
 use crate::isolation::OnionIsolationKey;
@@ -167,7 +167,7 @@ where
             }
         };
 
-        info!("Initiating Arti connection to {:?}", tor_addr);
+        trace!("Initiating Arti connection to {:?}", tor_addr);
 
         let mut stream_prefs = StreamPrefs::new();
         // We might as well enable optimistic mode: by the time we get here, we've already syn-acked
@@ -199,7 +199,7 @@ where
             }
         };
 
-        info!("Got Arti stream for {:?}", tor_addr);
+        trace!("Got Arti stream for {:?}", tor_addr);
         self.scaffolding.on_established(ConnectionDetails {
             proxy_src: self.source,
             proxy_dst: self.dest,

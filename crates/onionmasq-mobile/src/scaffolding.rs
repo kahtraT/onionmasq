@@ -8,13 +8,13 @@ use std::io;
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, trace, warn};
 
 pub struct AndroidScaffolding;
 
 impl TunnelScaffolding for AndroidScaffolding {
     fn protect(&self, socket: RawFd, _: &SocketAddr) -> io::Result<()> {
-        info!("AndroidScaffolding::protect() for fd {}", socket);
+        debug!("AndroidScaffolding::protect() for fd {}", socket);
         let mobile = OnionmasqMobile::get();
 
         match mobile.call_jni_class_method::<jboolean>("protect", "(I)Z", &[JValue::Int(socket)]) {
@@ -37,7 +37,8 @@ impl TunnelScaffolding for AndroidScaffolding {
         Ok(())
     }
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<u64> {
-        debug!("isolate(): calling getConnectionOwnerUid(6, {src:?}, {dst:?})");
+        // NOTE: using trace level logging here to avoid exposing `src` and `dst` to logcat
+        trace!("isolate(): calling getConnectionOwnerUid(6, {src:?}, {dst:?})");
         let ret = get_connection_owner_uid(
             6, /* IPPROTO_TCP */
             src.addr.into(),
@@ -45,7 +46,7 @@ impl TunnelScaffolding for AndroidScaffolding {
             dst.addr.into(),
             dst.port.into(),
         );
-        debug!("isolate(): got uid of {}", ret);
+        trace!("isolate(): got uid of {}", ret);
         match u64::try_from(ret) {
             Ok(v) => Ok(v),
             Err(_) => Err(io::Error::new(

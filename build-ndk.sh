@@ -97,33 +97,40 @@ else
   RELEASEFLAG=
 fi
 
+if test -z "$VERBOSE"; then
+  FEATURES_FLAG=""
+else
+  echo "VERBOSE is set, building with more logging. DO NOT UPLOAD THE APK ANYWHERE."
+  FEATURES_FLAG="--features verbose"
+fi
+
 # Lint checking
 cargo fmt --check --package onionmasq-mobile || quit "Please fix your formatting"
 
 if test -z $1 || test $1 = armeabi-v7a; then
     echo "-- cross compiling to armv7-linux-androideabi (arm) --"
-    cargo ndk --target armv7-linux-androideabi build $RELEASEFLAG --lib
+    cargo ndk --target armv7-linux-androideabi build $RELEASEFLAG $FEATURES_FLAG --lib
     if [[ ! -f ${BUILD_DIR}/armeabi-v7a ]]; then mkdir -p $BUILD_DIR/armeabi-v7a; fi
     cp $CARGO_TARGET_DIR/armv7-linux-androideabi/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/armeabi-v7a
 fi
 
 if test -z $1 || test $1 = arm64-v8a; then
     echo "-- cross compiling to aarch64-linux-android (arm64) --"
-    cargo ndk --target aarch64-linux-android build $RELEASEFLAG --lib
+    cargo ndk --target aarch64-linux-android build $RELEASEFLAG $FEATURES_FLAG --lib
     if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
     cp $CARGO_TARGET_DIR/aarch64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/arm64-v8a
 fi
 
 if test -z $1 || test $1 = x86; then
     echo "-- cross compiling to i686-linux-android (x86) --"
-    cargo ndk --target i686-linux-android build $RELEASEFLAG --lib
+    cargo ndk --target i686-linux-android build $RELEASEFLAG $FEATURES_FLAG --lib
     if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
     cp $CARGO_TARGET_DIR/i686-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86
 fi
 
 if test -z $1 || test $1 = x86_64; then
     echo "-- cross compiling to x86_64-linux-android (x86_64) --"
-    cargo ndk --target x86_64-linux-android build $RELEASEFLAG --lib
+    cargo ndk --target x86_64-linux-android build $RELEASEFLAG $FEATURES_FLAG --lib
     if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
     cp $CARGO_TARGET_DIR/x86_64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86_64
 fi

@@ -41,6 +41,9 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
     `./build-ndk.sh`
     (you can specify x86, x86_64, armeabi-v7a and arm64-v8 if you want to build only particular targets and speed up the build)
 
+   If you want more detailed logging (for development only!), specify `VERBOSE=1 ./build_ndk.sh`. (This is disabled by
+   default to avoid sending potentially sensitive connection logs to the system logcat.)
+
 7. Create the onionmasq aar lib:
 
     `$ cd android/OnionmasqAndroid`
