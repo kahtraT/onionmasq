@@ -36,11 +36,11 @@ impl TunnelScaffolding for AndroidScaffolding {
         }
         Ok(())
     }
-    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<u64> {
+    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
         // NOTE: using trace level logging here to avoid exposing `src` and `dst` to logcat
-        trace!("isolate(): calling getConnectionOwnerUid(6, {src:?}, {dst:?})");
+        trace!("isolate(): calling getConnectionOwnerUid({ip_proto}, {src:?}, {dst:?})");
         let ret = get_connection_owner_uid(
-            6, /* IPPROTO_TCP */
+            ip_proto as i32,
             src.addr.into(),
             src.port.into(),
             dst.addr.into(),

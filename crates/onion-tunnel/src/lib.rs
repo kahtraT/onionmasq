@@ -30,11 +30,8 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::collections::HashMap;
-use std::{
-    collections::BTreeMap,
-    io,
-    sync::{Arc, Mutex},
-};
+use std::sync::Mutex;
+use std::{collections::BTreeMap, io, sync::Arc};
 use tracing::{debug, error, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
@@ -176,7 +173,7 @@ where
         source: IpEndpoint,
         dest: IpEndpoint,
     ) -> TunnelResult<JoinHandle<()>> {
-        let isolation = match self.scaffolding.isolate(source, dest) {
+        let isolation = match self.scaffolding.isolate(source, dest, 6) {
             Ok(v) => v,
             Err(e) => {
                 socket.abort();
@@ -219,7 +216,7 @@ where
 
     fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
         // Spawn the DNS manager service.
-        let mut dns_manager = DnsManager::new(self.iface.clone())?;
+        let mut dns_manager = DnsManager::new(self.iface.clone(), self.scaffolding.clone())?;
         self.dns_cookies = Some(dns_manager.cookies());
         Ok(tokio::spawn(async move { dns_manager.start().await }))
     }

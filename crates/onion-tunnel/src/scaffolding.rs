@@ -103,8 +103,8 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         Ok(())
     }
 
-    /// Return an 'isolation key' to be used for a new TCP connection between the provided
-    /// endpoints.
+    /// Return an 'isolation key' to be used for a new connection between the provided
+    /// endpoints. `ip_proto` is an IP protocol number (e.g. 6 for TCP)
     ///
     /// An isolation key is an arbitrary 64-bit unsigned integer. Connections with the same
     /// isolation key will be allowed to share Tor circuits (and will thus probably appear to
@@ -112,9 +112,10 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     /// with two different isolation keys do not share circuits.
     ///
     /// The default implementation returns 0 for all endpoint pairs.
-    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint) -> io::Result<u64> {
+    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
         let _ = src;
         let _ = dst;
+        let _ = ip_proto;
         Ok(0)
     }
 

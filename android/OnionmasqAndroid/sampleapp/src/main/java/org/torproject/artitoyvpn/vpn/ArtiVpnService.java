@@ -135,9 +135,9 @@ public class ArtiVpnService extends VpnService {
         builder.setSession("Arti dummy session");
         builder.addRoute("0.0.0.0", 0);
         builder.addRoute("::",0);
-        builder.addAddress("10.42.0.8", 16);
+        builder.addAddress("169.254.42.1", 16);
         builder.addAddress("fc00::", 7);
-        builder.addDnsServer("10.42.42.53");
+        builder.addDnsServer("169.254.42.53");
         builder.addDnsServer("fe80::53");
 
         builder.allowFamily(OsConstants.AF_INET);
