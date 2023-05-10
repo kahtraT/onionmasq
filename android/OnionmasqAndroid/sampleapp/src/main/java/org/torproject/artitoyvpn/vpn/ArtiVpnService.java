@@ -17,14 +17,12 @@ import android.system.OsConstants;
 import androidx.lifecycle.Observer;
 
 import org.torproject.artitoyvpn.R;
-import org.torproject.artitoyvpn.capture.StreamCapture;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.OnionmasqEvent;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
-import org.torproject.onionmasq.OnionMasqJni;
 import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.OnionMasq;
 
@@ -100,7 +98,6 @@ public class ArtiVpnService extends VpnService {
     public void onDestroy() {
         super.onDestroy();
         notificationManager.cancelNotifications();
-        StreamCapture.getInstance().closeIgnoreException();
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {
             VpnStatusObservable.update(STOPPED);
         }
@@ -120,7 +117,6 @@ public class ArtiVpnService extends VpnService {
     }
 
     private void closeFd() {
-        StreamCapture.getInstance().closeIgnoreException();
         try {
             if (fd != null)
                 fd.close();
@@ -153,10 +149,7 @@ public class ArtiVpnService extends VpnService {
     private void establishVpn() {
         try {
             Builder builder = prepareVpnProfile();
-            StreamCapture.initPacketUtils(getApplicationContext());
-            StreamCapture.setMTU(1500);
-            fd = StreamCapture.getInstance().getCapturedParcelFileDescriptor(builder.establish());
-            //fd = builder.establish();
+            ParcelFileDescriptor fd = builder.establish();
 
             logHelper.readLog();
             onionThread = new Thread(() -> {
