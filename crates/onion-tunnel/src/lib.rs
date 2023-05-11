@@ -351,6 +351,16 @@ where
                 .lock()
                 .unwrap()
                 .poll_delay(Instant::now())
+                .filter(|x| {
+                    if x.total_micros() == 0 {
+                        // We're allowed to ignore these, and smoltcp has a habit of locking up and
+                        // getting us to poll it forever, so how about we just don't?
+                        trace!("mainloop got a poll_delay of zero from smoltcp!");
+                        false
+                    } else {
+                        true
+                    }
+                })
                 .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
                 .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()));
 
