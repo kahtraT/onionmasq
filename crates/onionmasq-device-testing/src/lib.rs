@@ -234,17 +234,14 @@ pub struct AsyncDeviceRxToken<'a, const N: usize> {
 }
 
 impl<'a, const N: usize> phy::RxToken for AsyncDeviceRxToken<'a, N> {
-    fn consume<R, F>(mut self, _: Instant, f: F) -> smoltcp::Result<R>
+    fn consume<R, F>(mut self, f: F) -> R
     where
-        F: FnOnce(&mut [u8]) -> smoltcp::Result<R>,
+        F: FnOnce(&mut [u8]) -> R,
     {
         let ret = f(&mut self.grant);
         self.grant.release();
         self.sem.notify();
-        trace!(
-            "AsyncDevice: added one rx permit, ret = {:?}",
-            ret.as_ref().err()
-        );
+        trace!("AsyncDevice: added one rx permit");
         ret
     }
 }
@@ -256,27 +253,25 @@ pub struct AsyncDeviceTxToken<'a, const N: usize> {
 }
 
 impl<'a, const N: usize> phy::TxToken for AsyncDeviceTxToken<'a, N> {
-    fn consume<R, F>(mut self, _: Instant, len: usize, f: F) -> smoltcp::Result<R>
+    fn consume<R, F>(mut self, len: usize, f: F) -> R
     where
-        F: FnOnce(&mut [u8]) -> smoltcp::Result<R>,
+        F: FnOnce(&mut [u8]) -> R,
     {
         // note: smoltcp expects the buffer to be sized *exactly*
         let ret = f(&mut self.grant[..len]);
         self.grant.commit(len);
         self.sem.notify();
-        trace!(
-            "AsyncDevice: added one tx permit, ret = {:?}",
-            ret.as_ref().err()
-        );
+        trace!("AsyncDevice: added one tx permit");
         ret
     }
 }
 
-impl<'a, const N: usize> phy::Device<'a> for AsyncDevice<N> {
-    type RxToken = AsyncDeviceRxToken<'a, N>;
-    type TxToken = AsyncDeviceTxToken<'a, N>;
+impl<const N: usize> phy::Device for AsyncDevice<N> {
+    // ooh fancy GATs
+    type RxToken<'a> = AsyncDeviceRxToken<'a, N>;
+    type TxToken<'a> = AsyncDeviceTxToken<'a, N>;
 
-    fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
+    fn receive(&mut self, _: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
         if let Some(rx_grant) = self.rx_buffer.read() {
             if let Ok(tx_grant) = self.tx_buffer.grant(self.mtu) {
                 return Some((
@@ -294,7 +289,7 @@ impl<'a, const N: usize> phy::Device<'a> for AsyncDevice<N> {
         None
     }
 
-    fn transmit(&'a mut self) -> Option<Self::TxToken> {
+    fn transmit(&mut self, _: Instant) -> Option<Self::TxToken<'_>> {
         if let Ok(grant) = self.tx_buffer.grant(self.mtu) {
             Some(AsyncDeviceTxToken {
                 grant,

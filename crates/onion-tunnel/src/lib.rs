@@ -7,7 +7,6 @@ mod dns;
 pub mod errors;
 mod isolation;
 mod parser;
-mod pcap;
 mod proxy;
 mod runtime;
 mod scaffolding;
@@ -25,13 +24,14 @@ use onionmasq_device_testing::{AsyncDevice, PollableAsyncDevice};
 use proxy::ArtiProxy;
 use runtime::OnionTunnelArtiRuntime;
 use smoltcp::{
-    iface::{Interface, InterfaceBuilder, Routes},
+    iface::Interface,
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::collections::HashMap;
+use std::fs::File;
 use std::sync::Mutex;
-use std::{collections::BTreeMap, io, sync::Arc};
+use std::{io, sync::Arc};
 use tracing::{debug, error, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
@@ -39,36 +39,37 @@ use crate::{parser::Parser, socket::TcpSocket};
 
 use crate::errors::{TunnelError, TunnelResult};
 use crate::parser::ParseResult;
-use crate::pcap::OnionPcapSink;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
-use smoltcp::iface::SocketHandle;
+use rand::RngCore;
+use smoltcp::iface::{SocketHandle, SocketSet};
 use smoltcp::phy::{PcapMode, PcapWriter};
-use smoltcp::socket::{Socket, TcpState};
-use smoltcp::time::Instant;
+use smoltcp::socket::tcp::State as TcpState;
+use smoltcp::socket::Socket;
+use smoltcp::time::{Duration, Instant};
 pub use smoltcp::wire::IpEndpoint;
 use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
-pub type IFace = Arc<
-    Mutex<
-        Interface<
-            'static,
-            PcapWriter<VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>, OnionPcapSink>,
-        >,
-    >,
->;
+/// The type of the device smoltcp uses to send and receive packets.
+///
+/// Uses `VirtualDevice` so that we can inspect the packets before passing them on.
+type TunnelDevice = VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>;
 
-/// Poll the smoltcp interface to make progress on it.
-fn iface_poll(iface: &IFace) {
-    #[allow(clippy::unwrap_used)]
-    match iface.lock().unwrap().poll(Instant::now()) {
-        Ok(_) | Err(smoltcp::Error::Exhausted) => {}
-        Err(error) => {
-            debug!("smoltcp poll error: {}", error)
+/// A wrapper for the `TunnelDevice` that might wrap it in a `PcapWriter`, or not.
+enum TunnelDeviceWrapper {
+    Pcap(PcapWriter<TunnelDevice, File>),
+    Raw(TunnelDevice),
+}
+
+impl TunnelDeviceWrapper {
+    fn inner(&mut self) -> &mut TunnelDevice {
+        match self {
+            TunnelDeviceWrapper::Raw(ref mut d) => d,
+            TunnelDeviceWrapper::Pcap(ref mut d) => d.get_mut(),
         }
     }
 }
@@ -77,11 +78,20 @@ pub struct OnionTunnel<S = ()>
 where
     S: TunnelScaffolding,
 {
-    iface: IFace,
+    /// The smoltcp interface type.
+    interface: Interface,
+    /// The smoltcp socket set.
+    ///
+    /// This is wrapped inside a mutex to allow other tasks to send and receive on the sockets.
+    socket_set: Arc<Mutex<SocketSet<'static>>>,
+    /// The device smoltcp uses to send and receive packets.
+    device: TunnelDeviceWrapper,
+    /// The pollable async half of the `AsyncDevice`.
     pollable_adev: PollableAsyncDevice<AsyncTunTapInterface, ASYNC_DEVICE_BUFFER_SIZE>,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     dns_cookies: Option<LockedDnsCookies>,
     scaffolding: Arc<S>,
+    /// A `Notify` used to make the main loop do a poll.
     poll_notify: Arc<Notify>,
 }
 
@@ -106,28 +116,46 @@ where
             .create_unbootstrapped()
             .map_err(TunnelError::ArtiSetup)?;
 
-        // Create our iface.
-        let mut routes = Routes::new(BTreeMap::new());
-        routes
+        let mut device = VirtualDevice::new(adev);
+
+        let mut iface_config = smoltcp::iface::Config::new();
+        iface_config.random_seed = rand::thread_rng().next_u64();
+
+        let mut iface = Interface::new(iface_config, &mut device);
+
+        iface.set_any_ip(true);
+
+        // FIXME(eta): I think we just need to insert these to make packets flow, and they aren't
+        //             actually relevant for anything. This assumption should probably be checked.
+        #[allow(clippy::expect_used)]
+        iface
+            .routes_mut()
             .add_default_ipv4_route(Ipv4Address::new(0, 0, 0, 1))
-            .map_err(TunnelError::SmoltcpSetup)?;
+            .expect("smoltcp routing table full?");
 
-        let pcap_sink = OnionPcapSink::new(pcap_path).map_err(TunnelError::PcapSetup)?;
-        // FIXME(eta): The `PcapWriter` is used even if you don't write pcaps, which is a source of
-        //             unnecessary overhead!
-        let device = PcapWriter::new(VirtualDevice::new(adev), pcap_sink, PcapMode::Both);
+        iface.update_ip_addrs(|ip_addrs| {
+            #[allow(clippy::expect_used)]
+            ip_addrs
+                .push(IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0))
+                .expect("smoltcp IP address vector not big enough?")
+        });
 
-        let iface_builder = InterfaceBuilder::new(device, Vec::new())
-            .ip_addrs([IpCidr::new(IpAddress::v4(0, 0, 0, 1), 0)])
-            .routes(routes)
-            .any_ip(true);
+        let socket_set = Arc::new(Mutex::new(SocketSet::new(vec![])));
 
-        let iface = iface_builder.finalize();
-        let iface = Arc::new(Mutex::new(iface));
+        let device = match pcap_path {
+            Some(v) => {
+                let file = File::create(v).map_err(TunnelError::PcapSetup)?;
+                let pcap = PcapWriter::new(device, file, PcapMode::Both);
+                TunnelDeviceWrapper::Pcap(pcap)
+            }
+            None => TunnelDeviceWrapper::Raw(device),
+        };
 
         Ok(Self {
+            interface: iface,
+            device,
+            socket_set,
             arti,
-            iface,
             pollable_adev,
             dns_cookies: None,
             scaffolding,
@@ -218,13 +246,28 @@ where
 
     fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
         // Spawn the DNS manager service.
-        let mut dns_manager = DnsManager::new(
-            self.iface.clone(),
-            self.poll_notify.clone(),
-            self.scaffolding.clone(),
-        )?;
+        let mut dns_manager = DnsManager::new(self)?;
         self.dns_cookies = Some(dns_manager.cookies());
         Ok(tokio::spawn(async move { dns_manager.start().await }))
+    }
+
+    fn poll(&mut self) -> bool {
+        #[allow(clippy::unwrap_used)]
+        let mut socket_set = self.socket_set.lock().unwrap();
+        match self.device {
+            TunnelDeviceWrapper::Pcap(ref mut d) => {
+                self.interface.poll(Instant::now(), d, &mut socket_set)
+            }
+            TunnelDeviceWrapper::Raw(ref mut d) => {
+                self.interface.poll(Instant::now(), d, &mut socket_set)
+            }
+        }
+    }
+
+    fn poll_delay(&mut self) -> Option<Duration> {
+        #[allow(clippy::unwrap_used)]
+        let socket_set = self.socket_set.lock().unwrap();
+        self.interface.poll_delay(Instant::now(), &socket_set)
     }
 
     pub async fn start(&mut self) -> TunnelResult<()> {
@@ -256,24 +299,23 @@ where
 
         loop {
             // Do one poll to make sure we enqueue packets in the `VirtualDevice`'s queue.
-            iface_poll(&self.iface);
+            self.poll();
 
+            // Get all the enqueued packets, extract things that look like TCP SYN, and
+            // make `TcpSocket`s for those packets.
+            self.device.inner().inspect_packets(|packet| {
+                if let Some(tcp_socket) = Parser::parse(packet) {
+                    sockets.push(tcp_socket);
+                }
+            });
+
+            // Also, make sure we remove old sockets that are closed.
             {
                 #[allow(clippy::unwrap_used)]
-                let mut iface_locked = self.iface.lock().unwrap();
+                let mut socket_set = self.socket_set.lock().unwrap();
 
-                // Get all the enqueued packets, extract things that look like TCP SYN, and
-                // make `TcpSocket`s for those packets.
-                let device = iface_locked.device_mut().get_mut();
-                device.inspect_packets(|packet| {
-                    if let Some(tcp_socket) = Parser::parse(packet) {
-                        sockets.push(tcp_socket);
-                    }
-                });
-
-                // Also, make sure we remove old sockets that are closed.
-                let handles_to_remove = iface_locked
-                    .sockets()
+                let handles_to_remove = socket_set
+                    .iter()
                     .filter_map(|(h, s)| {
                         if let Socket::Tcp(tsock) = s {
                             if tsock.state() == TcpState::Closed {
@@ -299,7 +341,7 @@ where
                     .collect::<Vec<_>>();
 
                 for hdl in handles_to_remove {
-                    iface_locked.remove_socket(hdl);
+                    socket_set.remove(hdl);
                 }
             }
 
@@ -311,7 +353,7 @@ where
                 socket,
             } in sockets.drain(..)
             {
-                let socket = TcpSocket::new(self.iface.clone(), self.poll_notify.clone(), socket);
+                let socket = TcpSocket::new(self, socket);
                 let handle = socket.handle();
                 match self.proxy(socket, source, dest) {
                     Ok(v) => {
@@ -339,33 +381,24 @@ where
 
             // Now we've registered the sockets, we can let smoltcp have the packets we just
             // looked at.
-            #[allow(clippy::unwrap_used)]
-            self.iface
-                .lock()
-                .unwrap()
-                .device_mut()
-                .get_mut()
-                .done_inspecting();
-            iface_poll(&self.iface);
+            self.device.inner().done_inspecting();
 
-            #[allow(clippy::unwrap_used)]
-            let poll_delay = self
-                .iface
-                .lock()
-                .unwrap()
-                .poll_delay(Instant::now())
-                .filter(|x| {
-                    if x.total_micros() == 0 {
-                        // We're allowed to ignore these, and smoltcp has a habit of locking up and
-                        // getting us to poll it forever, so how about we just don't?
-                        trace!("mainloop got a poll_delay of zero from smoltcp!");
-                        false
-                    } else {
-                        true
-                    }
-                })
-                .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
-                .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()));
+            self.poll();
+
+            let poll_delay = if self.device.inner().check_exhausted() {
+                // Our device's transmit buffer is full, so there's no point in asking smoltcp
+                // for a poll delay -- we need to wait for the buffer to clear first.
+                //
+                // If we don't check this, we can get into really sad situations where smoltcp
+                // has data to send -- so will always return 0 -- but there's no point in polling
+                // again until the AsyncDevice shifts some packets around (if we do, we just burn
+                // CPU, which isn't ideal on a mobile device...)
+                Either::Right(futures::future::pending::<()>())
+            } else {
+                self.poll_delay()
+                    .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
+                    .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()))
+            };
 
             tokio::select! {
                 _ = poll_delay => {

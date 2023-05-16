@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 
-use crate::errors::{TunnelError, TunnelResult};
+use crate::errors::TunnelResult;
 use bimap::BiMap;
 use bytes::Bytes;
 use dns_message_parser::question::QType;
@@ -12,18 +12,16 @@ use dns_message_parser::rr::RR;
 use dns_message_parser::RCode;
 use futures::stream::StreamExt;
 use rand::RngCore;
+use smoltcp::socket::udp;
 use smoltcp::wire::IpEndpoint;
 use smoltcp::{
-    socket::{UdpPacketMetadata, UdpSocketBuffer},
-    wire::IpAddress,
-    wire::Ipv4Address,
-    wire::Ipv6Address,
+    socket::udp::PacketBuffer as UdpSocketBuffer, socket::udp::PacketMetadata as UdpPacketMetadata,
+    wire::IpAddress, wire::Ipv4Address, wire::Ipv6Address,
 };
-use tokio::sync::Notify;
 use tracing::{info, trace, warn};
 
 use crate::socket::UdpSocket;
-use crate::TunnelScaffolding;
+use crate::{OnionTunnel, TunnelScaffolding};
 
 pub(crate) type LockedDnsCookies = Arc<Mutex<DnsCookies>>;
 
@@ -86,7 +84,6 @@ impl IsolatedCookies {
         match addr {
             IpAddress::Ipv4(a) => self.map_v4.get_by_left(a).cloned(),
             IpAddress::Ipv6(a) => self.map_v6.get_by_left(a).cloned(),
-            _ => None,
         }
     }
 }
@@ -144,33 +141,26 @@ where
     /// Uses the fe80::/10 link-local block.
     const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 53);
 
-    pub fn new(iface: crate::IFace, notify: Arc<Notify>, scaff: Arc<S>) -> TunnelResult<Self> {
+    pub fn new(tunnel: &OnionTunnel<S>) -> TunnelResult<Self> {
         Ok(Self {
-            listener_udp_v4: Self::new_udp_listener(
-                &iface,
-                notify.clone(),
-                Self::V4_ADDRESS.into(),
-            )?,
-            listener_udp_v6: Self::new_udp_listener(&iface, notify, Self::V6_ADDRESS.into())?,
+            listener_udp_v4: Self::new_udp_listener(tunnel, Self::V4_ADDRESS.into())?,
+            listener_udp_v6: Self::new_udp_listener(tunnel, Self::V6_ADDRESS.into())?,
             cookies: Arc::new(Mutex::new(DnsCookies::new())),
-            scaffolding: scaff,
+            scaffolding: tunnel.scaffolding.clone(),
         })
     }
 
-    fn new_udp_listener(
-        iface: &crate::IFace,
-        notify: Arc<Notify>,
-        bind_addr: IpAddress,
-    ) -> TunnelResult<UdpSocket> {
+    fn new_udp_listener(tunnel: &OnionTunnel<S>, bind_addr: IpAddress) -> TunnelResult<UdpSocket> {
         let rx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
 
-        let socket = smoltcp::socket::UdpSocket::new(rx_buffer, tx_buffer);
+        let socket = udp::Socket::new(rx_buffer, tx_buffer);
 
-        let mut listener = UdpSocket::new(iface.clone(), notify, socket);
+        let mut listener = UdpSocket::new(tunnel, socket);
+        #[allow(clippy::expect_used)]
         listener
             .bind(bind_addr, 53)
-            .map_err(TunnelError::SmoltcpSetup)?;
+            .expect("bind error when creating DNS listener?");
 
         Ok(listener)
     }
@@ -308,7 +298,7 @@ where
                             match reply.encode() {
                                 Ok(v) => {
                                     if let Err(e) = self.listener_udp_v4.send(&v, endpoint) {
-                                        warn!("Failed to send DNS reply: {e}");
+                                        warn!("Failed to send DNS reply: {e:?}");
                                     }
                                 },
                                 Err(e) => warn!("Failed to encode DNS reply: {e}")
@@ -323,7 +313,7 @@ where
                             match reply.encode() {
                                 Ok(v) => {
                                     if let Err(e) = self.listener_udp_v6.send(&v, endpoint) {
-                                        warn!("Failed to send DNS reply: {e}");
+                                        warn!("Failed to send DNS reply: {e:?}");
                                     }
                                 },
                                 Err(e) => warn!("Failed to encode DNS reply: {e}")

@@ -23,11 +23,12 @@ pub struct VirtualDevice<D> {
     unprocessed: VecDeque<Packet>,
     processed: VecDeque<Packet>,
     processed_usable: bool,
+    transmit_exhausted: bool,
 }
 
-impl<'a, D> VirtualDevice<D>
+impl<D> VirtualDevice<D>
 where
-    D: for<'d> Device<'d>,
+    D: Device,
 {
     /// Wrap an existing `smoltcp::phy::Device`.
     pub fn new(device: D) -> Self {
@@ -36,6 +37,7 @@ where
             unprocessed: VecDeque::new(),
             processed: VecDeque::new(),
             processed_usable: false,
+            transmit_exhausted: false,
         }
     }
 
@@ -62,23 +64,28 @@ where
         self.processed_usable = true;
     }
 
+    /// Check whether the underlying device signaled buffer exhaustion the last time we tried to
+    /// write to it.
+    pub fn check_exhausted(&self) -> bool {
+        self.transmit_exhausted
+    }
+
     /// Move packets into the unprocessed queue.
     #[allow(clippy::type_complexity)]
     fn queue(
-        &'a mut self,
+        &mut self,
     ) -> Option<(
-        <VirtualDevice<D> as Device<'a>>::RxToken,
-        <VirtualDevice<D> as Device<'a>>::TxToken,
-    )> {
+        <VirtualDevice<D> as Device>::RxToken<'_>,
+        <VirtualDevice<D> as Device>::TxToken<'_>,
+    )>
+    where
+        for<'a> D: 'a,
+    {
         // We receive packets from our internal device and discard the Tx-token since we can
         // regenerate that from the transmit() method later.
-        while let Some((rx_token, _tx_token)) = self.device.receive() {
-            // We consume the Rx-token to extract the packet content for inspection. The call to
-            // unwrap() should be safe here since we return Ok(...) explicitly.
-            #[allow(clippy::unwrap_used)]
-            let packet = rx_token
-                .consume(Instant::now(), |packet| Ok(Packet::from(packet)))
-                .unwrap();
+        while let Some((rx_token, _tx_token)) = self.device.receive(Instant::now()) {
+            // We consume the Rx-token to extract the packet content for inspection.
+            let packet = rx_token.consume(|packet| Packet::from(packet));
 
             // Append the packet to our queue.
             self.unprocessed.push_back(packet);
@@ -89,12 +96,15 @@ where
     /// Yield packets from our processed queue.
     #[allow(clippy::type_complexity)]
     fn forward(
-        &'a mut self,
+        &mut self,
     ) -> Option<(
-        <VirtualDevice<D> as Device<'a>>::RxToken,
-        <VirtualDevice<D> as Device<'a>>::TxToken,
-    )> {
-        if let Some(device_tx_token) = self.device.transmit() {
+        <VirtualDevice<D> as Device>::RxToken<'_>,
+        <VirtualDevice<D> as Device>::TxToken<'_>,
+    )>
+    where
+        for<'a> D: 'a,
+    {
+        if let Some(device_tx_token) = self.device.transmit(Instant::now()) {
             self.processed.pop_front().map(|packet| {
                 let rx_token = RxToken { packet };
                 let tx_token = TxToken {
@@ -114,9 +124,9 @@ pub struct RxToken {
 }
 
 impl smoltcp::phy::RxToken for RxToken {
-    fn consume<R, F>(mut self, _timestamp: Instant, f: F) -> smoltcp::Result<R>
+    fn consume<R, F>(mut self, f: F) -> R
     where
-        F: FnOnce(&mut [u8]) -> smoltcp::Result<R>,
+        F: FnOnce(&mut [u8]) -> R,
     {
         f(&mut self.packet)
     }
@@ -127,22 +137,22 @@ pub struct TxToken<Tx: smoltcp::phy::TxToken> {
 }
 
 impl<Tx: smoltcp::phy::TxToken> smoltcp::phy::TxToken for TxToken<Tx> {
-    fn consume<R, F>(self, timestamp: Instant, len: usize, f: F) -> smoltcp::Result<R>
+    fn consume<R, F>(self, len: usize, f: F) -> R
     where
-        F: FnOnce(&mut [u8]) -> smoltcp::Result<R>,
+        F: FnOnce(&mut [u8]) -> R,
     {
-        self.lower.consume(timestamp, len, f)
+        self.lower.consume(len, f)
     }
 }
 
-impl<'a, D> Device<'a> for VirtualDevice<D>
+impl<D> Device for VirtualDevice<D>
 where
-    D: for<'d> Device<'d>,
+    D: Device + 'static,
 {
-    type RxToken = RxToken;
-    type TxToken = TxToken<<D as Device<'a>>::TxToken>;
+    type RxToken<'a> = RxToken;
+    type TxToken<'a> = TxToken<<D as Device>::TxToken<'a>>;
 
-    fn receive(&'a mut self) -> Option<(Self::RxToken, Self::TxToken)> {
+    fn receive(&mut self, _: Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
         if !self.processed.is_empty() && self.processed_usable {
             self.forward()
         } else {
@@ -150,8 +160,10 @@ where
         }
     }
 
-    fn transmit(&'a mut self) -> Option<Self::TxToken> {
-        self.device.transmit().map(|lower| TxToken { lower })
+    fn transmit(&mut self, i: Instant) -> Option<Self::TxToken<'_>> {
+        let ret = self.device.transmit(i).map(|lower| TxToken { lower });
+        self.transmit_exhausted = ret.is_none();
+        ret
     }
 
     fn capabilities(&self) -> DeviceCapabilities {

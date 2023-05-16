@@ -3,7 +3,8 @@ use smoltcp::wire::{
     Ipv6OptionRepr, Ipv6Packet,
 };
 use smoltcp::{
-    socket::{TcpSocket, TcpSocketBuffer},
+    socket::tcp::Socket as TcpSocket,
+    socket::tcp::SocketBuffer as TcpSocketBuffer,
     wire::{IpProtocol, Ipv4Packet, TcpPacket},
 };
 use tracing::{debug, trace, warn};
@@ -69,7 +70,7 @@ impl Parser {
                     if let Err(e) = socket.listen((dst_addr, dst_port)) {
                         // This is either because it's unaddressable or already open. Either way,
                         // it's not a serious problem.
-                        warn!("Failed to create listening socket: {}", e);
+                        warn!("Failed to create listening socket: {e:?}");
                     }
                     return Some(ParseResult {
                         source: IpEndpoint {
@@ -105,7 +106,7 @@ impl Parser {
                 (
                     IpAddress::Ipv4(pkt.src_addr()),
                     IpAddress::Ipv4(pkt.dst_addr()),
-                    pkt.protocol(),
+                    pkt.next_header(),
                     pkt.payload(),
                 )
             }

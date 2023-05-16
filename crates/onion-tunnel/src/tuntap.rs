@@ -125,7 +125,6 @@ impl AsyncRead for AsyncTunTapInterface {
                             // Huh, that's weird. Despite the `poll_read_ready` saying we could
                             // read, we got a WouldBlock error.
                             // Retry the poll, I guess.
-                            // trace!("tokio event loop disagreed with fd in AsyncTunTapInterface::poll_read");
                             continue;
                         }
                     }
@@ -158,7 +157,6 @@ impl AsyncWrite for AsyncTunTapInterface {
                             // Huh, that's weird. Despite the `poll_write_ready` saying we could
                             // read, we got a WouldBlock error.
                             // Retry the poll, I guess.
-                            // trace!("tokio event loop disagreed with fd in AsyncTunTapInterface::poll_write");
                             continue;
                         }
                     }
