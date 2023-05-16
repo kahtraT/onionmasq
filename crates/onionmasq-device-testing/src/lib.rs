@@ -59,9 +59,8 @@ pub struct PollableAsyncDevice<T, const N: usize> {
     // FIXME(eta): this is far from ideal but I am fed up with pinning and just want it to work
     inner: Pin<Box<T>>,
     rx_buffer: FrameProducer<'static, N>,
-    rx_notifier: NotificationReceiver,
     tx_buffer: FrameConsumer<'static, N>,
-    tx_notifier: NotificationReceiver,
+    notifier: NotificationReceiver,
     mtu: usize,
     broken: bool,
     _bbs: Pin<Arc<BufferBackingStore<N>>>,
@@ -74,7 +73,6 @@ where
     type Item = Result<(), io::Error>;
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        trace!("PollableAsyncDevice::poll_next called");
         let this = self.get_mut();
 
         if this.broken {
@@ -86,55 +84,46 @@ where
         // the calling code that it should prod the smoltcp stack.
         let mut did_something = false;
 
-        // Copy packets from the transmit buffer into `inner`.
-        // (But don't bother if nobody's touched our notifier to say there are packets.)
-        if this
-            .tx_notifier
+        // We check for notifications for the sole purpose of making sure we get woken up when the
+        // corresponding device pulls from or pushes to one of the buffers.
+        this.notifier
             .check_for_notifications(cx)
-            .map_err(|_| io::Error::new(io::ErrorKind::Other, "AsyncDevice dropped"))?
-        {
-            while let Some(pkt) = this.tx_buffer.read() {
-                trace!("PollableAsyncDevice: attempting transmit");
-                match this.inner.as_mut().poll_write(cx, &pkt) {
-                    Poll::Ready(Ok(n)) => {
-                        if n != pkt.len() {
-                            // That's not supposed to happen: we assume our underlying writer won't
-                            // try to split packet writes!
-                            this.broken = true;
-                            trace!("PollableAsyncDevice: nonconformant writer!");
-                            return Poll::Ready(Some(Err(io::Error::new(io::ErrorKind::Other, format!("PollableAsyncDevice's writer wrote only {} bytes of a {} packet in one go", n, pkt.len())))));
-                        }
-                        // We wrote a packet. Release it to mark it done, and loop to get another.
-                        pkt.release();
-                        trace!("PollableAsyncDevice: transmitted packet of len {}", n);
-                        did_something = true;
-                    }
-                    Poll::Ready(Err(e)) => {
-                        // Encountered an I/O error!
+            .map_err(|_| io::Error::new(io::ErrorKind::Other, "AsyncDevice dropped"))?;
+
+        // Copy packets from the transmit buffer into `inner`.
+        while let Some(pkt) = this.tx_buffer.read() {
+            assert!(pkt.len() <= this.mtu);
+            match this.inner.as_mut().poll_write(cx, &pkt) {
+                Poll::Ready(Ok(n)) => {
+                    if n != pkt.len() {
+                        // That's not supposed to happen: we assume our underlying writer won't
+                        // try to split packet writes!
                         this.broken = true;
-                        trace!("PollableAsyncDevice: I/O error on write: {}", e);
-                        return Poll::Ready(Some(Err(e)));
+                        trace!("PollableAsyncDevice: nonconformant writer!");
+                        return Poll::Ready(Some(Err(io::Error::new(io::ErrorKind::Other, format!("PollableAsyncDevice's writer wrote only {} bytes of a {} packet in one go", n, pkt.len())))));
                     }
-                    Poll::Pending => {
-                        // Not ready to write yet. That's fine; don't release the packet, and break
-                        // out, since we aren't going to be able to write any more.
-                        break;
-                    }
+                    // We wrote a packet. Release it to mark it done, and loop to get another.
+                    pkt.release();
+                    trace!("PollableAsyncDevice: transmitted packet of len {}", n);
+                    did_something = true;
+                }
+                Poll::Ready(Err(e)) => {
+                    // Encountered an I/O error!
+                    this.broken = true;
+                    trace!("PollableAsyncDevice: I/O error on write: {}", e);
+                    return Poll::Ready(Some(Err(e)));
+                }
+                Poll::Pending => {
+                    // Not ready to write yet. That's fine; don't release the packet, and break
+                    // out, since we aren't going to be able to write any more.
+                    break;
                 }
             }
         }
 
         // Move bytes from `inner` into the receive buffer, by trying to reserve a spot in the
         // buffer, and then doing a read.
-        //
-        // We check for notifications for the sole purpose of making sure we get notified when the
-        // corresponding device pulls from the buffer.
-        this.rx_notifier
-            .check_for_notifications(cx)
-            .map_err(|_| io::Error::new(io::ErrorKind::Other, "AsyncDevice dropped"))?;
-
         if let Ok(mut grant) = this.rx_buffer.grant(this.mtu) {
-            trace!("PollableAsyncDevice: attempting read");
             assert_eq!(grant.len(), this.mtu);
             let mut readbuf = ReadBuf::new(&mut grant);
             match this.inner.as_mut().poll_read(cx, &mut readbuf) {
@@ -158,6 +147,7 @@ where
             // You'd think this is Lisp with the amount of parens!
             Poll::Ready(Some(Ok(())))
         } else {
+            trace!("PollableAsyncDevice: all attempts pending");
             Poll::Pending
         }
     }
@@ -169,9 +159,8 @@ where
 /// and the [`PollableAsyncDevice`].
 pub struct AsyncDevice<const N: usize> {
     tx_buffer: FrameProducer<'static, N>,
-    tx_sem: NotificationSender,
     rx_buffer: FrameConsumer<'static, N>,
-    rx_sem: NotificationSender,
+    sem: NotificationSender,
     medium: Medium,
     mtu: usize,
     _bbs: Pin<Arc<BufferBackingStore<N>>>,
@@ -215,14 +204,12 @@ impl<const N: usize> AsyncDevice<N> {
         let (txb, rxb, bbs) = unsafe { BufferBackingStore::new() };
         let (txb_p, txb_c) = txb.try_split_framed().unwrap();
         let (rxb_p, rxb_c) = rxb.try_split_framed().unwrap();
-        let (tx_sem_tx, tx_sem_rx) = NotificationSender::new_pair();
-        let (rx_sem_tx, rx_sem_rx) = NotificationSender::new_pair();
+        let (sem_tx, sem_rx) = NotificationSender::new_pair();
         (
             Self {
                 tx_buffer: txb_p,
-                tx_sem: tx_sem_tx,
                 rx_buffer: rxb_c,
-                rx_sem: rx_sem_tx,
+                sem: sem_tx,
                 medium,
                 mtu,
                 _bbs: bbs.clone(),
@@ -230,9 +217,8 @@ impl<const N: usize> AsyncDevice<N> {
             PollableAsyncDevice {
                 inner: Box::pin(rw),
                 rx_buffer: rxb_p,
-                rx_notifier: rx_sem_rx,
+                notifier: sem_rx,
                 tx_buffer: txb_c,
-                tx_notifier: tx_sem_rx,
                 mtu,
                 broken: false,
                 _bbs: bbs,
@@ -296,11 +282,11 @@ impl<'a, const N: usize> phy::Device<'a> for AsyncDevice<N> {
                 return Some((
                     AsyncDeviceRxToken {
                         grant: rx_grant,
-                        sem: &self.rx_sem,
+                        sem: &self.sem,
                     },
                     AsyncDeviceTxToken {
                         grant: tx_grant,
-                        sem: &self.tx_sem,
+                        sem: &self.sem,
                     },
                 ));
             }
@@ -312,7 +298,7 @@ impl<'a, const N: usize> phy::Device<'a> for AsyncDevice<N> {
         if let Ok(grant) = self.tx_buffer.grant(self.mtu) {
             Some(AsyncDeviceTxToken {
                 grant,
-                sem: &self.tx_sem,
+                sem: &self.sem,
             })
         } else {
             None
