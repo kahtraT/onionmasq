@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::{
     pin::Pin,
     task::{Context, Poll},
@@ -7,32 +8,34 @@ use bytes::Bytes;
 use futures::Stream;
 use smoltcp::{iface::SocketHandle, wire::IpEndpoint};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::Notify;
 
-use crate::{iface_poll, IFace};
+use crate::IFace;
 
 /// A wrapper for a `smoltcp` `TcpSocket`.
-///
-/// # Cloning
-///
-/// Cloning this type results in another handle to the same underlying socket. Care should be taken
-/// around use of the `release()` method to avoid panicking.
 #[derive(Clone)]
 pub struct TcpSocket {
     handle: SocketHandle,
     iface: IFace,
+    notify: Arc<Notify>,
 }
 
 /// A wrapper for a `smoltcp` `UdpSocket`.
 pub struct UdpSocket {
     handle: SocketHandle,
     iface: IFace,
+    notify: Arc<Notify>,
 }
 
 impl UdpSocket {
-    pub fn new(iface: IFace, s: smoltcp::socket::UdpSocket<'static>) -> Self {
+    pub fn new(iface: IFace, notify: Arc<Notify>, s: smoltcp::socket::UdpSocket<'static>) -> Self {
         #[allow(clippy::unwrap_used)]
         let handle = iface.lock().unwrap().add_socket(s);
-        Self { handle, iface }
+        Self {
+            handle,
+            notify,
+            iface,
+        }
     }
 
     fn with<R>(&mut self, f: impl FnOnce(&mut smoltcp::socket::UdpSocket) -> R) -> R {
@@ -54,7 +57,7 @@ impl UdpSocket {
 
     pub fn send(&mut self, payload: &[u8], endpoint: IpEndpoint) -> Result<(), smoltcp::Error> {
         let ret = self.with(|s| s.send_slice(payload, endpoint));
-        iface_poll(&self.iface);
+        self.notify.notify_one();
         ret
     }
 }
@@ -89,10 +92,18 @@ impl TcpSocket {
     /// Create a socket wrapper by registering the provided `socket` with the provided interface.
     ///
     /// `notify` is used to make the main loop poll `smoltcp` after sending some packets.
-    pub fn new(iface: IFace, socket: smoltcp::socket::TcpSocket<'static>) -> Self {
+    pub fn new(
+        iface: IFace,
+        notify: Arc<Notify>,
+        socket: smoltcp::socket::TcpSocket<'static>,
+    ) -> Self {
         #[allow(clippy::unwrap_used)]
         let handle = iface.lock().unwrap().add_socket(socket);
-        Self { handle, iface }
+        Self {
+            handle,
+            notify,
+            iface,
+        }
     }
 
     /// Get the `smoltcp` `SocketHandle` for this socket wrapper.
@@ -129,13 +140,13 @@ impl TcpSocket {
     /// Close the socket.
     pub fn close(&self) {
         self.with(|s| s.close());
-        iface_poll(&self.iface);
+        self.notify.notify_one();
     }
 
     /// Abort the socket, sending a reset packet if necessary.
     pub fn abort(&self) {
         self.with(|s| s.abort());
-        iface_poll(&self.iface);
+        self.notify.notify_one();
     }
 }
 
@@ -234,7 +245,7 @@ impl AsyncWrite for TcpSocket {
         });
         if p.is_ready() {
             // We need to poll in order to process the ingress packets.
-            iface_poll(&self.iface);
+            self.notify.notify_one();
         }
         p
     }

@@ -48,7 +48,7 @@ use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::{Socket, TcpState};
 use smoltcp::time::Instant;
 pub use smoltcp::wire::IpEndpoint;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
@@ -63,7 +63,7 @@ pub type IFace = Arc<
 >;
 
 /// Poll the smoltcp interface to make progress on it.
-pub fn iface_poll(iface: &IFace) {
+fn iface_poll(iface: &IFace) {
     #[allow(clippy::unwrap_used)]
     match iface.lock().unwrap().poll(Instant::now()) {
         Ok(_) | Err(smoltcp::Error::Exhausted) => {}
@@ -82,6 +82,7 @@ where
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     dns_cookies: Option<LockedDnsCookies>,
     scaffolding: Arc<S>,
+    poll_notify: Arc<Notify>,
 }
 
 impl<S> OnionTunnel<S>
@@ -130,6 +131,7 @@ where
             pollable_adev,
             dns_cookies: None,
             scaffolding,
+            poll_notify: Arc::new(Notify::new()),
         })
     }
 
@@ -216,7 +218,11 @@ where
 
     fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
         // Spawn the DNS manager service.
-        let mut dns_manager = DnsManager::new(self.iface.clone(), self.scaffolding.clone())?;
+        let mut dns_manager = DnsManager::new(
+            self.iface.clone(),
+            self.poll_notify.clone(),
+            self.scaffolding.clone(),
+        )?;
         self.dns_cookies = Some(dns_manager.cookies());
         Ok(tokio::spawn(async move { dns_manager.start().await }))
     }
@@ -305,7 +311,7 @@ where
                 socket,
             } in sockets.drain(..)
             {
-                let socket = TcpSocket::new(self.iface.clone(), socket);
+                let socket = TcpSocket::new(self.iface.clone(), self.poll_notify.clone(), socket);
                 let handle = socket.handle();
                 match self.proxy(socket, source, dest) {
                     Ok(v) => {
@@ -364,6 +370,9 @@ where
             tokio::select! {
                 _ = poll_delay => {
                     // poll delay elapsed
+                }
+                _ = self.poll_notify.notified() => {
+                    // some other task wanted us to do a poll
                 }
                 res = self.pollable_adev.next() => {
                     // PollableAsyncDevice did something; check for an I/O error.

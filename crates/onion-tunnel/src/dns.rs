@@ -19,6 +19,7 @@ use smoltcp::{
     wire::Ipv4Address,
     wire::Ipv6Address,
 };
+use tokio::sync::Notify;
 use tracing::{info, trace, warn};
 
 use crate::socket::UdpSocket;
@@ -143,22 +144,30 @@ where
     /// Uses the fe80::/10 link-local block.
     const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 53);
 
-    pub fn new(iface: crate::IFace, scaff: Arc<S>) -> TunnelResult<Self> {
+    pub fn new(iface: crate::IFace, notify: Arc<Notify>, scaff: Arc<S>) -> TunnelResult<Self> {
         Ok(Self {
-            listener_udp_v4: Self::new_udp_listener(&iface, Self::V4_ADDRESS.into())?,
-            listener_udp_v6: Self::new_udp_listener(&iface, Self::V6_ADDRESS.into())?,
+            listener_udp_v4: Self::new_udp_listener(
+                &iface,
+                notify.clone(),
+                Self::V4_ADDRESS.into(),
+            )?,
+            listener_udp_v6: Self::new_udp_listener(&iface, notify, Self::V6_ADDRESS.into())?,
             cookies: Arc::new(Mutex::new(DnsCookies::new())),
             scaffolding: scaff,
         })
     }
 
-    fn new_udp_listener(iface: &crate::IFace, bind_addr: IpAddress) -> TunnelResult<UdpSocket> {
+    fn new_udp_listener(
+        iface: &crate::IFace,
+        notify: Arc<Notify>,
+        bind_addr: IpAddress,
+    ) -> TunnelResult<UdpSocket> {
         let rx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
 
         let socket = smoltcp::socket::UdpSocket::new(rx_buffer, tx_buffer);
 
-        let mut listener = UdpSocket::new(iface.clone(), socket);
+        let mut listener = UdpSocket::new(iface.clone(), notify, socket);
         listener
             .bind(bind_addr, 53)
             .map_err(TunnelError::SmoltcpSetup)?;
