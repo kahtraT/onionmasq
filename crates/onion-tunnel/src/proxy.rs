@@ -1,7 +1,7 @@
 use arti_client::TorAddr;
 use arti_client::TorClient;
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
-use smoltcp::wire::IpEndpoint;
+use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::future::Future;
 use std::io;
 use std::io::{Error, ErrorKind};
@@ -111,7 +111,7 @@ where
     }
 }
 
-pub struct ArtiProxy<S: TunnelScaffolding> {
+pub(crate) struct ArtiProxy<S: TunnelScaffolding> {
     socket: TcpSocket,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     cookies: LockedDnsCookies,
@@ -125,7 +125,7 @@ impl<S> ArtiProxy<S>
 where
     S: TunnelScaffolding,
 {
-    pub fn new(
+    pub(crate) fn new(
         socket: TcpSocket,
         arti: TorClient<OnionTunnelArtiRuntime<S>>,
         cookies: LockedDnsCookies,
@@ -150,9 +150,15 @@ where
         let tor_addr;
 
         #[allow(clippy::unwrap_used)]
-        if let Some(hostname) = self.cookies.lock().unwrap().get(&dest.addr) {
-            tor_addr = TorAddr::from((hostname.clone(), dest.port));
+        if let Some(hostname) = self
+            .cookies
+            .lock()
+            .unwrap()
+            .get(self.isolation_key, &dest.addr)
+        {
+            tor_addr = TorAddr::from((hostname, dest.port));
         } else {
+            // FIXME(eta): This should reset the connection if we *should* have a cookie, but don't.
             let ip_addr: IpAddr = dest.addr.into();
             tor_addr = (ip_addr, dest.port).into_tor_addr_dangerously();
         }
@@ -175,6 +181,22 @@ where
         // have to do synack-then-RST).
         // In the happy path case, this might even reduce connection time.
         stream_prefs.optimistic();
+
+        // Make the connection prefer the appropriate address family for the kind of address we were
+        // given.
+        // FIXME(eta): It would be great to make this ipv6_only() etc. However:
+        //             - Arti doesn't actually seem to honour this yet(?)
+        //             - This will break Happy Eyeballs horrifically since the connection will
+        //               succeed and then get instantly reset
+        match dest.addr {
+            IpAddress::Ipv4(_) => {
+                stream_prefs.ipv4_preferred();
+            }
+            IpAddress::Ipv6(_) => {
+                stream_prefs.ipv6_preferred();
+            }
+            _ => {}
+        }
 
         // Isolate with our homegrown isolation token.
         stream_prefs.set_isolation(OnionIsolationKey(self.isolation_key));
