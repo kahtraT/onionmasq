@@ -10,8 +10,6 @@ use thiserror::Error;
 pub enum TunnelError {
     #[error("Failed to set up Arti client: {0}")]
     ArtiSetup(#[source] ArtiError),
-    #[error("Failed to set up smoltcp stack: {0}")]
-    SmoltcpSetup(#[source] smoltcp::Error),
     #[error("TUN interface setup failed: {0}")]
     TunSetup(#[source] io::Error),
     #[error("Failed to open pcap dump file: {0}")]

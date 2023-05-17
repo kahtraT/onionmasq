@@ -195,7 +195,6 @@ where
             IpAddress::Ipv6(_) => {
                 stream_prefs.ipv6_preferred();
             }
-            _ => {}
         }
 
         // Isolate with our homegrown isolation token.
@@ -303,7 +302,7 @@ mod test {
         let mut data = vec![0u8; 4096];
         let mut out = vec![];
 
-        rand::thread_rng().fill_bytes(&mut data);
+        thread_rng().fill_bytes(&mut data);
 
         InteractiveCopier::new(&data as &[u8], &mut out)
             .await
@@ -323,7 +322,7 @@ mod test {
             inner: &mut out,
         };
 
-        rand::thread_rng().fill_bytes(&mut data);
+        thread_rng().fill_bytes(&mut data);
 
         InteractiveCopier::new(&data as &[u8], &mut writer)
             .await
