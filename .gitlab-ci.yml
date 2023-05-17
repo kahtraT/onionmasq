@@ -62,6 +62,10 @@ rust-android-crosscompile:
     - cargo install cargo-ndk --version 2.12.6
     # cross-compile for all architectures
     - ./build-ndk.sh
+  artifacts:
+    paths:
+      - build/
+
     
 # Android debug build steps
 android-build-debug:
