@@ -26,6 +26,8 @@ pub struct FailedConnectionDetails {
     pub proxy_dst: IpEndpoint,
     /// The address of the final destination that we tried to connect to via Tor.
     pub tor_dst: TorAddr,
+    /// The isolation key returned by `TunnelScaffolding::isolate`.
+    pub isolation_key: u64,
     /// The error returned.
     pub error: ArtiError,
 }

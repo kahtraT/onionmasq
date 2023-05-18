@@ -1,11 +1,12 @@
 //! A [`TunnelScaffolding`] implementation for the Android platform.
 
+use crate::ffi_event::{RelayDetails, TunnelEvent};
 use crate::OnionmasqMobile;
 use jni::objects::JValue;
 use jni::sys::{jboolean, jint};
+use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
 use onion_tunnel::{IpEndpoint, TunnelScaffolding};
 use std::io;
-use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
 use tokio::sync::mpsc;
@@ -14,6 +15,14 @@ use tracing::{debug, error, trace, warn};
 pub struct AndroidScaffolding {
     /// This is only mpsc so it can be Sync.
     pub(crate) bootstrap_done: mpsc::UnboundedSender<()>,
+}
+
+impl AndroidScaffolding {
+    fn on_tunnel_event(evt: TunnelEvent) {
+        if let Err(e) = OnionmasqMobile::get().on_tunnel_event(evt) {
+            warn!("Failed to communicate tunnel event: {e}");
+        }
+    }
 }
 
 impl TunnelScaffolding for AndroidScaffolding {
@@ -29,17 +38,18 @@ impl TunnelScaffolding for AndroidScaffolding {
                 // 0 (or other); i.e. failed call
                 warn!("AndroidScaffolding::protect(): got error from Java side");
                 return Err(io::Error::new(
-                    ErrorKind::Other,
+                    io::ErrorKind::Other,
                     "JNI protect() returned error".to_string(),
                 ));
             }
             Err(e) => {
                 error!("AndroidScaffolding::protect(): FFI failed: {}", e);
-                return Err(io::Error::new(ErrorKind::Other, e.to_string()));
+                return Err(io::Error::new(io::ErrorKind::Other, e.to_string()));
             }
         }
         Ok(())
     }
+
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
         // NOTE: using trace level logging here to avoid exposing `src` and `dst` to logcat
         trace!("isolate(): calling getConnectionOwnerUid({ip_proto}, {src:?}, {dst:?})");
@@ -54,13 +64,50 @@ impl TunnelScaffolding for AndroidScaffolding {
         match u64::try_from(ret) {
             Ok(v) => Ok(v),
             Err(_) => Err(io::Error::new(
-                ErrorKind::Other,
+                io::ErrorKind::Other,
                 "failed to determine a connection's owner UID",
             )),
         }
     }
+
     fn on_bootstrapped(&self) {
         let _ = self.bootstrap_done.send(());
+    }
+
+    fn on_established(&self, details: ConnectionDetails<'_>) {
+        Self::on_tunnel_event(TunnelEvent::NewConnection {
+            proxy_src: SocketAddr::new(details.proxy_src.addr.into(), details.proxy_src.port),
+            proxy_dst: SocketAddr::new(details.proxy_dst.addr.into(), details.proxy_dst.port),
+            tor_dst: details.tor_dst.to_string(),
+            app_id: details.isolation_key,
+            circuit: details
+                .circuit_relays()
+                .into_iter()
+                .map(|x| RelayDetails {
+                    rsa_identity: x.rsa_identity.map(|x| x.to_string()),
+                    ed_identity: x.ed_identity.map(|x| x.to_string()),
+                    addresses: x.addresses,
+                })
+                .collect(),
+        });
+    }
+
+    fn on_arti_failure(&self, details: FailedConnectionDetails) {
+        Self::on_tunnel_event(TunnelEvent::FailedConnection {
+            proxy_src: SocketAddr::new(details.proxy_src.addr.into(), details.proxy_src.port),
+            proxy_dst: SocketAddr::new(details.proxy_dst.addr.into(), details.proxy_dst.port),
+            tor_dst: details.tor_dst.to_string(),
+            app_id: details.isolation_key,
+            error: details.error.to_string(),
+        })
+    }
+
+    fn on_socket_close(&self, src: IpEndpoint, dst: IpEndpoint, err: Option<io::Error>) {
+        Self::on_tunnel_event(TunnelEvent::ClosedConnection {
+            proxy_src: SocketAddr::new(src.addr.into(), src.port),
+            proxy_dst: SocketAddr::new(dst.addr.into(), dst.port),
+            error: err.map(|x| x.to_string()),
+        })
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.logging.LogObservable;
+import org.torproject.onionmasq.events.OnionmasqEvent;
 
 import java.math.BigInteger;
 import java.net.InetAddress;
@@ -114,11 +115,11 @@ public class OnionMasq {
         return  getInstance().serviceBinder.protect(socket);
     }
 
-    public static MutableLiveData<OnionmasqEvent> getProgressEvent() {
+    public static MutableLiveData<OnionmasqEvent> getEventObservable() {
         return getInstance().eventObservable.getEvent();
     }
 
-    static void updateProgressEvent(OnionmasqEvent event) {
+    static void updateEventObservable(OnionmasqEvent event) {
         getInstance().eventObservable.update(event);
     }
     public static long getBytesReceived() {

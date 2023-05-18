@@ -7,6 +7,11 @@
     <string name="start">Start VPN</string>
     <string name="stop">Stop VPN</string>
     <string name="bootstrap_at">Bootstrap at: %s</string>
+    <string name="new_connection">%s->%s: NEW connection to %s (app %d)</string>
+    <string name="new_connection_hop">%s->%s: hop %d: %s (%s)</string>
+    <string name="failed_connection">%s->%s: FAILED connection to %s: %s (app %d)</string>
+    <string name="failed_connection_closed">%s->%s: FAILED: %s</string>
+    <string name="closed_connection">%s->%s: closed connection</string>
     <string name="state_description_off">VPN is off</string>
     <string name="state_description_starting">Starting…</string>
     <string name="state_description_running">Running</string>

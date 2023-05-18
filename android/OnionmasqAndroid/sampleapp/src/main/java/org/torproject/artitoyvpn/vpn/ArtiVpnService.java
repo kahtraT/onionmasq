@@ -18,8 +18,13 @@ import androidx.lifecycle.Observer;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.onionmasq.ISocketProtect;
-import org.torproject.onionmasq.OnionmasqEvent;
 import org.torproject.onionmasq.errors.OnionmasqException;
+import org.torproject.onionmasq.events.BootstrapEvent;
+import org.torproject.onionmasq.events.ClosedConnectionEvent;
+import org.torproject.onionmasq.events.FailedConnectionEvent;
+import org.torproject.onionmasq.events.NewConnectionEvent;
+import org.torproject.onionmasq.events.OnionmasqEvent;
+import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
@@ -41,7 +46,7 @@ public class ArtiVpnService extends VpnService {
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
     private Thread onionThread;
     private LogHelper logHelper;
-    private Observer<? super OnionmasqEvent> observer;
+    private Observer<OnionmasqEvent> observer;
     private Handler mainHandler;
 
     private Timer timer;
@@ -106,7 +111,7 @@ public class ArtiVpnService extends VpnService {
     private void stop() {
         OnionMasq.stop();
         logHelper.stopLog();
-        mainHandler.post(() -> OnionMasq.getProgressEvent().removeObserver(observer));
+        mainHandler.post(() -> OnionMasq.getEventObservable().removeObserver(observer));
         timer.cancel();
         VpnStatusObservable.resetDataUsage();
         closeFd();
@@ -163,12 +168,48 @@ public class ArtiVpnService extends VpnService {
                 }
             });
             observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
-                if (onionmasqEvent.isReadyForTraffic) {
-                    VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+                if (onionmasqEvent instanceof BootstrapEvent) {
+                    BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
+                    if (event.isReadyForTraffic) {
+                        VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+                    }
+                    LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, event.bootstrapStatus));
                 }
-                LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, onionmasqEvent.bootstrapStatus));
+                else if (onionmasqEvent instanceof NewConnectionEvent) {
+                    NewConnectionEvent event = (NewConnectionEvent) onionmasqEvent;
+                    LogObservable.getInstance().addLog(getString(R.string.new_connection, event.proxySrc, event.proxyDst, event.torDst, event.appId));
+                    int i = 0;
+                    for (RelayDetails relay : event.circuit) {
+                        String identity = "unknown";
+                        String address = "unknown";
+                        if (relay.ed_identity != null) {
+                            identity = relay.ed_identity;
+                        }
+                        if (relay.rsa_identity != null) {
+                            identity = relay.rsa_identity;
+                        }
+                        if (relay.addresses.size() > 0) {
+                            address = relay.addresses.get(0);
+                        }
+                        LogObservable.getInstance().addLog(getString(R.string.new_connection_hop, event.proxySrc, event.proxyDst, i, address, identity));
+                        i++;
+                    }
+                }
+                else if (onionmasqEvent instanceof FailedConnectionEvent) {
+                    FailedConnectionEvent event = (FailedConnectionEvent) onionmasqEvent;
+                    LogObservable.getInstance().addLog(getString(R.string.failed_connection, event.proxySrc, event.proxyDst, event.torDst, event.error, event.appId));
+                }
+                else if (onionmasqEvent instanceof ClosedConnectionEvent) {
+                    ClosedConnectionEvent event = (ClosedConnectionEvent) onionmasqEvent;
+                    if (event.error != null) {
+                        LogObservable.getInstance().addLog(getString(R.string.failed_connection_closed, event.proxySrc, event.proxyDst, event.error));
+                    }
+                    else {
+                        LogObservable.getInstance().addLog(getString(R.string.closed_connection, event.proxySrc, event.proxyDst));
+                    }
+                }
             };
-            mainHandler.post(() -> OnionMasq.getProgressEvent().observeForever(observer));
+            mainHandler.post(() -> OnionMasq.getEventObservable().observeForever(observer));
             onionThread.start();
             timer.schedule(new TimerTask() {
                 @Override

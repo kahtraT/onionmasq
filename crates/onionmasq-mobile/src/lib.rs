@@ -9,7 +9,7 @@ mod scaffolding;
 
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
-use ffi_event::BootstrapEvent;
+use ffi_event::TunnelEvent;
 use futures::StreamExt;
 use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
@@ -186,8 +186,8 @@ impl OnionmasqMobile {
                             match event_result {
                                 Some(bootstrap_status) => {
                                     let mobile = OnionmasqMobile::get();
-                                    let event = BootstrapEvent::new(bootstrap_status);
-                                    if let Err(e) = mobile.on_bootstrap_status(event) {
+                                    let event = TunnelEvent::bootstrap(bootstrap_status);
+                                    if let Err(e) = mobile.on_tunnel_event(event) {
                                         error!("Failed to update bootstrap status: {e}");
                                     }
                                 },
@@ -197,8 +197,8 @@ impl OnionmasqMobile {
                         Some(_) = bootstrap_done_receiver.recv() => {
                             info!("Bootstrapping completed.");
                             let mobile = OnionmasqMobile::get();
-                            let event = BootstrapEvent::new_done();
-                            if let Err(e) = mobile.on_bootstrap_status(event) {
+                            let event = TunnelEvent::bootstrap_done();
+                            if let Err(e) = mobile.on_tunnel_event(event) {
                                 error!("Failed to update bootstrap status: {e}");
                             }
                             return;
@@ -240,10 +240,9 @@ impl OnionmasqMobile {
         Ok(())
     }
 
-    /// Called as a callback when we have new bootstrap status information.
-    fn on_bootstrap_status(&self, status: BootstrapEvent) -> Result<()> {
-        let serialized_bootstrap_status =
-            serde_json::to_string(&status).context("failed to serialize bootstrap status")?;
+    /// Notify the Java layer about a new asynchronous event.
+    fn on_tunnel_event(&self, evt: TunnelEvent) -> Result<()> {
+        let serialized = serde_json::to_string(&evt).context("failed to serialize TunnelEvent")?;
 
         let local_env = self
             .jvm
@@ -251,15 +250,15 @@ impl OnionmasqMobile {
             .context("failed to attach current thread")?;
 
         let jstring = local_env
-            .new_string(serialized_bootstrap_status)
+            .new_string(serialized)
             .context("JString creation failed")?;
 
         self.call_jni_class_method::<()>(
-            "updateProgress",
+            "postEvent",
             "(Ljava/lang/String;)V",
             &[JValue::from(jstring)],
         )
-        .context("updateProgress call failed")?;
+        .context("postEvent call failed")?;
         Ok(())
     }
 

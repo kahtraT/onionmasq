@@ -211,6 +211,7 @@ where
                     proxy_src: self.source,
                     proxy_dst: self.dest,
                     tor_dst: tor_addr.clone(),
+                    isolation_key: self.isolation_key,
                     error: e.clone(),
                 });
                 return Err(Error::new(

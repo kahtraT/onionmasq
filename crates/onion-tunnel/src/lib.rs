@@ -9,7 +9,7 @@ mod isolation;
 mod parser;
 mod proxy;
 mod runtime;
-mod scaffolding;
+pub mod scaffolding;
 mod socket;
 mod tuntap;
 

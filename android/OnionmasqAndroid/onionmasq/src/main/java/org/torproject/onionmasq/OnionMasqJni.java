@@ -7,6 +7,7 @@ import android.util.Log;
 import androidx.annotation.WorkerThread;
 
 import org.torproject.onionmasq.errors.OnionmasqException;
+import org.torproject.onionmasq.events.OnionmasqEvent;
 
 import java.io.Closeable;
 
@@ -109,9 +110,11 @@ public class OnionMasqJni {
     }
 
     @SuppressWarnings("unused")
-    public static void updateProgress(String update) {
-        Log.d(TAG, "updateProgress: " + update);
-        OnionMasq.updateProgressEvent(OnionmasqEvent.fromJson(update));
+    public static void postEvent(String update) {
+        // NOTE(eta): we cannot log the `update` directly, since it might contain sensitive
+        //            connection information!
+        // Log.d(TAG, "postEvent: " + update);
+        OnionMasq.updateEventObservable(OnionmasqEvent.fromJson(update));
     }
 
     static {
