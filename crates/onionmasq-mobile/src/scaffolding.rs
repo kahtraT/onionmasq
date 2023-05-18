@@ -8,9 +8,13 @@ use std::io;
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
+use tokio::sync::mpsc;
 use tracing::{debug, error, trace, warn};
 
-pub struct AndroidScaffolding;
+pub struct AndroidScaffolding {
+    /// This is only mpsc so it can be Sync.
+    pub(crate) bootstrap_done: mpsc::UnboundedSender<()>,
+}
 
 impl TunnelScaffolding for AndroidScaffolding {
     fn protect(&self, socket: RawFd, _: &SocketAddr) -> io::Result<()> {
@@ -54,6 +58,9 @@ impl TunnelScaffolding for AndroidScaffolding {
                 "failed to determine a connection's owner UID",
             )),
         }
+    }
+    fn on_bootstrapped(&self) {
+        let _ = self.bootstrap_done.send(());
     }
 }
 

@@ -119,6 +119,11 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         Ok(0)
     }
 
+    /// Notify the scaffolding that Arti bootstrapping has completed.
+    ///
+    /// This is called once the tunnel is ready to use for traffic.
+    fn on_bootstrapped(&self) {}
+
     /// Notify the scaffolding of a new proxied connection.
     ///
     /// This is called by the tunnel when a new connection is made through the Tor network.
