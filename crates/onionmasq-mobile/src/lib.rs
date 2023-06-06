@@ -9,8 +9,8 @@ mod scaffolding;
 
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
-use ffi_event::BootstrapEvent;
-use futures::{FutureExt, StreamExt};
+use ffi_event::TunnelEvent;
+use futures::StreamExt;
 use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
 use jni::{AttachGuard, JNIEnv, JavaVM};
@@ -18,7 +18,7 @@ use once_cell::sync::OnceCell;
 use onion_tunnel::OnionTunnel;
 use std::sync::Mutex;
 use tokio::runtime::Runtime;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
@@ -148,7 +148,7 @@ impl OnionmasqMobile {
         debug!("Onionmasq_runProxy on Android API {}", api_version);
 
         let (android_exit_sender, android_exit_receiver) = oneshot::channel();
-        let (bootstrap_done_sender, bootstrap_done_receiver) = oneshot::channel();
+        let (bootstrap_done_sender, mut bootstrap_done_receiver) = mpsc::unbounded_channel();
 
         *self.exit_sender.lock().unwrap() = Some(android_exit_sender);
 
@@ -164,35 +164,41 @@ impl OnionmasqMobile {
         self.rt.block_on(async move {
             debug!("creating onion_tunnel...");
 
-            let mut onion_tunnel =
-                OnionTunnel::create_with_fd(AndroidScaffolding, fd, config, pcap_path)
-                    .await
-                    .context("couldn't start onionmasq proxy")?;
+            let mut onion_tunnel = OnionTunnel::create_with_fd(
+                AndroidScaffolding {
+                    bootstrap_done: bootstrap_done_sender,
+                },
+                fd,
+                config,
+                pcap_path,
+            )
+            .await
+            .context("couldn't start onionmasq proxy")?;
+
             debug!("successfully created tun interface");
 
             let mut events = onion_tunnel.get_bootstrap_events();
             tokio::spawn(async move {
                 debug!("starting bootstrap event listening ...");
-                let mut bootstrap_done = bootstrap_done_receiver.fuse();
                 loop {
                     tokio::select! {
                         event_result = events.next() => {
                             match event_result {
                                 Some(bootstrap_status) => {
                                     let mobile = OnionmasqMobile::get();
-                                    let event = BootstrapEvent::new(bootstrap_status);
-                                    if let Err(e) = mobile.on_bootstrap_status(event) {
+                                    let event = TunnelEvent::bootstrap(bootstrap_status);
+                                    if let Err(e) = mobile.on_tunnel_event(event) {
                                         error!("Failed to update bootstrap status: {e}");
                                     }
                                 },
                                 None => return,
                             }
                         },
-                        Ok(_) = &mut bootstrap_done => {
+                        Some(_) = bootstrap_done_receiver.recv() => {
                             info!("Bootstrapping completed.");
                             let mobile = OnionmasqMobile::get();
-                            let event = BootstrapEvent::new_done();
-                            if let Err(e) = mobile.on_bootstrap_status(event) {
+                            let event = TunnelEvent::bootstrap_done();
+                            if let Err(e) = mobile.on_tunnel_event(event) {
                                 error!("Failed to update bootstrap status: {e}");
                             }
                             return;
@@ -202,9 +208,18 @@ impl OnionmasqMobile {
             });
 
             debug!("starting onionmasq...");
-            onion_tunnel
-                .start_with_receiver(Some(android_exit_receiver), Some(bootstrap_done_sender))
-                .await?;
+
+            tokio::select! {
+                result = onion_tunnel.run() => {
+                    if let Err(ref e) = result {
+                        error!("OnionTunnel failed: {e}");
+                    }
+                    result?;
+                }
+                _ = android_exit_receiver => {
+                    debug!("stopping OnionTunnel due to exit receiver");
+                }
+            }
 
             debug!("stopped onionmasq...");
             anyhow::Ok(())
@@ -225,10 +240,9 @@ impl OnionmasqMobile {
         Ok(())
     }
 
-    /// Called as a callback when we have new bootstrap status information.
-    fn on_bootstrap_status(&self, status: BootstrapEvent) -> Result<()> {
-        let serialized_bootstrap_status =
-            serde_json::to_string(&status).context("failed to serialize bootstrap status")?;
+    /// Notify the Java layer about a new asynchronous event.
+    fn on_tunnel_event(&self, evt: TunnelEvent) -> Result<()> {
+        let serialized = serde_json::to_string(&evt).context("failed to serialize TunnelEvent")?;
 
         let local_env = self
             .jvm
@@ -236,15 +250,15 @@ impl OnionmasqMobile {
             .context("failed to attach current thread")?;
 
         let jstring = local_env
-            .new_string(serialized_bootstrap_status)
+            .new_string(serialized)
             .context("JString creation failed")?;
 
         self.call_jni_class_method::<()>(
-            "updateProgress",
+            "postEvent",
             "(Ljava/lang/String;)V",
             &[JValue::from(jstring)],
         )
-        .context("updateProgress call failed")?;
+        .context("postEvent call failed")?;
         Ok(())
     }
 

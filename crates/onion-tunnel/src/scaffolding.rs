@@ -26,6 +26,8 @@ pub struct FailedConnectionDetails {
     pub proxy_dst: IpEndpoint,
     /// The address of the final destination that we tried to connect to via Tor.
     pub tor_dst: TorAddr,
+    /// The isolation key returned by `TunnelScaffolding::isolate`.
+    pub isolation_key: u64,
     /// The error returned.
     pub error: ArtiError,
 }
@@ -118,6 +120,11 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         let _ = ip_proto;
         Ok(0)
     }
+
+    /// Notify the scaffolding that Arti bootstrapping has completed.
+    ///
+    /// This is called once the tunnel is ready to use for traffic.
+    fn on_bootstrapped(&self) {}
 
     /// Notify the scaffolding of a new proxied connection.
     ///

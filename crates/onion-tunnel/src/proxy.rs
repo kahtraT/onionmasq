@@ -176,11 +176,6 @@ where
         trace!("Initiating Arti connection to {:?}", tor_addr);
 
         let mut stream_prefs = StreamPrefs::new();
-        // We might as well enable optimistic mode: by the time we get here, we've already syn-acked
-        // the connection, so nothing is gained by waiting to see if it was successful (we'll still
-        // have to do synack-then-RST).
-        // In the happy path case, this might even reduce connection time.
-        stream_prefs.optimistic();
 
         // Make the connection prefer the appropriate address family for the kind of address we were
         // given.
@@ -211,6 +206,7 @@ where
                     proxy_src: self.source,
                     proxy_dst: self.dest,
                     tor_dst: tor_addr.clone(),
+                    isolation_key: self.isolation_key,
                     error: e.clone(),
                 });
                 return Err(Error::new(

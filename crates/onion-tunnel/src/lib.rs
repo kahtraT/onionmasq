@@ -9,7 +9,7 @@ mod isolation;
 mod parser;
 mod proxy;
 mod runtime;
-mod scaffolding;
+pub mod scaffolding;
 mod socket;
 mod tuntap;
 
@@ -49,7 +49,7 @@ use smoltcp::socket::tcp::State as TcpState;
 use smoltcp::socket::Socket;
 use smoltcp::time::{Duration, Instant};
 pub use smoltcp::wire::IpEndpoint;
-use tokio::sync::{oneshot, Notify};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
@@ -93,6 +93,10 @@ where
     scaffolding: Arc<S>,
     /// A `Notify` used to make the main loop do a poll.
     poll_notify: Arc<Notify>,
+    /// An index of smoltcp socket handles to the `proxy()` task join handle handling that socket.
+    proxy_handles: HashMap<SocketHandle, JoinHandle<()>>,
+    /// The join handle for the `dns()` task.
+    dns_join_handle: Option<JoinHandle<()>>,
 }
 
 impl<S> OnionTunnel<S>
@@ -160,6 +164,8 @@ where
             dns_cookies: None,
             scaffolding,
             poll_notify: Arc::new(Notify::new()),
+            proxy_handles: HashMap::new(),
+            dns_join_handle: None,
         })
     }
 
@@ -270,32 +276,16 @@ where
         self.interface.poll_delay(Instant::now(), &socket_set)
     }
 
-    pub async fn start(&mut self) -> TunnelResult<()> {
-        self.start_with_receiver(None, None).await
-    }
-
-    pub async fn start_with_receiver(
-        &mut self,
-        exit_receiver: Option<oneshot::Receiver<()>>,
-        mut bootstrap_done_sender: Option<oneshot::Sender<()>>,
-    ) -> TunnelResult<()> {
+    pub async fn run(&mut self) -> TunnelResult<()> {
         debug!("Starting tunnel...");
         let tc = self.arti.clone();
         let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
 
-        let mut exit_receiver = match exit_receiver {
-            Some(v) => Either::Left(v),
-            None => Either::Right(futures::future::pending()),
-        };
-
         // Spawn the DNS manager service.
-        let dns_join_handle = self.dns()?;
+        self.dns_join_handle = Some(self.dns()?);
 
         // reusable buffer
         let mut sockets = vec![];
-
-        // stores joinhandles for spawned proxy tasks
-        let mut proxy_handles: HashMap<SocketHandle, JoinHandle<()>> = HashMap::new();
 
         loop {
             // Do one poll to make sure we enqueue packets in the `VirtualDevice`'s queue.
@@ -319,10 +309,10 @@ where
                     .filter_map(|(h, s)| {
                         if let Socket::Tcp(tsock) = s {
                             if tsock.state() == TcpState::Closed {
-                                if let Some(task) = proxy_handles.get(&h) {
+                                if let Some(task) = self.proxy_handles.get(&h) {
                                     if task.is_finished() {
                                         trace!("socket {}: garbage collecting closed socket", h);
-                                        proxy_handles.remove(&h);
+                                        self.proxy_handles.remove(&h);
                                     } else {
                                         trace!("socket {}: waiting for task to finish still", h);
                                         return None;
@@ -357,7 +347,7 @@ where
                 let handle = socket.handle();
                 match self.proxy(socket, source, dest) {
                     Ok(v) => {
-                        if proxy_handles.insert(handle, v).is_some() {
+                        if self.proxy_handles.insert(handle, v).is_some() {
                             // I think smoltcp's socket handles are based on the index of the socket
                             // in smoltcp's internal backing store, so they could overlap like this.
                             // Let's just log this for now.
@@ -416,21 +406,11 @@ where
                         .expect("PollableAsyncDevice returned None")
                         .map_err(TunnelError::TunIo)?;
                 }
-                _ = &mut exit_receiver => {
-                    debug!("Shutting down proxy due to exit receiver ({} handles)", proxy_handles.len());
-                    dns_join_handle.abort();
-                    for (_, task) in proxy_handles {
-                        task.abort()
-                    }
-                    return Ok(());
-                }
                 bootstrap_ret = &mut bootstrap_task => {
                     match bootstrap_ret {
                         Ok(Ok(_)) => {
                             debug!("Arti bootstrapping complete.");
-                            if let Some(s) = bootstrap_done_sender.take() {
-                                let _ = s.send(());
-                            }
+                            self.scaffolding.on_bootstrapped();
                         },
                         Ok(Err(e)) => return Err(TunnelError::BootstrapFailure(e)),
                         Err(e) => {
@@ -447,5 +427,23 @@ where
 
     pub fn get_bootstrap_events(&mut self) -> BootstrapEvents {
         self.arti.bootstrap_events()
+    }
+}
+
+impl<S> Drop for OnionTunnel<S>
+where
+    S: TunnelScaffolding,
+{
+    fn drop(&mut self) {
+        debug!(
+            "Shutting down proxy on drop ({} handles)",
+            self.proxy_handles.len()
+        );
+        if let Some(jh) = self.dns_join_handle.take() {
+            jh.abort();
+        }
+        for (_, task) in self.proxy_handles.drain() {
+            task.abort()
+        }
     }
 }

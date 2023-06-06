@@ -10,7 +10,8 @@ import androidx.lifecycle.ViewModel;
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.vpn.DataUsage;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
-import org.torproject.onionmasq.OnionmasqEvent;
+import org.torproject.onionmasq.events.BootstrapEvent;
+import org.torproject.onionmasq.events.OnionmasqEvent;
 
 public class HomeViewModel extends ViewModel {
 
@@ -66,11 +67,13 @@ public class HomeViewModel extends ViewModel {
         throughputText.postValue(context.getString(R.string.bandwidth_stats_per_sec, received, sent));
     }
     public void update(OnionmasqEvent onionmasqEvent, Context context) {
-        if (onionmasqEvent.bootstrapStatus != null) {
-            progressText.postValue(onionmasqEvent.bootstrapStatus);
-        }
-        else {
-            progressText.postValue(context.getString(R.string.bootstrap_at, (onionmasqEvent.bootstrapPercent + "%")));
+        if (onionmasqEvent instanceof BootstrapEvent) {
+            BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
+            if (event.bootstrapStatus != null) {
+                progressText.postValue(event.bootstrapStatus);
+            } else {
+                progressText.postValue(context.getString(R.string.bootstrap_at, (event.bootstrapPercent + "%")));
+            }
         }
     }
 

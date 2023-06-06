@@ -46,7 +46,10 @@ async fn main() -> anyhow::Result<()> {
 
     #[cfg(target_os = "linux")]
     tokio::select! {
-        _ = onion_tunnel.start() => (),
+        _ = onion_tunnel.run() => (),
+        _ = tokio::signal::ctrl_c() => {
+            info!("Received ^C; stopping tunnel.");
+        }
     };
 
     Ok(())

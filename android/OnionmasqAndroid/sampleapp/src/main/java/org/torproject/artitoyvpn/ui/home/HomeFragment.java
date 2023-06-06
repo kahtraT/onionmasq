@@ -54,7 +54,7 @@ public class HomeFragment extends Fragment {
         final TextView textView = binding.textVpnState;
         homeViewModel.getText().observe(getViewLifecycleOwner(), s -> textView.setText(s));
 
-        OnionMasq.getProgressEvent().observe(getViewLifecycleOwner(), event -> homeViewModel.update(event, getContext()));
+        OnionMasq.getEventObservable().observe(getViewLifecycleOwner(), event -> homeViewModel.update(event, getContext()));
         final TextView progressTextView = binding.textProgress;;
         homeViewModel.getProgressText().observe(getViewLifecycleOwner(), s -> progressTextView.setText(s));
 
