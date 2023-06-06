@@ -31,7 +31,7 @@ public class ArtiToyVPNApp extends Application {
 
         // Uncomment this to enable pcap debugging.
         // FIXME(eta): This should maybe be a feature flag, or a user-configurable setting?
-        // File file = new File(this.getExternalFilesDir(null), "out.pcap");
-        // OnionMasqJni.setPcapPath(file.getAbsolutePath());
+        File file = new File(this.getExternalFilesDir(null), "out.pcap");
+        OnionMasqJni.setPcapPath(file.getAbsolutePath());
     }
 }

@@ -135,7 +135,7 @@ where
     /// The IPv4 address the DNS server listens on.
     ///
     /// Uses the 169.254.0.0/16 link-local block.
-    const V4_ADDRESS: Ipv4Addr = Ipv4Addr::new(169, 254, 42, 53);
+    const V4_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 42, 53);
     /// The IPv6 address the DNS server listens on.
     ///
     /// Uses the fe80::/10 link-local block.
