@@ -62,6 +62,12 @@ impl TunnelScaffolding for AndroidScaffolding {
         );
         trace!("isolate(): got uid of {}", ret);
         match u64::try_from(ret) {
+            // For some reason, we seem to get this in /proc/net/udp etc for connections that
+            // aren't actually from root. Sigh.
+            Ok(0) => Err(io::Error::new(
+                io::ErrorKind::Other,
+                "got probably erroneous connection owner UID 0",
+            )),
             Ok(v) => Ok(v),
             Err(_) => Err(io::Error::new(
                 io::ErrorKind::Other,
