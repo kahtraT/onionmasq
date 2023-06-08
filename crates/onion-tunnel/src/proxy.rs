@@ -147,21 +147,21 @@ where
 
     pub async fn start(&mut self) -> io::Result<()> {
         let dest = self.dest;
-        let tor_addr;
-
-        #[allow(clippy::unwrap_used)]
-        if let Some(hostname) = self
-            .cookies
-            .lock()
-            .unwrap()
-            .get(self.isolation_key, &dest.addr)
-        {
-            tor_addr = TorAddr::from((hostname, dest.port));
-        } else {
-            // FIXME(eta): This should reset the connection if we *should* have a cookie, but don't.
-            let ip_addr: IpAddr = dest.addr.into();
-            tor_addr = (ip_addr, dest.port).into_tor_addr_dangerously();
-        }
+        let tor_addr = {
+            #[allow(clippy::unwrap_used)]
+            let cookies = self.cookies.lock().unwrap();
+            if let Some(hostname) = cookies.get(Some(self.isolation_key), &dest.addr) {
+                TorAddr::from((hostname, dest.port))
+            } else if let Some(hostname) = cookies.get(None, &dest.addr) {
+                // Check if there are any fallback DNS entries.
+                trace!("Warning: using fallback isolation key for {}", dest.addr);
+                TorAddr::from((hostname, dest.port))
+            } else {
+                // FIXME(eta): This should reset the connection if we *should* have a cookie, but don't.
+                let ip_addr: IpAddr = dest.addr.into();
+                (ip_addr, dest.port).into_tor_addr_dangerously()
+            }
+        };
 
         let tor_addr = match tor_addr {
             Ok(v) => v,

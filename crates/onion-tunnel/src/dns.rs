@@ -90,7 +90,7 @@ impl IsolatedCookies {
 
 pub(crate) struct DnsCookies {
     /// Per-isolation-key isolated store of cookies.
-    cookies: HashMap<u64, IsolatedCookies>,
+    cookies: HashMap<Option<u64>, IsolatedCookies>,
 }
 
 impl DnsCookies {
@@ -100,21 +100,21 @@ impl DnsCookies {
         }
     }
 
-    fn make_for_v4(&mut self, isolation_key: u64, hostname: String) -> Ipv4Address {
+    fn make_for_v4(&mut self, isolation_key: Option<u64>, hostname: String) -> Ipv4Address {
         self.cookies
             .entry(isolation_key)
             .or_insert_with(IsolatedCookies::new)
             .make_for_v4(hostname)
     }
 
-    fn make_for_v6(&mut self, isolation_key: u64, hostname: String) -> Ipv6Address {
+    fn make_for_v6(&mut self, isolation_key: Option<u64>, hostname: String) -> Ipv6Address {
         self.cookies
             .entry(isolation_key)
             .or_insert_with(IsolatedCookies::new)
             .make_for_v6(hostname)
     }
 
-    pub fn get(&self, isolation_key: u64, addr: &IpAddress) -> Option<String> {
+    pub fn get(&self, isolation_key: Option<u64>, addr: &IpAddress) -> Option<String> {
         self.cookies
             .get(&isolation_key)
             .and_then(|x| x.lookup_address(addr))
@@ -207,16 +207,25 @@ where
         } else {
             IpEndpoint::new(Self::V6_ADDRESS.into(), 53)
         };
+
+        // We try and get the isolation key, in order to isolate DNS per-app.
+        // If we can't, we store it in the fallback key, which the proxying code will check if it
+        // can't find the isolation key.
+        // This does kind of ruin the feature slightly, but it doesn't work properly on some
+        // Android platforms without this. Sigh.
         let isolation_key = match self.scaffolding.isolate(from, dest, 17 /* UDP */) {
-            Ok(k) => k,
+            Ok(k) => Some(k),
             Err(e) => {
                 trace!(
                     "DNS query from {} failed due to isolate() call failure: {}",
                     from,
                     e
                 );
-                // return a SERVFAIL
+                None
+                /*
+                NOTE(eta): It would be nice if we could do this...
                 return Some(Self::make_answer(query, RCode::ServFail, vec![]));
+                 */
             }
         };
 
@@ -339,13 +348,13 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4 = IpAddress::Ipv4(cookies.make_for_v4(0, hostname_4.clone()));
-        let v6 = IpAddress::Ipv6(cookies.make_for_v6(0, hostname_6.clone()));
+        let v4 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4.clone()));
+        let v6 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6.clone()));
 
-        assert_eq!(cookies.get(0, &v4), Some(hostname_4));
-        assert_eq!(cookies.get(0, &v6), Some(hostname_6));
+        assert_eq!(cookies.get(Some(0), &v4), Some(hostname_4));
+        assert_eq!(cookies.get(Some(0), &v6), Some(hostname_6));
         assert_eq!(
-            cookies.get(0, &IpAddress::Ipv4(Ipv4Address([1, 2, 3, 4]))),
+            cookies.get(Some(0), &IpAddress::Ipv4(Ipv4Address([1, 2, 3, 4]))),
             None
         );
     }
@@ -357,10 +366,10 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4 = IpAddress::Ipv4(cookies.make_for_v4(0, hostname_4.clone()));
-        let v6 = IpAddress::Ipv6(cookies.make_for_v6(0, hostname_6.clone()));
-        let same_v4 = IpAddress::Ipv4(cookies.make_for_v4(0, hostname_4));
-        let same_v6 = IpAddress::Ipv6(cookies.make_for_v6(0, hostname_6));
+        let v4 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4.clone()));
+        let v6 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6.clone()));
+        let same_v4 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4));
+        let same_v6 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6));
         assert_eq!(v4, same_v4);
         assert_eq!(v6, same_v6);
     }
@@ -372,20 +381,22 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4_0 = IpAddress::Ipv4(cookies.make_for_v4(0, hostname_4.clone()));
-        let v6_0 = IpAddress::Ipv6(cookies.make_for_v6(0, hostname_6.clone()));
+        let v4_0 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4.clone()));
+        let v6_0 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6.clone()));
 
-        assert_eq!(cookies.get(0, &v4_0), Some(hostname_4));
-        assert_eq!(cookies.get(1, &v4_0), None);
-        assert_eq!(cookies.get(0, &v6_0), Some(hostname_6));
-        assert_eq!(cookies.get(1, &v6_0), None);
+        assert_eq!(cookies.get(Some(0), &v4_0), Some(hostname_4));
+        assert_eq!(cookies.get(Some(1), &v4_0), None);
+        assert_eq!(cookies.get(Some(0), &v6_0), Some(hostname_6));
+        assert_eq!(cookies.get(Some(1), &v6_0), None);
     }
 
     #[test]
     fn dns_cookies_are_distinct_v4() {
         let mut cookies = DnsCookies::new();
         let addresses = (0..64)
-            .map(|x| IpAddress::Ipv4(cookies.make_for_v4(0, format!("random-hostname{x}.arpa"))))
+            .map(|x| {
+                IpAddress::Ipv4(cookies.make_for_v4(Some(0), format!("random-hostname{x}.arpa")))
+            })
             .collect::<Vec<_>>();
 
         // Yes, this is silly and inefficient. No, I don't care much.
@@ -402,7 +413,9 @@ mod test {
     fn dns_cookies_are_distinct_v6() {
         let mut cookies = DnsCookies::new();
         let addresses = (0..64)
-            .map(|x| IpAddress::Ipv6(cookies.make_for_v6(0, format!("random-hostname{x}.arpa"))))
+            .map(|x| {
+                IpAddress::Ipv6(cookies.make_for_v6(Some(0), format!("random-hostname{x}.arpa")))
+            })
             .collect::<Vec<_>>();
 
         // Yes, this is silly and inefficient. No, I don't care much.
