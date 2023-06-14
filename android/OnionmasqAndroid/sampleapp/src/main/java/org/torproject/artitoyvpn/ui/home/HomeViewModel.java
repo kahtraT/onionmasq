@@ -1,11 +1,17 @@
 package org.torproject.artitoyvpn.ui.home;
 
+import android.Manifest;
+import android.app.Application;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.text.format.Formatter;
 
+import androidx.annotation.RequiresApi;
+import androidx.core.content.ContextCompat;
+import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
-import androidx.lifecycle.ViewModel;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.vpn.DataUsage;
@@ -13,7 +19,7 @@ import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 
-public class HomeViewModel extends ViewModel {
+public class HomeViewModel extends AndroidViewModel {
 
     final MutableLiveData<String> stateText;
     final MutableLiveData<String> buttonText;
@@ -23,8 +29,8 @@ public class HomeViewModel extends ViewModel {
     private final MutableLiveData<String> throughputText;
     private final MutableLiveData<String> throughputTextOverall;
 
-    public HomeViewModel() {
-        super();
+    public HomeViewModel(Application application) {
+        super(application);
         stateText = new MutableLiveData<>();
         buttonText = new MutableLiveData<>();
         progressText = new MutableLiveData<>();
@@ -109,5 +115,10 @@ public class HomeViewModel extends ViewModel {
                 progressText.postValue(null);
                 break;
         }
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
+    public boolean askForNotificationPermission() {
+        return ContextCompat.checkSelfPermission(this.getApplication(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
     }
 }

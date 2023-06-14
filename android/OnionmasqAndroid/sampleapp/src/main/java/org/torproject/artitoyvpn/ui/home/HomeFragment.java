@@ -1,14 +1,18 @@
 package org.torproject.artitoyvpn.ui.home;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultCallback;
@@ -43,6 +47,13 @@ public class HomeFragment extends Fragment {
                 }
             });
 
+    ActivityResultLauncher<String> notificationRequestLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+        if (!granted) {
+            Toast.makeText(this.getContext(), "You won't see up- and download stats in the notification bar.", Toast.LENGTH_LONG).show();
+        }
+        handleVpnButton(this.getContext());
+    });
+
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
         homeViewModel =
@@ -67,23 +78,32 @@ public class HomeFragment extends Fragment {
         homeViewModel.getButtonText().observe(getViewLifecycleOwner(), text -> vpnButton.setText(text));
         homeViewModel.isButtonEnabled().observe(getViewLifecycleOwner(), enabled -> vpnButton.setEnabled(enabled));
         vpnButton.setOnClickListener(view -> {
-            Status status = VpnStatusObservable.getStatus().getValue();
-            switch (status) {
-                case RUNNING:
-                    VpnStatusObservable.update(Status.STOPPING);
-                    VpnServiceCommand.stopVpn(view.getContext());
-                    break;
-                case STOPPED:
-                case ERROR:
-                    VpnStatusObservable.update(Status.STARTING);
-                    prepareToStartVPN();
-                    break;
-                default:
-                    break;
-
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    homeViewModel.askForNotificationPermission()) {
+                    notificationRequestLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+                return;
             }
+            handleVpnButton(view.getContext());
         });
         return root;
+    }
+
+    private void handleVpnButton(Context context) {
+        Status status = VpnStatusObservable.getStatus().getValue();
+        switch (status) {
+            case RUNNING:
+                VpnStatusObservable.update(Status.STOPPING);
+                VpnServiceCommand.stopVpn(context);
+                break;
+            case STOPPED:
+            case ERROR:
+                VpnStatusObservable.update(Status.STARTING);
+                prepareToStartVPN();
+                break;
+            default:
+                break;
+
+        }
     }
 
     @Override
