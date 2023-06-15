@@ -15,16 +15,18 @@ build-docker-image:
     image: docker
     services:
       - docker:dind
-    rules:
+    #rules:
       # This stage is built with a daily schedule, configured in gitlab
-      - if: $CI_PIPELINE_SOURCE == "schedule" 
+      #- if: $CI_PIPELINE_SOURCE == "schedule"
     variables:
       IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     script:
+       - echo "Run this build step only on 0xacab.org's CI and from main branch to generate a new docker image"
        - echo "${CI_REGISTRY} | ${CI_REGISTRY_IMAGE} | ${IMAGE_TAG}"
        - echo $CI_REGISTRY_PASSWORD | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
        - docker build -t $IMAGE_TAG .
        - docker push $IMAGE_TAG
+    when: manual
 
 # Rust build steps
 rust-latest:
