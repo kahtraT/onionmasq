@@ -3,6 +3,7 @@ stages:
   - build_rust
   - cross_compile_rust
   - build_android
+  - deploy
 
 cache:
   paths:
@@ -85,4 +86,18 @@ android-build-debug:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
     exclude:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/**/*.json
-    
+
+# deploy onionmasq
+deploy-onionmasq:
+  image: "registry.0xacab.org/leap/tor/onionmasq:main"
+  stage: deploy
+  # rules:
+  #  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - pushd android/OnionmasqAndroid
+    - ./gradlew publishLibraryReleasePublicationToMavenLocal
+    - popd
+  dependencies:
+    - android-build-debug
+  when: manual
+
