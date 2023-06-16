@@ -29,6 +29,9 @@ project.afterEvaluate {
                     version versionName + debugSuffix
                 }
             }
+
+            // changes the scope in the generated maven pom file for all dependencies from runtime to compile,
+            // so that all transitive dependencies are available on compile time
             publications.all {
                 pom.withXml {
                     asNode().dependencies.'*'
@@ -40,6 +43,29 @@ project.afterEvaluate {
                             }.each { it.scope*.value = 'compile'}
                 }
             }
+
+            repositories {
+                maven {
+                    name = "gitlabMaven"
+                    if (System.getenv('CI_API_V4_URL') != null &&
+                            System.getenv('CI_PROJECT_ID') != null &&
+                            System.getenv('CI_JOB_TOKEN') != null
+                    ) {
+
+                        def apiUrl = System.getenv('CI_API_V4_URL')
+                        def projectId = System.getenv('CI_PROJECT_ID')
+                        url "${apiUrl}/projects/${projectId}/packages/maven" // project level maven api url
+                        credentials(HttpHeaderCredentials) {
+                            name = "Job-Token" // The CI Job token MUST be named Job-Token
+                            value = System.getenv("CI_JOB_TOKEN")
+                        }
+                        authentication {
+                            header(HttpHeaderAuthentication)
+                        }
+                    }
+                }
+            }
+
         }
 
         doLast {
@@ -53,6 +79,8 @@ project.afterEvaluate {
             println "Artifact RELEASE: " + groupId + ":" + artifactId +  ":" + versionName + releaseSuffix
             println "Artifact DEBUG: " + groupId + ":" + artifactId +  ":" + versionName + debugSuffix
             prettyPrint()
+
+
         }
     }
 }

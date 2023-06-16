@@ -3,16 +3,15 @@ import com.android.builder.core.BuilderConstants
 plugins {
     id 'com.android.library'
     id 'maven-publish'
-    id 'signing'
 }
 
 android {
     namespace 'org.torproject.onionmasq'
-    compileSdk 33
+    compileSdk TARGET_SDK_VERSION
 
     defaultConfig {
-        minSdk 24
-        targetSdk 33
+        minSdk MIN_SDK_VERSION
+        targetSdk TARGET_SDK_VERSION
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"
@@ -29,6 +28,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+
 }
 
 dependencies {
@@ -49,9 +49,9 @@ dependencies {
 
 android.libraryVariants.all { variant ->
     def name = variant.buildType.name
-    /*if (name == BuilderConstants.DEBUG) {
+    if (name == BuilderConstants.DEBUG) {
         return; // Skip debug builds.
-    }*/
+    }
     def task = project.tasks.create "jar${name.capitalize()}", Jar
     task.dependsOn variant.javaCompile, sourcesJar, javadocJar
     task.from variant.javaCompile.destinationDir
@@ -93,4 +93,3 @@ task javadocJar(type: Jar, dependsOn: javadoc) {
 }
 
 apply from: 'publishLocal.gradle'
-apply from: 'publishMavenCentral.gradle'

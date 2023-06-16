@@ -7,7 +7,7 @@ stages:
 
 cache:
   paths:
-    - ./android/OnionmasqAndroid/gradle/wrapper
+    # - ./android/OnionmasqAndroid/gradle/wrapper
     - ./android/OnionmasqAndroid/gradle/caches
 
 build-docker-image:
@@ -97,7 +97,7 @@ deploy-onionmasq:
   #  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - pushd android/OnionmasqAndroid
-    - ./gradlew publishLibraryReleasePublicationToMavenLocal
+    - ./gradlew publishLibraryReleasePublicationToGitlabMavenRepository
     - popd
   dependencies:
     - android-build-debug
