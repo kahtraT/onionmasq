@@ -1,14 +1,17 @@
+import com.android.builder.core.BuilderConstants
+
 plugins {
     id 'com.android.library'
+    id 'maven-publish'
 }
 
 android {
     namespace 'org.torproject.onionmasq'
-    compileSdk 33
+    compileSdk TARGET_SDK_VERSION
 
     defaultConfig {
-        minSdk 24
-        targetSdk 33
+        minSdk MIN_SDK_VERSION
+        targetSdk TARGET_SDK_VERSION
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"
@@ -25,6 +28,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+
 }
 
 dependencies {
@@ -42,3 +46,50 @@ dependencies {
         }
     }
 }
+
+android.libraryVariants.all { variant ->
+    def name = variant.buildType.name
+    if (name == BuilderConstants.DEBUG) {
+        return; // Skip debug builds.
+    }
+    def task = project.tasks.create "jar${name.capitalize()}", Jar
+    task.dependsOn variant.javaCompile, sourcesJar, javadocJar
+    task.from variant.javaCompile.destinationDir
+    artifacts.add('archives', task);
+    task.baseName = 'onionmasq'
+}
+
+tasks.withType(AbstractArchiveTask) {
+    dirMode = 0755
+    fileMode = 0644
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+task sourcesJar(type: Jar) {
+    from android.sourceSets.main.java.srcDirs
+    classifier = 'sources'
+    baseName = 'onionmasq-' + LIBRARY_VERSION_NAME
+}
+
+task javadoc(type: Javadoc) {
+    source = android.sourceSets.main.java.srcDirs
+    classpath += project.files(android.getBootClasspath().join(File.pathSeparator))
+    options.noTimestamp = true
+    options.addStringOption('charset', 'UTF-8') // to match Maven's case
+    android.libraryVariants.all { variant ->
+        if (variant.name == 'release') {
+            owner.classpath += variant.javaCompile.classpath
+        }
+    }
+    exclude '**/R.html', '**/R.*.html', '**/index.html'
+    failOnError false
+}
+
+task javadocJar(type: Jar, dependsOn: javadoc) {
+    classifier = 'javadoc'
+    from javadoc.destinationDir
+    baseName = 'onionmasq-' + LIBRARY_VERSION_NAME
+}
+
+apply from: 'publishLocal.gradle'

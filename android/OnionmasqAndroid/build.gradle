@@ -14,8 +14,26 @@ buildscript {
 
 plugins {
     id 'org.jetbrains.kotlin.android' version '1.8.21' apply false
+    id("io.github.gradle-nexus.publish-plugin").version("1.1.0")
 }
+
 
 task clean(type: Delete) {
     delete rootProject.buildDir
+}
+
+
+ext {
+    // variables relevant for sampleapp and onionmasq module
+    MIN_SDK_VERSION = 24
+    TARGET_SDK_VERSION = 33
+    VERSION_CODE = 1
+    VERSION_NAME = "0.1.0"
+
+    // onionmasq maven variables
+    LIBRARY_GROUP = "org.torproject"
+    LIBRARY_ARTIFACT_ID = "onionmasq"
+    LIBRARY_VERSION_NAME = VERSION_NAME
+    LIBRARY_URL = "https://gitlab.torproject.org/tpo/core/onionmasq"
+    LIBRARY_GIT_URL = "https://gitlab.torproject.org/tpo/core/onionmasq"
 }

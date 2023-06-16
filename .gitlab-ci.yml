@@ -3,10 +3,11 @@ stages:
   - build_rust
   - cross_compile_rust
   - build_android
+  - deploy
 
 cache:
   paths:
-    - ./android/OnionmasqAndroid/gradle/wrapper
+    # - ./android/OnionmasqAndroid/gradle/wrapper
     - ./android/OnionmasqAndroid/gradle/caches
 
 build-docker-image:
@@ -14,16 +15,18 @@ build-docker-image:
     image: docker
     services:
       - docker:dind
-    rules:
+    #rules:
       # This stage is built with a daily schedule, configured in gitlab
-      - if: $CI_PIPELINE_SOURCE == "schedule" 
+      #- if: $CI_PIPELINE_SOURCE == "schedule"
     variables:
       IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     script:
+       - echo "Run this build step only on 0xacab.org's CI and from main branch to generate a new docker image"
        - echo "${CI_REGISTRY} | ${CI_REGISTRY_IMAGE} | ${IMAGE_TAG}"
        - echo $CI_REGISTRY_PASSWORD | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
        - docker build -t $IMAGE_TAG .
        - docker push $IMAGE_TAG
+    when: manual
 
 # Rust build steps
 rust-latest:
@@ -85,4 +88,18 @@ android-build-debug:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
     exclude:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/**/*.json
-    
+
+# deploy onionmasq
+deploy-onionmasq:
+  image: "registry.0xacab.org/leap/tor/onionmasq:main"
+  stage: deploy
+  rules:
+   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - pushd android/OnionmasqAndroid
+    - ./gradlew publishLibraryReleasePublicationToGitlabMavenRepository
+    - popd
+  dependencies:
+    - android-build-debug
+  when: manual
+
