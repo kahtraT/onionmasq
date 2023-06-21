@@ -12,6 +12,7 @@ import android.os.IBinder;
 import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.onionmasq.errors.OnionmasqException;
+import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 
@@ -104,6 +105,14 @@ public class OnionMasq {
     public static void stop() {
         OnionMasqJni.closeProxy();
         OnionMasqJni.resetCounters();
+    }
+
+    public static void refreshCircuits() throws ProxyStoppedException {
+        OnionMasqJni.refreshCircuits();
+    }
+
+    public static void refreshCircuitsForApp(long appId) throws ProxyStoppedException {
+        OnionMasqJni.refreshCircuitsForApp(appId);
     }
 
     static boolean protect(int socket)  {

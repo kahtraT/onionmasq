@@ -115,7 +115,7 @@ pub(crate) struct ArtiProxy<S: TunnelScaffolding> {
     socket: TcpSocket,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     cookies: LockedDnsCookies,
-    isolation_key: u64,
+    isolation_key: OnionIsolationKey,
     scaffolding: Arc<S>,
     source: IpEndpoint,
     dest: IpEndpoint,
@@ -129,7 +129,7 @@ where
         socket: TcpSocket,
         arti: TorClient<OnionTunnelArtiRuntime<S>>,
         cookies: LockedDnsCookies,
-        isolation_key: u64,
+        isolation_key: OnionIsolationKey,
         scaffolding: Arc<S>,
         source: IpEndpoint,
         dest: IpEndpoint,
@@ -150,7 +150,7 @@ where
         let tor_addr = {
             #[allow(clippy::unwrap_used)]
             let cookies = self.cookies.lock().unwrap();
-            if let Some(hostname) = cookies.get(Some(self.isolation_key), &dest.addr) {
+            if let Some(hostname) = cookies.get(Some(self.isolation_key.app_id), &dest.addr) {
                 TorAddr::from((hostname, dest.port))
             } else if let Some(hostname) = cookies.get(None, &dest.addr) {
                 // Check if there are any fallback DNS entries.
@@ -193,7 +193,7 @@ where
         }
 
         // Isolate with our homegrown isolation token.
-        stream_prefs.set_isolation(OnionIsolationKey(self.isolation_key));
+        stream_prefs.set_isolation(self.isolation_key);
 
         let arti_stream = match self
             .arti
@@ -206,7 +206,7 @@ where
                     proxy_src: self.source,
                     proxy_dst: self.dest,
                     tor_dst: tor_addr.clone(),
-                    isolation_key: self.isolation_key,
+                    isolation_key: self.isolation_key.app_id,
                     error: e.clone(),
                 });
                 return Err(Error::new(
@@ -221,7 +221,7 @@ where
             proxy_src: self.source,
             proxy_dst: self.dest,
             tor_dst: &tor_addr,
-            isolation_key: self.isolation_key,
+            isolation_key: self.isolation_key.app_id,
             tor_circuit: arti_stream.circuit(),
         });
 

@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultCallback;
@@ -19,12 +20,15 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
+
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.FragmentHomeBinding;
 import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status;
 import org.torproject.onionmasq.OnionMasq;
+import org.torproject.onionmasq.errors.ProxyStoppedException;
 
 public class HomeFragment extends Fragment {
 
@@ -61,6 +65,29 @@ public class HomeFragment extends Fragment {
         VpnStatusObservable.getDataUsage().observe(getViewLifecycleOwner(), dataUsage -> homeViewModel.updateDataUsage(root.getContext(), dataUsage));
         homeViewModel.getOverallThroughputText().observe(getViewLifecycleOwner(), s -> binding.textBandwidth.setText(s));
         homeViewModel.getThroughputText().observe(getViewLifecycleOwner(), s -> binding.textBandwidthPerSec.setText(s));
+
+        final FloatingActionButton refreshCircuitsButton = binding.buttonRefreshCircuits;
+        refreshCircuitsButton.setOnClickListener(view -> {
+            Status status = VpnStatusObservable.getStatus().getValue();
+            switch (status) {
+                case RUNNING:
+                    try {
+                        OnionMasq.refreshCircuits();
+                        Toast.makeText(view.getContext(), "Circuits refreshed.", Toast.LENGTH_SHORT).show();
+                    }
+                    catch (ProxyStoppedException e) {
+                        Toast.makeText(view.getContext(), "Error: proxy stopped unexpectedly!", Toast.LENGTH_SHORT).show();
+                    }
+                    break;
+                case STOPPED:
+                case ERROR:
+                    Toast.makeText(view.getContext(), "VPN is not running.", Toast.LENGTH_SHORT).show();
+                    break;
+                default:
+                    break;
+
+            }
+        });
 
         final Button vpnButton = binding.buttonMain;
         VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> homeViewModel.update(status, getContext()));
