@@ -56,7 +56,7 @@ rust-clippy:
 # Cross-compile for each supported Android architecture
 rust-android-crosscompile:
   interruptible: true
-  stage: cross_compile_rust
+  stage: build_rust
   image : "registry.0xacab.org/leap/tor/onionmasq:main"
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
