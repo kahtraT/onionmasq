@@ -71,35 +71,51 @@ rust-android-crosscompile:
 
     
 # Android debug build steps
-android-build-debug:
+android-build-debug-apk:
   interruptible: true
   image : "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: build_android
+  dependencies:
+    - rust-android-crosscompile
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - pushd android/OnionmasqAndroid
-    - ./gradlew build
     - ./gradlew assembleDebug
     - popd
   artifacts:
     paths:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/
-      - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
     exclude:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/**/*.json
+
+android-build-release-aar:
+  interruptible: true
+  image : "registry.0xacab.org/leap/tor/onionmasq:main"
+  stage: build_android
+  dependencies:
+    - rust-android-crosscompile
+  rules:
+      - if: $CI_PIPELINE_SOURCE != "schedule"
+  script:
+    - pushd android/OnionmasqAndroid
+    - ./gradlew build
+    - popd
+  artifacts:
+    paths:
+      - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
 
 # deploy onionmasq
 deploy-onionmasq:
   image: "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: deploy
-  rules:
-   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  dependencies:
+    - android-build-release-aar
+  #rules:
+  # - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew publishLibraryReleasePublicationToGitlabMavenRepository
     - popd
-  dependencies:
-    - android-build-debug
   when: manual
 
