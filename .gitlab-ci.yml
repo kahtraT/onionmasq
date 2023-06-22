@@ -110,7 +110,7 @@ deploy-onionmasq:
   image: "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: deploy
   dependencies:
-    - android-build-release-aar
+    - rust-android-crosscompile
   #rules:
   # - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
