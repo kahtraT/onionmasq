@@ -111,8 +111,8 @@ deploy-onionmasq:
   stage: deploy
   dependencies:
     - rust-android-crosscompile
-  #rules:
-  # - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  rules:
+   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew publishLibraryReleasePublicationToGitlabMavenRepository
