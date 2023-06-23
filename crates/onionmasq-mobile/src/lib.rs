@@ -7,6 +7,7 @@ mod ffi_event;
 mod panic_handling;
 mod scaffolding;
 
+use crate::errors::ProxyStoppedError;
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
 use ffi_event::TunnelEvent;
@@ -15,10 +16,12 @@ use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
+use onion_tunnel::scaffolding::TunnelCommand;
 use onion_tunnel::OnionTunnel;
+use std::mem;
 use std::sync::Mutex;
 use tokio::runtime::Runtime;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
@@ -48,8 +51,10 @@ pub struct OnionmasqMobile {
     class_ref: GlobalRef,
     /// If present, a path we should configure the proxy to log pcap files to.
     pcap_path: Mutex<Option<String>>,
-    /// If present, a oneshot sender we can use to stop a currently running proxy.
-    exit_sender: Mutex<Option<oneshot::Sender<()>>>,
+    /// If present, a sender we can use to control a currently running proxy.
+    ///
+    /// (We can also drop this in order to stop the proxy.)
+    command_sender: Mutex<Option<mpsc::UnboundedSender<TunnelCommand>>>,
 }
 
 impl OnionmasqMobile {
@@ -103,7 +108,7 @@ impl OnionmasqMobile {
             rt,
             class_ref: reference,
             pcap_path: Mutex::new(None),
-            exit_sender: Mutex::new(None),
+            command_sender: Mutex::new(None),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
             panic!("OnionmasqMobile::new() called concurrently somehow!");
@@ -147,10 +152,10 @@ impl OnionmasqMobile {
         let api_version = self.get_android_api()?;
         debug!("Onionmasq_runProxy on Android API {}", api_version);
 
-        let (android_exit_sender, android_exit_receiver) = oneshot::channel();
+        let (command_sender, command_receiver) = mpsc::unbounded_channel();
         let (bootstrap_done_sender, mut bootstrap_done_receiver) = mpsc::unbounded_channel();
 
-        *self.exit_sender.lock().unwrap() = Some(android_exit_sender);
+        *self.command_sender.lock().unwrap() = Some(command_sender);
 
         let pcap_path = self.pcap_path.lock().unwrap().clone();
 
@@ -161,12 +166,13 @@ impl OnionmasqMobile {
         .build()
         .context("failed to make a TorClientConfig")?;
 
-        self.rt.block_on(async move {
+        let ret = self.rt.block_on(async move {
             debug!("creating onion_tunnel...");
 
             let mut onion_tunnel = OnionTunnel::create_with_fd(
                 AndroidScaffolding {
                     bootstrap_done: bootstrap_done_sender,
+                    command_receiver: Mutex::new(Some(command_receiver)),
                 },
                 fd,
                 config,
@@ -209,34 +215,48 @@ impl OnionmasqMobile {
 
             debug!("starting onionmasq...");
 
-            tokio::select! {
-                result = onion_tunnel.run() => {
-                    if let Err(ref e) = result {
-                        error!("OnionTunnel failed: {e}");
-                    }
-                    result?;
-                }
-                _ = android_exit_receiver => {
-                    debug!("stopping OnionTunnel due to exit receiver");
-                }
+            // (This call is blocking, and only returns in case of error or external shutdown.)
+            let result = onion_tunnel.run().await;
+            if let Err(ref e) = result {
+                error!("OnionTunnel failed: {e}");
             }
+            result?;
 
             debug!("stopped onionmasq...");
             anyhow::Ok(())
-        })?;
-        Ok(())
+        });
+
+        // Make sure to clear out the command sender after a stop, even in a failure condition.
+        let _ = self.command_sender.lock().unwrap().take();
+
+        ret
     }
 
     fn stop_proxy(&self) -> Result<()> {
         debug!("closing proxy...");
 
-        if let Some(sender) = self.exit_sender.lock().unwrap().take() {
-            // If the send fails, that just means the other side is gone already.
-            let _ = sender.send(());
+        if let Some(sender) = self.command_sender.lock().unwrap().take() {
+            // This hangs up the command control channel, which should cause the proxy to quit.
+            mem::drop(sender);
         } else {
             warn!("Attempted to stop proxy when it wasn't running!");
         }
 
+        Ok(())
+    }
+
+    /// Send a `TunnelCommand` to the running proxy.
+    fn send_command(&self, cmd: TunnelCommand) -> Result<()> {
+        if let Some(sender) = self.command_sender.lock().unwrap().as_mut() {
+            if sender.send(cmd).is_err() {
+                // This is a potentially normal occurrence if a stop command or failure races with the command.
+                warn!("Sending tunnel command to running proxy failed!");
+                return Err(ProxyStoppedError.into());
+            }
+        } else {
+            warn!("Attempted to send {cmd:?} while the proxy was stopped!");
+            return Err(ProxyStoppedError.into());
+        }
         Ok(())
     }
 

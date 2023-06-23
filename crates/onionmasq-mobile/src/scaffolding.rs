@@ -2,19 +2,23 @@
 
 use crate::ffi_event::{RelayDetails, TunnelEvent};
 use crate::OnionmasqMobile;
+use futures::Stream;
 use jni::objects::JValue;
 use jni::sys::{jboolean, jint};
-use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
+use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
 use onion_tunnel::{IpEndpoint, TunnelScaffolding};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
+use std::sync::Mutex;
 use tokio::sync::mpsc;
+use tokio_stream::wrappers::UnboundedReceiverStream;
 use tracing::{debug, error, trace, warn};
 
 pub struct AndroidScaffolding {
     /// This is only mpsc so it can be Sync.
     pub(crate) bootstrap_done: mpsc::UnboundedSender<()>,
+    pub(crate) command_receiver: Mutex<Option<mpsc::UnboundedReceiver<TunnelCommand>>>,
 }
 
 impl AndroidScaffolding {
@@ -114,6 +118,14 @@ impl TunnelScaffolding for AndroidScaffolding {
             proxy_dst: SocketAddr::new(dst.addr.into(), dst.port),
             error: err.map(|x| x.to_string()),
         })
+    }
+
+    fn command_stream(&self) -> Option<Box<dyn Stream<Item = TunnelCommand> + Send + Sync>> {
+        if let Some(rx) = self.command_receiver.lock().unwrap().take() {
+            Some(Box::new(UnboundedReceiverStream::new(rx)))
+        } else {
+            panic!("AndroidScaffolding::command_stream() called more than once");
+        }
     }
 }
 

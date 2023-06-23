@@ -19,6 +19,7 @@ import androidx.lifecycle.Observer;
 import org.torproject.artitoyvpn.R;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.errors.OnionmasqException;
+import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;

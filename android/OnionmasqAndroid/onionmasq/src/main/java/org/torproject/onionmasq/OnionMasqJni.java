@@ -7,9 +7,11 @@ import android.util.Log;
 import androidx.annotation.WorkerThread;
 
 import org.torproject.onionmasq.errors.OnionmasqException;
+import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 
 import java.io.Closeable;
+import java.lang.reflect.Proxy;
 
 public class OnionMasqJni {
 
@@ -29,7 +31,6 @@ public class OnionMasqJni {
 
     /**
      * Stops the proxy.
-     * This method is called via ExitSender.close(), don't call it manually.
      */
     public static native void closeProxy();
 
@@ -64,6 +65,22 @@ public class OnionMasqJni {
      * Reset the packet counters returned by `getBytesSent` and `getBytesReceived`.
      */
     public static native void resetCounters();
+
+    /**
+     * Cause a running proxy to refresh all of its circuits; i.e., stop using the current set of circuits
+     * for new connections and spawn some new ones instead.
+     *
+     * @throws ProxyStoppedException if the proxy was not running
+     */
+    public static native void refreshCircuits() throws ProxyStoppedException;
+
+    /**
+     * Does the same thing as `refreshCircuits`, but restricted to one app UID.
+     *
+     * @param appId the app UID to refresh circuits for
+     * @throws ProxyStoppedException if the proxy was not running
+     */
+    public static native void refreshCircuitsForApp(long appId) throws ProxyStoppedException;
 
     /**
      * Returns an apps UID from a packets IP source and destination address.

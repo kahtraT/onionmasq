@@ -30,6 +30,7 @@ use smoltcp::{
 };
 use std::collections::HashMap;
 use std::fs::File;
+use std::pin::Pin;
 use std::sync::Mutex;
 use std::{io, sync::Arc};
 use tracing::{debug, error, trace, warn};
@@ -38,7 +39,9 @@ use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
 use crate::errors::{TunnelError, TunnelResult};
+use crate::isolation::OnionIsolationKey;
 use crate::parser::ParseResult;
+use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
@@ -74,6 +77,14 @@ impl TunnelDeviceWrapper {
     }
 }
 
+/// Information about a proxy task.
+struct ProxyInformation {
+    /// The join handle for the proxy task.
+    handle: JoinHandle<()>,
+    /// The isolation key used for the connection.
+    isolation_key: u64,
+}
+
 pub struct OnionTunnel<S = ()>
 where
     S: TunnelScaffolding,
@@ -94,9 +105,19 @@ where
     /// A `Notify` used to make the main loop do a poll.
     poll_notify: Arc<Notify>,
     /// An index of smoltcp socket handles to the `proxy()` task join handle handling that socket.
-    proxy_handles: HashMap<SocketHandle, JoinHandle<()>>,
+    proxy_handles: HashMap<SocketHandle, ProxyInformation>,
     /// The join handle for the `dns()` task.
     dns_join_handle: Option<JoinHandle<()>>,
+    /// The current 'global isolation epoch', which we increment every time a new identity is
+    /// requested.
+    ///
+    /// NOTE(eta): This should be incremented with wrapping logic, to prevent panic on overflow.
+    global_epoch: u16,
+    /// A map of isolation keys to their individual 'app epoch', which works like the global one
+    /// except per-app. This is only touched when we actually increment the epoch, to save space.
+    ///
+    /// NOTE(eta): This should be incremented with wrapping logic, to prevent panic on overflow.
+    app_epochs: HashMap<u64, u16>,
 }
 
 impl<S> OnionTunnel<S>
@@ -166,6 +187,8 @@ where
             poll_notify: Arc::new(Notify::new()),
             proxy_handles: HashMap::new(),
             dns_join_handle: None,
+            global_epoch: 0,
+            app_epochs: Default::default(),
         })
     }
 
@@ -208,13 +231,18 @@ where
         socket: TcpSocket,
         source: IpEndpoint,
         dest: IpEndpoint,
-    ) -> TunnelResult<JoinHandle<()>> {
-        let isolation = match self.scaffolding.isolate(source, dest, 6) {
+    ) -> TunnelResult<ProxyInformation> {
+        let app_id = match self.scaffolding.isolate(source, dest, 6) {
             Ok(v) => v,
             Err(e) => {
                 socket.abort();
                 return Err(TunnelError::ScaffoldingIsolation(e));
             }
+        };
+        let isolation = OnionIsolationKey {
+            app_id,
+            app_epoch: self.app_epochs.get(&app_id).copied().unwrap_or(0),
+            global_epoch: self.global_epoch,
         };
         let handle = socket.handle();
         trace!(
@@ -234,7 +262,7 @@ where
             source,
             dest,
         );
-        Ok(tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             match proxy.start().await {
                 Ok(_) => {
                     trace!("socket {}: connection closed", handle);
@@ -247,7 +275,11 @@ where
                     scaff.on_socket_close(source, dest, Some(e));
                 }
             }
-        }))
+        });
+        Ok(ProxyInformation {
+            handle,
+            isolation_key: app_id,
+        })
     }
 
     fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
@@ -276,6 +308,36 @@ where
         self.interface.poll_delay(Instant::now(), &socket_set)
     }
 
+    fn handle_command(&mut self, cmd: TunnelCommand) {
+        match cmd {
+            TunnelCommand::RefreshCircuits => {
+                trace!("Refreshing circuits.");
+                self.global_epoch = self.global_epoch.wrapping_add(1);
+                #[allow(clippy::unwrap_used)]
+                for (_, s) in self.socket_set.lock().unwrap().iter_mut() {
+                    if let Socket::Tcp(s) = s {
+                        s.abort();
+                    }
+                }
+            }
+            TunnelCommand::RefreshCircuitsForApp { isolation_key } => {
+                trace!("Refreshing circuits for app {isolation_key}.");
+                let entry = self.app_epochs.entry(isolation_key).or_insert(0);
+                *entry = entry.wrapping_add(1);
+                #[allow(clippy::unwrap_used)]
+                for (h, s) in self.socket_set.lock().unwrap().iter_mut() {
+                    if let Some(info) = self.proxy_handles.get(&h) {
+                        if let Socket::Tcp(s) = s {
+                            if info.isolation_key == isolation_key {
+                                s.abort();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub async fn run(&mut self) -> TunnelResult<()> {
         debug!("Starting tunnel...");
         let tc = self.arti.clone();
@@ -283,6 +345,13 @@ where
 
         // Spawn the DNS manager service.
         self.dns_join_handle = Some(self.dns()?);
+
+        // Get a command stream, if there is one.
+        let mut command_stream = Pin::from(
+            self.scaffolding
+                .command_stream()
+                .unwrap_or_else(|| Box::new(futures::stream::pending())),
+        );
 
         // reusable buffer
         let mut sockets = vec![];
@@ -310,7 +379,7 @@ where
                         if let Socket::Tcp(tsock) = s {
                             if tsock.state() == TcpState::Closed {
                                 if let Some(task) = self.proxy_handles.get(&h) {
-                                    if task.is_finished() {
+                                    if task.handle.is_finished() {
                                         trace!("socket {}: garbage collecting closed socket", h);
                                         self.proxy_handles.remove(&h);
                                     } else {
@@ -397,6 +466,15 @@ where
                 _ = self.poll_notify.notified() => {
                     // some other task wanted us to do a poll
                 }
+                cmd = command_stream.next() => {
+                    match cmd {
+                        Some(cmd) => self.handle_command(cmd),
+                        None => {
+                            debug!("Command stream hung up; stopping proxy.");
+                            return Ok(());
+                        }
+                    }
+                }
                 res = self.pollable_adev.next() => {
                     // PollableAsyncDevice did something; check for an I/O error.
                     // If it returns None, panic; this can only happen if we polled it after
@@ -443,7 +521,7 @@ where
             jh.abort();
         }
         for (_, task) in self.proxy_handles.drain() {
-            task.abort()
+            task.handle.abort()
         }
     }
 }

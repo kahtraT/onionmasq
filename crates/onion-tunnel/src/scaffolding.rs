@@ -3,6 +3,7 @@
 use crate::errors::ArtiError;
 pub use arti_client::IsolationToken;
 pub use arti_client::TorAddr;
+use futures::Stream;
 use smoltcp::wire::IpEndpoint;
 use std::io;
 use std::net::SocketAddr;
@@ -84,6 +85,18 @@ impl<'a> ConnectionDetails<'a> {
     }
 }
 
+/// An asynchronous request for a running tunnel to do something.
+//
+// FIXME(eta): Do we potentially want some form of confirmation? Is that security-sensitive?
+#[derive(Debug)]
+pub enum TunnelCommand {
+    /// Refresh all circuits. This causes all new connections after the command is sent to
+    /// use different circuits to the set currently used.
+    RefreshCircuits,
+    /// A version of `RefreshCircuits` that only affects connections using one isolation key.
+    RefreshCircuitsForApp { isolation_key: u64 },
+}
+
 /// Support functions used to integrate an [`OnionTunnel`] into its environment.
 ///
 /// An `OnionTunnel` can be parameterized on a type implementing this trait in
@@ -158,6 +171,21 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         let _ = src;
         let _ = dst;
         let _ = err;
+    }
+
+    /// Provide a stream of commands that can be used to control the running tunnel.
+    ///
+    /// Since the `OnionTunnel` cannot have commands called on it while it is running, this provides
+    /// a mechanism for other code to control it remotely.
+    ///
+    /// If the command stream returns `None` (i.e. hangs up), the proxy will shut down.
+    ///
+    /// This function will only be called once. If `None` is returned, no commands will be used.
+    //
+    // NOTE(eta): This is boxed because otherwise you'd have to add associated types everywhere,
+    //            which would impose a necessary cost on people even if they didn't use this method.
+    fn command_stream(&self) -> Option<Box<dyn Stream<Item = TunnelCommand> + Send + Sync>> {
+        None
     }
 }
 

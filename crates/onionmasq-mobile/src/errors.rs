@@ -2,6 +2,22 @@
 
 use jni::JNIEnv;
 use onion_tunnel::errors::{ArtiError, ArtiErrorKind, HasKind};
+use std::fmt::{Display, Formatter};
+
+/// An error for 'the proxy was not running but you tried to interact with it like it was'.
+///
+/// This exists so we can propagate this case back to the Java side, since it might be important:
+/// we want Java to be aware that (for example) they failed to refresh circuits or whatever.
+#[derive(Debug)]
+pub struct ProxyStoppedError;
+
+impl Display for ProxyStoppedError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Attempted to do something with a stopped proxy")
+    }
+}
+
+impl std::error::Error for ProxyStoppedError {}
 
 /// Throws a Java exception corresponding to the provided error.
 ///
@@ -19,6 +35,12 @@ pub fn throw_java_exception_for(env: JNIEnv, e: anyhow::Error) -> jni::errors::R
             // whatever.
             return env.throw_new(
                 "org/torproject/onionmasq/errors/JniMisuseException",
+                formatted,
+            );
+        }
+        if e.is::<ProxyStoppedError>() {
+            return env.throw_new(
+                "org/torproject/onionmasq/errors/ProxyStoppedException",
                 formatted,
             );
         }

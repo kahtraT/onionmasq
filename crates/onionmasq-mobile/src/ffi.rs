@@ -5,6 +5,7 @@ use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::JNIEnv;
 use onion_tunnel::accounting::BandwidthCounter;
+use onion_tunnel::scaffolding::TunnelCommand;
 use tracing::{debug, error, info};
 
 #[no_mangle]
@@ -30,6 +31,35 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(env: JNI
         let mobile = OnionmasqMobile::get();
         if let Err(e) = mobile.stop_proxy() {
             error!("closeProxy() returned error: {e:?}");
+            errors::throw_java_exception_for(env, e).unwrap();
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_refreshCircuits(
+    env: JNIEnv,
+    _: JClass,
+) {
+    panic_handling::capture_unwind!(env, {
+        let mobile = OnionmasqMobile::get();
+        if let Err(e) = mobile.send_command(TunnelCommand::RefreshCircuits) {
+            errors::throw_java_exception_for(env, e).unwrap();
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_refreshCircuitsForApp(
+    env: JNIEnv,
+    _: JClass,
+    aid: jlong,
+) {
+    panic_handling::capture_unwind!(env, {
+        let mobile = OnionmasqMobile::get();
+        if let Err(e) = mobile.send_command(TunnelCommand::RefreshCircuitsForApp {
+            isolation_key: aid as u64,
+        }) {
             errors::throw_java_exception_for(env, e).unwrap();
         }
     })
