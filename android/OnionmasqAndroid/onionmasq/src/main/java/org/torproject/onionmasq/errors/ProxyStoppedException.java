@@ -5,4 +5,7 @@ package org.torproject.onionmasq.errors;
  * to refresh its circuits), but it was stopped when the command was attempted.
  */
 public class ProxyStoppedException extends OnionmasqException {
+    public ProxyStoppedException(String message) {
+        super(message);
+    }
 }

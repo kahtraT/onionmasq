@@ -8,6 +8,8 @@ package org.torproject.onionmasq.errors;
  * (which is a runtime/unchecked exception class).
  */
 public class OnionmasqException extends Exception {
-
+    public OnionmasqException(String message) {
+        super(message);
+    }
 
 }

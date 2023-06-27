@@ -5,4 +5,8 @@ package org.torproject.onionmasq.errors;
  * This usually (but not always) indicates some form of programming error.
  */
 public class JniMisuseException extends RuntimeException {
+
+    public JniMisuseException(String message) {
+        super(message);
+    }
 }

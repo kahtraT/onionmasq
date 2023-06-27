@@ -78,24 +78,12 @@ public class HomeFragment extends Fragment {
 
         final FloatingActionButton refreshCircuitsButton = binding.buttonRefreshCircuits;
         refreshCircuitsButton.setOnClickListener(view -> {
-            Status status = VpnStatusObservable.getStatus().getValue();
-            switch (status) {
-                case RUNNING:
-                    try {
-                        OnionMasq.refreshCircuits();
-                        Toast.makeText(view.getContext(), "Circuits refreshed.", Toast.LENGTH_SHORT).show();
-                    }
-                    catch (ProxyStoppedException e) {
-                        Toast.makeText(view.getContext(), "Error: proxy stopped unexpectedly!", Toast.LENGTH_SHORT).show();
-                    }
-                    break;
-                case STOPPED:
-                case ERROR:
-                    Toast.makeText(view.getContext(), "VPN is not running.", Toast.LENGTH_SHORT).show();
-                    break;
-                default:
-                    break;
-
+            try {
+                OnionMasq.refreshCircuits();
+                Toast.makeText(view.getContext(), "Circuits refreshed.", Toast.LENGTH_SHORT).show();
+            }
+            catch (ProxyStoppedException e) {
+                Toast.makeText(view.getContext(), "Error: VPN is not running!", Toast.LENGTH_SHORT).show();
             }
         });
 
