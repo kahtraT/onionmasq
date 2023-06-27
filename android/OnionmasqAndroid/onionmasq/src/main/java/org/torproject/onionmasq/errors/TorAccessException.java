@@ -6,4 +6,7 @@ package org.torproject.onionmasq.errors;
  * Corresponds to the `TorAccessFailed` arti error kind.
  */
 public class TorAccessException extends ArtiException {
+    public TorAccessException(String message) {
+        super(message);
+    }
 }

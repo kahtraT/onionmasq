@@ -7,4 +7,7 @@ package org.torproject.onionmasq.errors;
  * attempting to run the VPN again.
  */
 public class ArtiStateException extends ArtiException {
+    public ArtiStateException(String message) {
+        super(message);
+    }
 }
