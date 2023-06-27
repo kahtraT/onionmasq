@@ -1,5 +1,8 @@
 package org.torproject.artitoyvpn.ui.appListing;
 
+import android.content.Context;
+import android.text.format.Formatter;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -7,8 +10,10 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.ItemAppsBinding;
 import org.torproject.artitoyvpn.databinding.ItemSelectAllAppsBinding;
+import org.torproject.onionmasq.OnionMasq;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,9 +77,16 @@ class AppListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
         public void setAppDetail(DataItem dataItem, int pos) {
             this.pos = pos;
+            long appReceivedBytes = OnionMasq.getBytesReceivedForApp(dataItem.appUID);
+            long appSentBytes = OnionMasq.getBytesSentForApp(dataItem.appUID);
+
+            Context context = this.mBinding.getRoot().getContext();
+            String appReceived = Formatter.formatFileSize(context, appReceivedBytes);
+            String appSent = Formatter.formatFileSize(context, appSentBytes);
+
             mBinding.imageView.setImageDrawable(dataItem.appIcon);
             mBinding.textView.setText(dataItem.appName);
-            mBinding.textView3.setText(dataItem.appUID + " | " + dataItem.packageName);
+            mBinding.textView3.setText(dataItem.appUID + " | " + appReceived + "↓/" + appSent + "↑ | " + dataItem.packageName);
             mBinding.checkBox.setChecked(dataItem.isSelected);
             mBinding.checkBox.setOnClickListener(this);
 

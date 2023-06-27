@@ -57,12 +57,34 @@ public class OnionMasqJni {
     public static native long getBytesReceived();
 
     /**
+     * Get the number of bytes received by one app from the Tor network since start or last call to `resetCounters`.
+     *
+     * Note that the returned value does not include Tor network overhead (i.e. the extra bytes incurred by
+     * packing the data into cells, etc.) -- it just measures the number of bytes copied from Tor to the app's
+     * TCP sockets.
+     *
+     * @param appId the app ID to get statistics for
+     */
+    public static native long getBytesReceivedForApp(long appId);
+
+    /**
      * Get the number of bytes sent over the network by the tunnel since start or last call to `resetCounters`.
      */
     public static native long getBytesSent();
 
     /**
-     * Reset the packet counters returned by `getBytesSent` and `getBytesReceived`.
+     * Get the number of bytes sent by one app from the Tor network since start or last call to `resetCounters`.
+     *
+     * Note that the returned value does not include Tor network overhead (i.e. the extra bytes incurred by
+     * packing the data into cells, etc.) -- it just measures the number of bytes copied from the app's
+     * TCP sockets to Tor.
+     *
+     * @param appId the app ID to get statistics for
+     */
+    public static native long getBytesSentForApp(long appId);
+
+    /**
+     * Reset the packet counters returned by `getBytesReceived/Sent`, including their `ForApp` counterparts.
      */
     public static native void resetCounters();
 

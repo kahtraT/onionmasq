@@ -101,8 +101,20 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceived(
     _: JClass,
 ) -> jlong {
     panic_handling::capture_unwind!(env, {
-        let rx = BandwidthCounter::bytes_rx();
+        let rx = BandwidthCounter::global().bytes_rx();
         // Realistically nobody is going to pass 8192 PiB of data through the tunnel, are they?
+        rx.try_into().expect("wow, large bandwidth counter")
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceivedForApp(
+    env: JNIEnv,
+    _: JClass,
+    aid: jlong,
+) -> jlong {
+    panic_handling::capture_unwind!(env, {
+        let rx = OnionmasqMobile::get().app_rx_counter(aid as u64);
         rx.try_into().expect("wow, large bandwidth counter")
     })
 }
@@ -113,11 +125,24 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSent(
     _: JClass,
 ) -> jlong {
     panic_handling::capture_unwind!(env, {
-        let tx = BandwidthCounter::bytes_tx();
+        let tx = BandwidthCounter::global().bytes_tx();
         tx.try_into().expect("wow, large bandwidth counter")
     })
 }
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSentForApp(
+    env: JNIEnv,
+    _: JClass,
+    aid: jlong,
+) -> jlong {
+    panic_handling::capture_unwind!(env, {
+        let tx = OnionmasqMobile::get().app_tx_counter(aid as u64);
+        tx.try_into().expect("wow, large bandwidth counter")
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_resetCounters(env: JNIEnv, _: JClass) {
-    panic_handling::capture_unwind!(env, { BandwidthCounter::reset() })
+    panic_handling::capture_unwind!(env, { OnionmasqMobile::get().reset_counters() })
 }

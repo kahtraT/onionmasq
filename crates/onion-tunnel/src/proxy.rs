@@ -1,3 +1,4 @@
+use crate::accounting::BandwidthCounter;
 use arti_client::TorAddr;
 use arti_client::TorClient;
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
@@ -27,6 +28,8 @@ struct InteractiveCopier<R, W> {
     start: usize,
     end: usize,
     flushing: bool,
+    is_tx: bool,
+    counter: Option<Arc<BandwidthCounter>>,
 }
 
 impl<R, W> InteractiveCopier<R, W>
@@ -34,7 +37,7 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    fn new(reader: R, writer: W) -> Self {
+    fn new(reader: R, writer: W, is_tx: bool, counter: Option<Arc<BandwidthCounter>>) -> Self {
         Self {
             reader,
             writer,
@@ -42,6 +45,8 @@ where
             start: 0,
             end: 0,
             flushing: false,
+            is_tx,
+            counter,
         }
     }
 }
@@ -70,6 +75,13 @@ where
                     // Writer closed.
                     Poll::Ready(Ok(0)) => return Poll::Ready(Ok(())),
                     Poll::Ready(Ok(v)) => {
+                        if let Some(ref counter) = this.counter {
+                            if this.is_tx {
+                                counter.on_tx(v as u64);
+                            } else {
+                                counter.on_rx(v as u64);
+                            }
+                        }
                         if v == bytes_to_write {
                             // We've written the whole buffer, so clear it out.
                             this.end = 0;
@@ -226,8 +238,12 @@ where
         });
 
         let (arti_r, arti_w) = arti_stream.split();
-        let arti_to_tun = InteractiveCopier::new(arti_r, self.socket.clone());
-        let tun_to_arti = InteractiveCopier::new(self.socket.clone(), arti_w);
+        let counter = self
+            .scaffolding
+            .get_bandwidth_counter(self.isolation_key.app_id);
+        let arti_to_tun =
+            InteractiveCopier::new(arti_r, self.socket.clone(), false, counter.clone());
+        let tun_to_arti = InteractiveCopier::new(self.socket.clone(), arti_w, true, counter);
 
         loop {
             tokio::select! {
@@ -241,11 +257,13 @@ where
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod test {
+    use crate::accounting::BandwidthCounter;
     use crate::proxy::InteractiveCopier;
     use rand::prelude::*;
     use std::cmp;
     use std::io::Error;
     use std::pin::Pin;
+    use std::sync::Arc;
     use std::task::{Context, Poll};
     use tokio::io::AsyncWrite;
 
@@ -300,11 +318,29 @@ mod test {
 
         thread_rng().fill_bytes(&mut data);
 
-        InteractiveCopier::new(&data as &[u8], &mut out)
+        InteractiveCopier::new(&data as &[u8], &mut out, false, None)
             .await
             .unwrap();
 
         assert_eq!(data, out);
+    }
+
+    #[tokio::test]
+    async fn interactive_copier_counter() {
+        let mut data = vec![0u8; 4096];
+        let mut out = vec![];
+
+        thread_rng().fill_bytes(&mut data);
+
+        let counter = Arc::new(BandwidthCounter::new());
+
+        InteractiveCopier::new(&data as &[u8], &mut out, false, Some(Arc::clone(&counter)))
+            .await
+            .unwrap();
+
+        assert_eq!(data, out);
+        assert_eq!(counter.bytes_rx(), 4096);
+        assert_eq!(counter.bytes_tx(), 0);
     }
 
     #[tokio::test]
@@ -320,7 +356,7 @@ mod test {
 
         thread_rng().fill_bytes(&mut data);
 
-        InteractiveCopier::new(&data as &[u8], &mut writer)
+        InteractiveCopier::new(&data as &[u8], &mut writer, false, None)
             .await
             .unwrap();
 

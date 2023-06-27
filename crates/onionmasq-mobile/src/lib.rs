@@ -10,16 +10,18 @@ mod scaffolding;
 use crate::errors::ProxyStoppedError;
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
+use dashmap::DashMap;
 use ffi_event::TunnelEvent;
 use futures::StreamExt;
 use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
+use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
 use onion_tunnel::OnionTunnel;
 use std::mem;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
@@ -36,6 +38,8 @@ static ONIONMASQ_MOBILE_SINGLETON: OnceCell<OnionmasqMobile> = OnceCell::new();
 static LOG_FILTER: &str = "info,onionmasq_mobile=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug";
 #[cfg(not(feature = "verbose"))]
 static LOG_FILTER: &str = "info,onionmasq_mobile=debug";
+
+pub(crate) type BandwidthCounterMap = Arc<DashMap<u64, Arc<BandwidthCounter>>>;
 
 /// A wrapper to run and control `onion-tunnel` from Android.
 ///
@@ -55,6 +59,8 @@ pub struct OnionmasqMobile {
     ///
     /// (We can also drop this in order to stop the proxy.)
     command_sender: Mutex<Option<mpsc::UnboundedSender<TunnelCommand>>>,
+    /// Map of per-app bandwidth counters (shared with the scaffolding).
+    bandwidth_counters: BandwidthCounterMap,
 }
 
 impl OnionmasqMobile {
@@ -109,6 +115,7 @@ impl OnionmasqMobile {
             class_ref: reference,
             pcap_path: Mutex::new(None),
             command_sender: Mutex::new(None),
+            bandwidth_counters: Arc::new(DashMap::new()),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
             panic!("OnionmasqMobile::new() called concurrently somehow!");
@@ -166,6 +173,8 @@ impl OnionmasqMobile {
         .build()
         .context("failed to make a TorClientConfig")?;
 
+        let counters = self.bandwidth_counters.clone();
+
         let ret = self.rt.block_on(async move {
             debug!("creating onion_tunnel...");
 
@@ -173,6 +182,7 @@ impl OnionmasqMobile {
                 AndroidScaffolding {
                     bootstrap_done: bootstrap_done_sender,
                     command_receiver: Mutex::new(Some(command_receiver)),
+                    counters,
                 },
                 fd,
                 config,
@@ -280,6 +290,32 @@ impl OnionmasqMobile {
         )
         .context("postEvent call failed")?;
         Ok(())
+    }
+
+    /// Get the number of bytes sent by an app ID since the last counter reset.
+    ///
+    /// None if the app doesn't have a counter yet.
+    pub fn app_tx_counter(&self, app_id: u64) -> u64 {
+        self.bandwidth_counters
+            .get(&app_id)
+            .map(|x| x.bytes_tx())
+            .unwrap_or(0)
+    }
+
+    /// Get the number of bytes received by an app ID since the last counter reset.
+    pub fn app_rx_counter(&self, app_id: u64) -> u64 {
+        self.bandwidth_counters
+            .get(&app_id)
+            .map(|x| x.bytes_rx())
+            .unwrap_or(0)
+    }
+
+    /// Reset the global bandwidth counter, and all per-app bandwidth counters.
+    pub fn reset_counters(&self) {
+        BandwidthCounter::global().reset();
+        for entry in self.bandwidth_counters.iter() {
+            entry.value().reset();
+        }
     }
 
     /// Set a path that the tunnel should log `.pcap` files of all traffic to.

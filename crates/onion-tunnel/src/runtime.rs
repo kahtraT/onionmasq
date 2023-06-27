@@ -102,7 +102,7 @@ impl AsyncRead for OnionTcpStream {
         let this = &mut this.inner;
         let ret = AsyncRead::poll_read(Pin::new(&mut this.compat()), cx, buf);
         if let Poll::Ready(Ok(v)) = ret {
-            BandwidthCounter::on_rx(v as u64);
+            BandwidthCounter::global().on_rx(v as u64);
         }
         ret
     }
@@ -116,7 +116,7 @@ impl AsyncRead for OnionTcpStream {
         let this = &mut this.inner;
         let ret = AsyncRead::poll_read_vectored(Pin::new(&mut this.compat()), cx, bufs);
         if let Poll::Ready(Ok(v)) = ret {
-            BandwidthCounter::on_rx(v as u64);
+            BandwidthCounter::global().on_rx(v as u64);
         }
         ret
     }
@@ -128,7 +128,7 @@ impl AsyncWrite for OnionTcpStream {
         let this = &mut this.inner;
         let ret = AsyncWrite::poll_write(Pin::new(&mut this.compat()), cx, buf);
         if let Poll::Ready(Ok(v)) = ret {
-            BandwidthCounter::on_tx(v as u64);
+            BandwidthCounter::global().on_tx(v as u64);
         }
         ret
     }
@@ -142,7 +142,7 @@ impl AsyncWrite for OnionTcpStream {
         let this = &mut this.inner;
         let ret = AsyncWrite::poll_write_vectored(Pin::new(&mut this.compat()), cx, bufs);
         if let Poll::Ready(Ok(v)) = ret {
-            BandwidthCounter::on_tx(v as u64);
+            BandwidthCounter::global().on_tx(v as u64);
         }
         ret
     }
