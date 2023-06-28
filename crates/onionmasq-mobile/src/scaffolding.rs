@@ -5,12 +5,13 @@ use crate::OnionmasqMobile;
 use futures::Stream;
 use jni::objects::JValue;
 use jni::sys::{jboolean, jint};
+use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
 use onion_tunnel::{IpEndpoint, TunnelScaffolding};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use tracing::{debug, error, trace, warn};
@@ -19,6 +20,7 @@ pub struct AndroidScaffolding {
     /// This is only mpsc so it can be Sync.
     pub(crate) bootstrap_done: mpsc::UnboundedSender<()>,
     pub(crate) command_receiver: Mutex<Option<mpsc::UnboundedReceiver<TunnelCommand>>>,
+    pub(crate) counters: super::BandwidthCounterMap,
 }
 
 impl AndroidScaffolding {
@@ -126,6 +128,15 @@ impl TunnelScaffolding for AndroidScaffolding {
         } else {
             panic!("AndroidScaffolding::command_stream() called more than once");
         }
+    }
+
+    fn get_bandwidth_counter(&self, isolation_key: u64) -> Option<Arc<BandwidthCounter>> {
+        Some(
+            self.counters
+                .entry(isolation_key)
+                .or_insert_with(|| Arc::new(BandwidthCounter::new()))
+                .clone(),
+        )
     }
 }
 

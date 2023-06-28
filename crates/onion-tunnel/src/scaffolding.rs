@@ -1,5 +1,6 @@
 //! Types for integrating the tunnel into end-user applications.
 
+use crate::accounting::BandwidthCounter;
 use crate::errors::ArtiError;
 pub use arti_client::IsolationToken;
 pub use arti_client::TorAddr;
@@ -8,6 +9,7 @@ use smoltcp::wire::IpEndpoint;
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::RawFd;
+use std::sync::Arc;
 use tor_linkspec::{HasAddrs, HasRelayIds};
 use tor_llcrypto::pk::ed25519::Ed25519Identity;
 use tor_llcrypto::pk::rsa::RsaIdentity;
@@ -185,6 +187,20 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     // NOTE(eta): This is boxed because otherwise you'd have to add associated types everywhere,
     //            which would impose a necessary cost on people even if they didn't use this method.
     fn command_stream(&self) -> Option<Box<dyn Stream<Item = TunnelCommand> + Send + Sync>> {
+        None
+    }
+
+    /// Provide a bandwidth counter to track the bandwidth of all circuits using a given isolation
+    /// key.
+    ///
+    /// The intended usage of this API is per-isolation-key bandwidth accounting; the total
+    /// bandwidth used by all TCP connections that share the `isolation_key` will be written
+    /// to the returned `BandwidthCounter`.
+    ///
+    /// This function can be called more than once for the same `isolation_key`. You should ideally
+    /// return the same `BandwidthCounter` if you want things to work properly.
+    fn get_bandwidth_counter(&self, isolation_key: u64) -> Option<Arc<BandwidthCounter>> {
+        let _ = isolation_key;
         None
     }
 }

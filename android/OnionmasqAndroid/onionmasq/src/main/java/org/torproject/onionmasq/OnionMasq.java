@@ -135,9 +135,13 @@ public class OnionMasq {
         return OnionMasqJni.getBytesReceived();
     }
 
+    public static long getBytesReceivedForApp(long appId) { return OnionMasqJni.getBytesReceivedForApp(appId); };
+
     public static long getBytesSent() {
         return OnionMasqJni.getBytesSent();
     }
+
+    public static long getBytesSentForApp(long appId) { return OnionMasqJni.getBytesSentForApp(appId); };
 
     public static void resetCounters() {
         OnionMasqJni.resetCounters();
