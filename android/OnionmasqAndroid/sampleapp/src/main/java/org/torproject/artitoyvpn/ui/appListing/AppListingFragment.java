@@ -44,6 +44,7 @@ public class AppListingFragment extends Fragment {
         mViewModel.isLoading().observe(getViewLifecycleOwner(), this::toggleProgressBar);
         mViewModel.getAppCount().observe(getViewLifecycleOwner(), this::setAppCount);
         mViewModel.getItemChanged().observe(getViewLifecycleOwner(), this::setItemChange);
+        mViewModel.getAppUIDSelected().observe(getViewLifecycleOwner(), this::createCircuitDialogForUID);
         mViewModel.getRestartVpnHeadsUp().observe(getViewLifecycleOwner(), (unused) -> showVpnRestartSnack());
         VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> mViewModel.setVpnStatus(status));
 
@@ -61,6 +62,17 @@ public class AppListingFragment extends Fragment {
 
     private void setItemChange(int pos) {
         appListAdapter.notifyItemChanged(pos);
+    }
+
+    private void createCircuitDialogForUID(int appUID) {
+        if (appUID == -1) {
+            return;
+        }
+        CircuitDialogFragment dialogFragment = new CircuitDialogFragment();
+        Bundle bundle = new Bundle();
+        bundle.putInt(CircuitDialogFragment.APP_UID, appUID);
+        dialogFragment.setArguments(bundle);
+        dialogFragment.show(getParentFragmentManager(), "CIRCUIT_DETAILS");
     }
 
     private void showVpnRestartSnack() {

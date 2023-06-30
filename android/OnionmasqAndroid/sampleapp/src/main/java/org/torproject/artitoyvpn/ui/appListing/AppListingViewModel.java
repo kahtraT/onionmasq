@@ -27,8 +27,10 @@ public class AppListingViewModel extends AndroidViewModel {
     private final MutableLiveData<List<DataItem>> appList = new MutableLiveData<>();
     private final MutableLiveData<Pair<Integer, Integer>> installedAppCount = new MutableLiveData<>();
     private final MutableLiveData<Integer> itemChanged = new MutableLiveData<>();
+    private final MutableLiveData<Integer> appUIDSelected = new MutableLiveData<>();
     private final MutableLiveData<Boolean> isLoading = new MutableLiveData<>();
     private final MutableLiveData<Void> showVpnRestartRequiredMessage = new MutableLiveData<>();
+
     private PreferenceHelper preferenceHelper;
 
     //We need this to show the restart required snack.
@@ -79,6 +81,10 @@ public class AppListingViewModel extends AndroidViewModel {
         return itemChanged;
     }
 
+    public LiveData<Integer> getAppUIDSelected() {
+        return appUIDSelected;
+    }
+
     public LiveData<Boolean> isLoading() {
         return isLoading;
     }
@@ -91,10 +97,15 @@ public class AppListingViewModel extends AndroidViewModel {
         return showVpnRestartRequiredMessage;
     }
 
-    public void rowClicked(int pos, boolean checked) {
+    public void checkboxClicked(int pos, boolean checked) {
         appList.getValue().get(pos).isSelected = checked;
         itemChanged.setValue(pos);
         updateUserSelection();
+    }
+
+    public void rowClicked(int pos) {
+        appUIDSelected.setValue(appList.getValue().get(pos).appUID);
+        appUIDSelected.setValue(-1);
     }
 
     public void selectAllRowClicked(boolean checked) {
