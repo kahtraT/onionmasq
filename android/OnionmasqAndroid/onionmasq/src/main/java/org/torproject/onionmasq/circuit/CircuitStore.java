@@ -1,5 +1,7 @@
 package org.torproject.onionmasq.circuit;
 
+import androidx.annotation.NonNull;
+
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;
 import org.torproject.onionmasq.events.NewConnectionEvent;
@@ -31,10 +33,10 @@ public class CircuitStore {
         appUIdMap.clear();
     }
 
-    public ArrayList<Circuit> getCircuitsForAppUid(int appUID) {
+    public @NonNull ArrayList<Circuit> getCircuitsForAppUid(int appUID) {
         ArrayList<ProxyAddressPair> keys = appUIdMap.get(appUID);
         if (keys == null) {
-            return null;
+            return new ArrayList<>();
         }
 
         HashSet<Circuit> resultList = new HashSet<>();
@@ -50,8 +52,13 @@ public class CircuitStore {
             resultList.add(circuit);
         }
 
+
         if (keys.removeAll(cleanUp)) {
-            appUIdMap.put(appUID, keys);
+            if (keys.size() == 0) {
+                appUIdMap.remove(appUID);
+            } else {
+                appUIdMap.put(appUID, keys);
+            }
         }
         return new ArrayList<>(resultList);
     }

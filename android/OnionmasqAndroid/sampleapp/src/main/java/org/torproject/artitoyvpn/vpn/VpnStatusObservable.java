@@ -2,6 +2,7 @@ package org.torproject.artitoyvpn.vpn;
 
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
+import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
@@ -88,7 +89,7 @@ public class VpnStatusObservable {
         instance.circuitStore.handleEvent(event);
     }
 
-    public static ArrayList<Circuit> getCircuitListForUid(int appUID) {
+    public static @NonNull ArrayList<Circuit> getCircuitListForUid(int appUID) {
         return instance.circuitStore.getCircuitsForAppUid(appUID);
     }
 

@@ -9,7 +9,11 @@ public class Circuit {
     private final ArrayList<RelayDetails> relayDetails;
 
     public Circuit(List<RelayDetails> relayDetails) {
-        this.relayDetails = new ArrayList<>(relayDetails);
+        if (relayDetails != null) {
+            this.relayDetails = new ArrayList<>(relayDetails);
+        } else {
+            this.relayDetails = new ArrayList<>();
+        }
     }
 
     public ArrayList<RelayDetails> getRelayDetails() {
