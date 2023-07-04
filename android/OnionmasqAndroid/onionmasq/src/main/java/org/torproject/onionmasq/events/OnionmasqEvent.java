@@ -7,6 +7,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
+import java.util.Objects;
+
 /**
  * The base class for an asynchronous notification from the VPN tunnel.
  *
@@ -66,5 +68,20 @@ public class OnionmasqEvent {
             ret.rawJson = json;
             return ret;
         }
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof OnionmasqEvent)) return false;
+
+        OnionmasqEvent that = (OnionmasqEvent) o;
+
+        return Objects.equals(rawJson, that.rawJson);
+    }
+
+    @Override
+    public int hashCode() {
+        return rawJson != null ? rawJson.hashCode() : 0;
     }
 }

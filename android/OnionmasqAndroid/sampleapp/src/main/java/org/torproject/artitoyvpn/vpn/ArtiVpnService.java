@@ -17,9 +17,11 @@ import android.system.OsConstants;
 import androidx.lifecycle.Observer;
 
 import org.torproject.artitoyvpn.R;
+import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 import org.torproject.onionmasq.ISocketProtect;
+import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.OnionmasqException;
-import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;
@@ -27,10 +29,7 @@ import org.torproject.onionmasq.events.NewConnectionEvent;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
-import org.torproject.artitoyvpn.utils.PreferenceHelper;
-import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 import org.torproject.onionmasq.logging.LogObservable;
-import org.torproject.onionmasq.OnionMasq;
 
 import java.io.IOException;
 import java.util.Set;
@@ -114,7 +113,7 @@ public class ArtiVpnService extends VpnService {
         logHelper.stopLog();
         mainHandler.post(() -> OnionMasq.getEventObservable().removeObserver(observer));
         timer.cancel();
-        VpnStatusObservable.resetDataUsage();
+        VpnStatusObservable.resetData();
         closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
@@ -177,6 +176,7 @@ public class ArtiVpnService extends VpnService {
                     LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, event.bootstrapStatus));
                 }
                 else if (onionmasqEvent instanceof NewConnectionEvent) {
+                    VpnStatusObservable.handleConnectionEvent(onionmasqEvent);
                     NewConnectionEvent event = (NewConnectionEvent) onionmasqEvent;
                     LogObservable.getInstance().addLog(getString(R.string.new_connection, event.proxySrc, event.proxyDst, event.torDst, event.appId));
                     int i = 0;
@@ -197,10 +197,12 @@ public class ArtiVpnService extends VpnService {
                     }
                 }
                 else if (onionmasqEvent instanceof FailedConnectionEvent) {
+                    VpnStatusObservable.handleConnectionEvent(onionmasqEvent);
                     FailedConnectionEvent event = (FailedConnectionEvent) onionmasqEvent;
                     LogObservable.getInstance().addLog(getString(R.string.failed_connection, event.proxySrc, event.proxyDst, event.torDst, event.error, event.appId));
                 }
                 else if (onionmasqEvent instanceof ClosedConnectionEvent) {
+                    VpnStatusObservable.handleConnectionEvent(onionmasqEvent);
                     ClosedConnectionEvent event = (ClosedConnectionEvent) onionmasqEvent;
                     if (event.error != null) {
                         LogObservable.getInstance().addLog(getString(R.string.failed_connection_closed, event.proxySrc, event.proxyDst, event.error));
@@ -223,7 +225,7 @@ public class ArtiVpnService extends VpnService {
             OnionMasq.stop();
             e.printStackTrace();
             timer.cancel();
-            VpnStatusObservable.resetDataUsage();
+            VpnStatusObservable.resetData();
             VpnStatusObservable.update(ERROR);
             stopSelf();
         }

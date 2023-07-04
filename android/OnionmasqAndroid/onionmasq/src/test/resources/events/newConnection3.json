@@ -1,0 +1,31 @@
+{
+  "type":"NewConnection",
+  "proxy_src":"169.254.42.1:49294",
+  "proxy_dst":"10.134.139.84:443",
+  "tor_dst":"www.torproject.org:443",
+  "app_id":10065,
+  "circuit":[
+    {
+      "rsa_identity":"$1079e628fc6b0025656ac024f2d9975c441498cd",
+      "ed_identity":"N/pgXH3SFRzOQbhCQiNtTxb9XOeE0qwtDVyAlOCqguA",
+      "addresses":[
+        "51.15.185.201:443"
+      ]
+    },
+    {
+      "rsa_identity":"$72154f5fa5583daeb9f86f13046717dfb8e22c76",
+      "ed_identity":"EgGnJvJCskutQZr3/5E4xMJFWvMqbziWZfp7yi9bi2E",
+      "addresses":[
+        "107.172.196.51:443"
+      ]
+    },
+    {
+      "rsa_identity":"$e0ec6db18ca367fe6d8478d32d760346e1c43f15",
+      "ed_identity":"HylUKPwQrY08it3lua79O+9RZWmJ2wMXXEkVVhkKano",
+      "addresses":[
+        "185.220.101.56:10056",
+        "[2a0b:f4c2:2::56]:10056"
+      ]
+    }
+  ]
+}
