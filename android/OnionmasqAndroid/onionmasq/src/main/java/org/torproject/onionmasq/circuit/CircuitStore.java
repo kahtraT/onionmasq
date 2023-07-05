@@ -48,7 +48,7 @@ public class CircuitStore {
                 continue;
             }
 
-            Circuit circuit = new Circuit(connectionEvent.circuit);
+            Circuit circuit = new Circuit(connectionEvent.circuit, connectionEvent.torDst);
             resultList.add(circuit);
         }
 

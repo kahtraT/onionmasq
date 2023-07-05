@@ -24,8 +24,10 @@ public class CircuitStoreTest {
         CircuitStore store = new CircuitStore();
         store.handleEvent(event1);
         store.handleEvent(event1);
+        assertEquals("Multiple socket connections can be routed over the same circuit. The corresponding circuit should be de-duplicated if the tor destination is the same", 1, store.getCircuitsForAppUid(event1.appId).size());
+
         store.handleEvent(event2);
-        assertEquals("Multiple socket connections can be routed over the same circuit. The corresponding circuit should be deduplicated", 1, store.getCircuitsForAppUid(event1.appId).size());
+        assertEquals("destination www.torproject.org and torproject.org are not the same, thus 2 circuits are expected", 2, store.getCircuitsForAppUid(event1.appId).size());
     }
 
 
