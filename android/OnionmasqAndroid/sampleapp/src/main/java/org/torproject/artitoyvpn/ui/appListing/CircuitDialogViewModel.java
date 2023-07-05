@@ -28,6 +28,7 @@ public class CircuitDialogViewModel extends AndroidViewModel {
         for (Circuit circuit : circuits) {
             i++;
             details.append("~~~~~ CIRCUIT ").append(i).append("~~~~~\n");
+            details.append("    ").append(circuit.getDestinationDomain()).append("\n");
             int k = 0;
             for (RelayDetails relay : circuit.getRelayDetails()) {
                 k++;
