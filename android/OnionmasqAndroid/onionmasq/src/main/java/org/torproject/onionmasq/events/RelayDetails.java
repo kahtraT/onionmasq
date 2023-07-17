@@ -25,6 +25,12 @@ public class RelayDetails {
      */
     public List<String> addresses;
 
+    /**
+     * The country code of the relay, if one is known.
+     */
+    @Nullable
+    public String country_code;
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

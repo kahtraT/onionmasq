@@ -7,11 +7,11 @@ use jni::objects::JValue;
 use jni::sys::{jboolean, jint};
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
-use onion_tunnel::{IpEndpoint, TunnelScaffolding};
+use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use tracing::{debug, error, trace, warn};
@@ -21,6 +21,7 @@ pub struct AndroidScaffolding {
     pub(crate) bootstrap_done: mpsc::UnboundedSender<()>,
     pub(crate) command_receiver: Mutex<Option<mpsc::UnboundedReceiver<TunnelCommand>>>,
     pub(crate) counters: super::BandwidthCounterMap,
+    pub(crate) country_code: Arc<RwLock<Option<CountryCode>>>,
 }
 
 impl AndroidScaffolding {
@@ -70,6 +71,10 @@ impl TunnelScaffolding for AndroidScaffolding {
         ret
     }
 
+    fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {
+        *self.country_code.read().unwrap()
+    }
+
     fn on_bootstrapped(&self) {
         let _ = self.bootstrap_done.send(());
     }
@@ -87,6 +92,7 @@ impl TunnelScaffolding for AndroidScaffolding {
                     rsa_identity: x.rsa_identity.map(|x| x.to_string()),
                     ed_identity: x.ed_identity.map(|x| x.to_string()),
                     addresses: x.addresses,
+                    country_code: x.country_code.map(|x| x.to_string()),
                 })
                 .collect(),
         });

@@ -7,7 +7,7 @@ mod ffi_event;
 mod panic_handling;
 mod scaffolding;
 
-use crate::errors::ProxyStoppedError;
+use crate::errors::{CountryCodeError, ProxyStoppedError};
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
 use dashmap::DashMap;
@@ -19,9 +19,10 @@ use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
-use onion_tunnel::OnionTunnel;
+use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
-use std::sync::{Arc, Mutex};
+use std::str::FromStr;
+use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
@@ -61,6 +62,8 @@ pub struct OnionmasqMobile {
     command_sender: Mutex<Option<mpsc::UnboundedSender<TunnelCommand>>>,
     /// Map of per-app bandwidth counters (shared with the scaffolding).
     bandwidth_counters: BandwidthCounterMap,
+    /// Current global country code for traffic (shared with the scaffolding).
+    country_code: Arc<RwLock<Option<CountryCode>>>,
 }
 
 impl OnionmasqMobile {
@@ -116,6 +119,7 @@ impl OnionmasqMobile {
             pcap_path: Mutex::new(None),
             command_sender: Mutex::new(None),
             bandwidth_counters: Arc::new(DashMap::new()),
+            country_code: Arc::new(RwLock::new(Default::default())),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
             panic!("OnionmasqMobile::new() called concurrently somehow!");
@@ -174,6 +178,7 @@ impl OnionmasqMobile {
         .context("failed to make a TorClientConfig")?;
 
         let counters = self.bandwidth_counters.clone();
+        let country_code = self.country_code.clone();
 
         let ret = self.rt.block_on(async move {
             debug!("creating onion_tunnel...");
@@ -183,6 +188,7 @@ impl OnionmasqMobile {
                     bootstrap_done: bootstrap_done_sender,
                     command_receiver: Mutex::new(Some(command_receiver)),
                     counters,
+                    country_code,
                 },
                 fd,
                 config,
@@ -267,6 +273,41 @@ impl OnionmasqMobile {
             warn!("Attempted to send {cmd:?} while the proxy was stopped!");
             return Err(ProxyStoppedError.into());
         }
+        Ok(())
+    }
+
+    /// Set the country code that proxied connections should use.
+    ///
+    /// You can clear it back to "no country code" by passing in `null`.
+    fn set_country_code(&self, cc: JString<'_>) -> Result<()> {
+        let cc = if cc.is_null() {
+            None
+        } else {
+            let local_env = self
+                .jvm
+                .attach_current_thread()
+                .context("failed to attach current thread")?;
+
+            let java_str = local_env
+                .get_string(cc)
+                .context("failed to get country code string")?;
+
+            Some(java_str.to_string_lossy().to_string())
+        };
+
+        let parsed = cc
+            .as_ref()
+            .map(|x| {
+                CountryCode::from_str(x).map_err(|_| CountryCodeError {
+                    code: x.to_string(),
+                })
+            })
+            .transpose()?;
+
+        debug!("updating country code to {parsed:?}");
+
+        *self.country_code.write().unwrap() = parsed;
+
         Ok(())
     }
 

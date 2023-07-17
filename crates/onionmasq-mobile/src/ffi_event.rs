@@ -11,6 +11,8 @@ pub struct RelayDetails {
     pub ed_identity: Option<String>,
     /// The IP addresses of the relay.
     pub addresses: Vec<SocketAddr>,
+    /// The 2-letter country code of the relay, if there is one.
+    pub country_code: Option<String>,
 }
 
 /// An asynchronous update about the state of the tunnel, sent to the Java side.

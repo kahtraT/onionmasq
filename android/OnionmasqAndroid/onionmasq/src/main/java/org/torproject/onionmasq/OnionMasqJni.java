@@ -6,6 +6,7 @@ import android.util.Log;
 
 import androidx.annotation.WorkerThread;
 
+import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.events.OnionmasqEvent;
@@ -50,6 +51,16 @@ public class OnionMasqJni {
      * @param path Path to write a pcap file to.
      */
     public static native void setPcapPath(String path);
+
+    /**
+     * Make traffic appear to come from a given country.
+     *
+     * Passing null will unset the country code and make traffic come from any country again.
+     * Throws an exception if the passed country code is invalid.
+     *
+     * @param countryCode an ISO 3166-1 alpha-2 country code, such as "IT" for Italy, or null to unset
+     */
+    public static native void setCountryCode(String countryCode) throws CountryCodeException;
 
     /**
      * Get the number of bytes received over the network by the tunnel since start or last call to `resetCounters`.

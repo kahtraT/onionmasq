@@ -15,6 +15,7 @@ mod tuntap;
 
 use arti_client::status::BootstrapEvents;
 pub use arti_client::status::BootstrapStatus;
+pub use arti_client::CountryCode;
 use arti_client::TorClient;
 use device::VirtualDevice;
 use dns::{DnsManager, LockedDnsCookies};
@@ -239,6 +240,7 @@ where
                 return Err(TunnelError::ScaffoldingIsolation(e));
             }
         };
+        let country_code = self.scaffolding.locate(source, dest, app_id);
         let isolation = OnionIsolationKey {
             app_id,
             app_epoch: self.app_epochs.get(&app_id).copied().unwrap_or(0),
@@ -246,10 +248,12 @@ where
         };
         let handle = socket.handle();
         trace!(
-            "socket {}: new proxied connection {}->{}, isolation {isolation:?}",
+            "socket {}: new proxied connection {}->{}, isolation {:?}, country {:?}",
             handle,
             source,
-            dest
+            dest,
+            isolation,
+            country_code
         );
         let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
@@ -258,6 +262,7 @@ where
             self.arti.clone(),
             self.dns_cookies.as_ref().unwrap().clone(),
             isolation,
+            country_code,
             Arc::clone(&scaff),
             source,
             dest,

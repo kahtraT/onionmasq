@@ -18,12 +18,13 @@ simple_logger = "1"
 smoltcp = { version = "0.9.1", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.37"
-arti-client = { version = "0.8.3", default-features = false, features = ["tokio", "rustls", "static-sqlite"] }
+arti-client = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft", default-features = false, features = ["tokio", "rustls", "static-sqlite", "geoip"] }
+tor-rtcompat = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
+tor-linkspec = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
+tor-proto = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft", features = ["experimental-api"] }
+tor-llcrypto = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
+tor-geoip = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
 tokio-util = { version = "0.7.4", features = ["compat"] }
-tor-rtcompat = "0.8.0"
-tor-linkspec = "0.6.2"
-tor-proto = { version = "0.9.1", features = ["experimental-api"] }
-tor-llcrypto = "0.4.4"
 thiserror = "1.0"
 rand = "0.8"
 

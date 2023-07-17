@@ -183,16 +183,20 @@ public class ArtiVpnService extends VpnService {
                     for (RelayDetails relay : event.circuit) {
                         String identity = "unknown";
                         String address = "unknown";
+                        String country = "??";
                         if (relay.ed_identity != null) {
                             identity = relay.ed_identity;
                         }
                         if (relay.rsa_identity != null) {
                             identity = relay.rsa_identity;
                         }
+                        if (relay.country_code != null) {
+                            country = relay.country_code;
+                        }
                         if (relay.addresses.size() > 0) {
                             address = relay.addresses.get(0);
                         }
-                        LogObservable.getInstance().addLog(getString(R.string.new_connection_hop, event.proxySrc, event.proxyDst, i, address, identity));
+                        LogObservable.getInstance().addLog(getString(R.string.new_connection_hop, event.proxySrc, event.proxyDst, i, address, country, identity));
                         i++;
                     }
                 }

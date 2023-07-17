@@ -8,7 +8,7 @@
     <string name="stop">Stop VPN</string>
     <string name="bootstrap_at">Bootstrap at: %s</string>
     <string name="new_connection">%s->%s: NEW connection to %s (app %d)</string>
-    <string name="new_connection_hop">%s->%s: hop %d: %s (%s)</string>
+    <string name="new_connection_hop">%s->%s: hop %d: %s in %s (%s)</string>
     <string name="failed_connection">%s->%s: FAILED connection to %s: %s (app %d)</string>
     <string name="failed_connection_closed">%s->%s: FAILED: %s</string>
     <string name="closed_connection">%s->%s: closed connection</string>
@@ -35,5 +35,15 @@
     <string name="bandwidth_stats">%1$s down, %2$s up</string>
     <string name="bandwidth_stats_per_sec">%1$s/s down, %2$s/s up</string>
     <string name="info_app_count">Total %1$s applications installed (%2$s selected)</string>
+    <string-array name="countries">
+        <item>(any)</item>
+        <item>DE</item>
+        <item>NL</item>
+        <item>GB</item>
+        <item>IT</item>
+        <item>ES</item>
+        <item>FR</item>
+        <item>BE</item>
+    </string-array>
 
 </resources>

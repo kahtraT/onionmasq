@@ -146,3 +146,16 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSentForApp(
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_resetCounters(env: JNIEnv, _: JClass) {
     panic_handling::capture_unwind!(env, { OnionmasqMobile::get().reset_counters() })
 }
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setCountryCode(
+    env: JNIEnv,
+    _: JClass,
+    country_code: JString<'_>,
+) {
+    panic_handling::capture_unwind!(env, {
+        if let Err(e) = OnionmasqMobile::get().set_country_code(country_code) {
+            errors::throw_java_exception_for(env, e).unwrap();
+        }
+    })
+}
