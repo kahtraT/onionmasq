@@ -2,6 +2,7 @@
 
 use crate::accounting::BandwidthCounter;
 use crate::errors::ArtiError;
+use crate::CountryCode;
 pub use arti_client::IsolationToken;
 pub use arti_client::TorAddr;
 use futures::Stream;
@@ -10,6 +11,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::os::fd::RawFd;
 use std::sync::Arc;
+use tor_geoip::GeoipDb;
 use tor_linkspec::{HasAddrs, HasRelayIds};
 use tor_llcrypto::pk::ed25519::Ed25519Identity;
 use tor_llcrypto::pk::rsa::RsaIdentity;
@@ -70,18 +72,37 @@ pub struct CircuitRelayDetails {
     pub ed_identity: Option<Ed25519Identity>,
     /// The IP addresses of the relay.
     pub addresses: Vec<SocketAddr>,
+    /// The country code of the relay.
+    pub country_code: Option<CountryCode>,
 }
 
 impl<'a> ConnectionDetails<'a> {
     /// List the relays that make up the Tor circuit we're using for this connection.
     pub fn circuit_relays(&self) -> Vec<CircuitRelayDetails> {
+        // FIXME(eta): this is an unnecessary Arc clone
+        let db = GeoipDb::new_embedded();
         self.tor_circuit
-            .path()
-            .into_iter()
-            .map(|x| CircuitRelayDetails {
-                rsa_identity: x.rsa_identity().copied(),
-                ed_identity: x.ed_identity().copied(),
-                addresses: x.addrs().to_vec(),
+            .path_ref()
+            .iter()
+            .map(|x| x.as_chan_target())
+            .map(|x| {
+                if let Some(x) = x {
+                    CircuitRelayDetails {
+                        rsa_identity: x.rsa_identity().copied(),
+                        ed_identity: x.ed_identity().copied(),
+                        addresses: x.addrs().to_vec(),
+                        country_code: db
+                            .lookup_country_code_multi(x.addrs().iter().map(|x| x.ip()))
+                            .copied(),
+                    }
+                } else {
+                    CircuitRelayDetails {
+                        rsa_identity: None,
+                        ed_identity: None,
+                        addresses: vec![],
+                        country_code: None,
+                    }
+                }
             })
             .collect()
     }
@@ -134,6 +155,19 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         let _ = dst;
         let _ = ip_proto;
         Ok(0)
+    }
+
+    /// Return a country code to be used for a connection, in order to make it appear to the
+    /// destination that the traffic is coming from somewhere in the given country.
+    ///
+    /// This limits the Tor exit relays used for the connection to ones whose IP addresses
+    /// appear to be located inside the given country. If `None` is returned, no limiting is
+    /// performed.
+    fn locate(&self, src: IpEndpoint, dst: IpEndpoint, isolation_key: u64) -> Option<CountryCode> {
+        let _ = src;
+        let _ = dst;
+        let _ = isolation_key;
+        None
     }
 
     /// Notify the scaffolding that Arti bootstrapping has completed.

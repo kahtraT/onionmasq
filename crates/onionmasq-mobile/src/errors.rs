@@ -19,6 +19,22 @@ impl Display for ProxyStoppedError {
 
 impl std::error::Error for ProxyStoppedError {}
 
+/// An error for 'the country code you tried to use is invalid'.
+///
+/// This exists so we can propagate this case back to the Java side.
+#[derive(Debug)]
+pub struct CountryCodeError {
+    pub(crate) code: String,
+}
+
+impl Display for CountryCodeError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Country code is invalid: {}", self.code)
+    }
+}
+
+impl std::error::Error for CountryCodeError {}
+
 /// Throws a Java exception corresponding to the provided error.
 ///
 /// This will attempt to find an error type in the error's chain that corresponds to one of the
@@ -41,6 +57,12 @@ pub fn throw_java_exception_for(env: JNIEnv, e: anyhow::Error) -> jni::errors::R
         if e.is::<ProxyStoppedError>() {
             return env.throw_new(
                 "org/torproject/onionmasq/errors/ProxyStoppedException",
+                formatted,
+            );
+        }
+        if e.is::<CountryCodeError>() {
+            return env.throw_new(
+                "org/torproject/onionmasq/errors/CountryCodeException",
                 formatted,
             );
         }

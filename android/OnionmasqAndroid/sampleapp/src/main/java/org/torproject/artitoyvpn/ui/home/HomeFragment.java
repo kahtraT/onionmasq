@@ -10,7 +10,9 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.Button;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,6 +33,7 @@ import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status;
 import org.torproject.onionmasq.OnionMasq;
+import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
 
 public class HomeFragment extends Fragment {
@@ -86,6 +89,39 @@ public class HomeFragment extends Fragment {
                 Toast.makeText(view.getContext(), "Error: VPN is not running!", Toast.LENGTH_SHORT).show();
             }
         });
+
+        final Spinner countrySpinner = binding.countrySpinner;
+        class CountrySpinnerListener implements AdapterView.OnItemSelectedListener {
+
+            @Override
+            public void onItemSelected(AdapterView<?> adapterView, View view, int i, long l) {
+                String[] countries = getResources().getStringArray(R.array.countries);
+                String country = countries[(int) l];
+                if (country.equals("(any)")) {
+                    country = null;
+                    Toast.makeText(getContext(), "Unsetting country.", Toast.LENGTH_SHORT).show();
+                }
+                else {
+                    Toast.makeText(getContext(), "Setting country to " + country, Toast.LENGTH_SHORT).show();
+                }
+                try {
+                    OnionMasq.setCountryCode(country);
+                } catch (CountryCodeException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> adapterView) {
+                Toast.makeText(getContext(), "Unsetting country.", Toast.LENGTH_SHORT).show();
+                try {
+                    OnionMasq.setCountryCode(null);
+                } catch (CountryCodeException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }
+        countrySpinner.setOnItemSelectedListener(new CountrySpinnerListener());
 
         final Button vpnButton = binding.buttonMain;
         VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> homeViewModel.update(status, getContext()));

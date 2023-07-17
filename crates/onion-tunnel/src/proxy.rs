@@ -1,6 +1,6 @@
 use crate::accounting::BandwidthCounter;
-use arti_client::TorAddr;
 use arti_client::TorClient;
+use arti_client::{CountryCode, TorAddr};
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
 use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::future::Future;
@@ -128,6 +128,7 @@ pub(crate) struct ArtiProxy<S: TunnelScaffolding> {
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     cookies: LockedDnsCookies,
     isolation_key: OnionIsolationKey,
+    country_code: Option<CountryCode>,
     scaffolding: Arc<S>,
     source: IpEndpoint,
     dest: IpEndpoint,
@@ -142,6 +143,7 @@ where
         arti: TorClient<OnionTunnelArtiRuntime<S>>,
         cookies: LockedDnsCookies,
         isolation_key: OnionIsolationKey,
+        country_code: Option<CountryCode>,
         scaffolding: Arc<S>,
         source: IpEndpoint,
         dest: IpEndpoint,
@@ -151,6 +153,7 @@ where
             arti,
             cookies,
             isolation_key,
+            country_code,
             scaffolding,
             source,
             dest,
@@ -206,6 +209,11 @@ where
 
         // Isolate with our homegrown isolation token.
         stream_prefs.set_isolation(self.isolation_key);
+
+        // Restrict the country code if we were asked to.
+        if let Some(cc) = self.country_code {
+            stream_prefs.exit_country(cc);
+        }
 
         let arti_stream = match self
             .arti

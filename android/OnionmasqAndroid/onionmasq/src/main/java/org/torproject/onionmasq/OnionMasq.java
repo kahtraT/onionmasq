@@ -11,6 +11,7 @@ import android.os.IBinder;
 
 import androidx.lifecycle.MutableLiveData;
 
+import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.logging.LogObservable;
@@ -146,4 +147,6 @@ public class OnionMasq {
     public static void resetCounters() {
         OnionMasqJni.resetCounters();
     }
+
+    public static void setCountryCode(String cc) throws CountryCodeException { OnionMasqJni.setCountryCode(cc); }
 }
