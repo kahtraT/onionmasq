@@ -1,4 +1,5 @@
 use crate::accounting::BandwidthCounter;
+use arti_client::config::BoolOrAuto;
 use arti_client::TorClient;
 use arti_client::{CountryCode, TorAddr};
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
@@ -214,6 +215,8 @@ where
         if let Some(cc) = self.country_code {
             stream_prefs.exit_country(cc);
         }
+
+        stream_prefs.connect_to_onion_services(BoolOrAuto::Explicit(true));
 
         let arti_stream = match self
             .arti
