@@ -125,42 +125,20 @@ where
 }
 
 pub(crate) struct ArtiProxy<S: TunnelScaffolding> {
-    socket: TcpSocket,
-    arti: TorClient<OnionTunnelArtiRuntime<S>>,
-    cookies: LockedDnsCookies,
-    isolation_key: OnionIsolationKey,
-    country_code: Option<CountryCode>,
-    scaffolding: Arc<S>,
-    source: IpEndpoint,
-    dest: IpEndpoint,
+    pub(crate) socket: TcpSocket,
+    pub(crate) arti: TorClient<OnionTunnelArtiRuntime<S>>,
+    pub(crate) cookies: LockedDnsCookies,
+    pub(crate) isolation_key: OnionIsolationKey,
+    pub(crate) country_code: Option<CountryCode>,
+    pub(crate) scaffolding: Arc<S>,
+    pub(crate) source: IpEndpoint,
+    pub(crate) dest: IpEndpoint,
 }
 
 impl<S> ArtiProxy<S>
 where
     S: TunnelScaffolding,
 {
-    pub(crate) fn new(
-        socket: TcpSocket,
-        arti: TorClient<OnionTunnelArtiRuntime<S>>,
-        cookies: LockedDnsCookies,
-        isolation_key: OnionIsolationKey,
-        country_code: Option<CountryCode>,
-        scaffolding: Arc<S>,
-        source: IpEndpoint,
-        dest: IpEndpoint,
-    ) -> Self {
-        Self {
-            socket,
-            arti,
-            cookies,
-            isolation_key,
-            country_code,
-            scaffolding,
-            source,
-            dest,
-        }
-    }
-
     pub async fn start(&mut self) -> io::Result<()> {
         let dest = self.dest;
         let tor_addr = {

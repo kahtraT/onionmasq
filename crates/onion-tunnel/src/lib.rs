@@ -257,16 +257,16 @@ where
         );
         let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
-        let mut proxy = ArtiProxy::new(
-            socket.clone(),
-            self.arti.clone(),
-            self.dns_cookies.as_ref().unwrap().clone(),
-            isolation,
+        let mut proxy = ArtiProxy {
+            socket: socket.clone(),
+            arti: self.arti.clone(),
+            cookies: self.dns_cookies.as_ref().unwrap().clone(),
+            isolation_key: isolation,
             country_code,
-            Arc::clone(&scaff),
+            scaffolding: Arc::clone(&scaff),
             source,
             dest,
-        );
+        };
         let handle = tokio::spawn(async move {
             match proxy.start().await {
                 Ok(_) => {
