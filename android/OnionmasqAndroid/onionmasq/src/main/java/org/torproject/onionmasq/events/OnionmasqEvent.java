@@ -53,6 +53,9 @@ public class OnionmasqEvent {
             case "ClosedConnection":
                 output_class = ClosedConnectionEvent.class;
                 break;
+            case "NewDirectory":
+                output_class = NewDirectoryEvent.class;
+                break;
             default:
                 Log.e("OnionmasqEvent", "unknown event type: " + type);
                 break;
