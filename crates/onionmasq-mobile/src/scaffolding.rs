@@ -8,6 +8,7 @@ use jni::sys::{jboolean, jint};
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
+use simple_proc_net::ProcNetEntry;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -60,16 +61,70 @@ impl TunnelScaffolding for AndroidScaffolding {
 
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
         // NOTE: using trace level logging here to avoid exposing `src` and `dst` to logcat
-        trace!("isolate(): calling getConnectionOwnerUid({ip_proto}, {src:?}, {dst:?})");
-        let ret = get_connection_owner_uid(
-            ip_proto as i32,
-            src.addr.into(),
-            src.port.into(),
-            dst.addr.into(),
-            dst.port.into(),
-        );
-        trace!("isolate(): got connection result of {:?}", ret);
-        ret
+
+        if OnionmasqMobile::get().get_android_api().unwrap() >= 29 {
+            trace!("isolate(): calling getConnectionOwnerUid({ip_proto}, {src:?}, {dst:?})");
+
+            let ret = get_connection_owner_uid(
+                ip_proto as i32,
+                src.addr.into(),
+                src.port.into(),
+                dst.addr.into(),
+                dst.port.into(),
+            );
+
+            trace!("isolate(): got connection result of {:?}", ret);
+            ret
+        } else {
+            // Android API levels < 29 can't use ConnectivityManager#getConnectionOwnerUid, so we
+            // read `/proc` instead.
+
+            trace!("isolate(): reading /proc for {src} -> {dst} proto {ip_proto}");
+
+            let iter = match ip_proto {
+                6 => ProcNetEntry::tcp4()?.chain(ProcNetEntry::tcp6()?),
+                17 => ProcNetEntry::udp4()?.chain(ProcNetEntry::udp6()?),
+                _ => panic!("unknown ip_proto in isolate(): {ip_proto}"),
+            };
+
+            for entry in iter {
+                match entry? {
+                    Ok(v) => {
+                        if IpEndpoint::from(v.local_addr) == src
+                            && IpEndpoint::from(v.remote_addr) == dst
+                        {
+                            if v.uid == 0 {
+                                // For some reason, we seem to get this in /proc/net/udp etc for connections that
+                                // aren't actually from root. Sigh.
+                                trace!(
+                                    "isolate(): ignoring probably erroneous connection owner UID 0"
+                                );
+                                continue;
+                            }
+                            trace!(
+                                "isolate(): isolated {src} -> {dst} proto {ip_proto} as {}",
+                                v.uid
+                            );
+                            return Ok(v.uid as u64);
+                        }
+                    }
+                    Err(e) => {
+                        // This is potentially a privacy leak, but also on this API level any app
+                        // can just directly read /proc/net itself, so I don't think it's worth
+                        // worrying about.
+                        warn!(
+                            "encountered error '{}' parsing /proc/net line: {}",
+                            e.error, e.offending_line
+                        );
+                    }
+                }
+            }
+
+            Err(io::Error::new(
+                io::ErrorKind::Other,
+                "got probably erroneous connection owner UID 0",
+            ))
+        }
     }
 
     fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {
@@ -146,26 +201,6 @@ pub fn get_connection_owner_uid(
     destination_address: IpAddr,
     destination_port: i32,
 ) -> io::Result<u64> {
-    // https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress)
-    #[cfg(target_os = "android")]
-    if OnionmasqMobile::get().get_android_api().unwrap() < 29 {
-        let ret = get_connection_owner_from_procfs(
-            protocol,
-            SocketAddr::new(source_address, source_port as u16),
-            SocketAddr::new(destination_address, destination_port as u16),
-        )?;
-
-        if ret == 0 {
-            // For some reason, we seem to get this in /proc/net/udp etc for connections that
-            // aren't actually from root. Sigh.
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                "got probably erroneous connection owner UID 0",
-            ));
-        }
-        return Ok(ret as u64);
-    }
-
     let mobile = OnionmasqMobile::get();
     let guard = mobile.get_jni_env().expect("failed to get JNI env");
 
@@ -205,56 +240,5 @@ pub fn get_connection_owner_uid(
             io::ErrorKind::Other,
             "got negative response from JNI",
         )),
-    }
-}
-
-#[cfg(target_os = "android")]
-pub fn get_connection_owner_from_procfs(
-    protocol: i32,
-    source: SocketAddr,
-    destination: SocketAddr,
-) -> io::Result<u32> {
-    match protocol {
-        6 => {
-            let entries = if source.is_ipv4() {
-                procfs::net::tcp()
-            } else {
-                procfs::net::tcp6()
-            }
-            .map_err(|e| {
-                io::Error::new(io::ErrorKind::Other, format!("procfs call failed: {e}"))
-            })?;
-            entries
-                .iter()
-                .filter(|entry| {
-                    entry.local_address == source && entry.remote_address == destination
-                })
-                .map(|entry| entry.uid)
-                .next()
-                .ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::Other, "no entry found in /proc/net/tcp(6)")
-                })
-        }
-        17 => {
-            let entries = if source.is_ipv4() {
-                procfs::net::udp()
-            } else {
-                procfs::net::udp6()
-            }
-            .map_err(|e| {
-                io::Error::new(io::ErrorKind::Other, format!("procfs call failed: {e}"))
-            })?;
-            entries
-                .iter()
-                .filter(|entry| {
-                    entry.local_address == source && entry.remote_address == destination
-                })
-                .map(|entry| entry.uid)
-                .next()
-                .ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::Other, "no entry found in /proc/net/udp(6)")
-                })
-        }
-        x => panic!("get_connection_owner_from_procfs asked about unknown protocol {x}"),
     }
 }
