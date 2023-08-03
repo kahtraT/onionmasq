@@ -1,5 +1,6 @@
 use onion_tunnel::BootstrapStatus;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 
 /// Details about a Tor relay in a connection's circuit.
@@ -67,6 +68,13 @@ pub enum TunnelEvent {
         //
         // FIXME(eta): This shouldn't be stringly-typed!
         error: Option<String>,
+    },
+    /// A new set of directory information is available.
+    ///
+    /// Currently, this is only used for relay country code information.
+    NewDirectory {
+        /// A map from 2-letter country code to the number of relays supposedly in that country.
+        relays_by_country: HashMap<String, usize>,
     },
 }
 

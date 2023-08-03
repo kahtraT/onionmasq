@@ -26,12 +26,17 @@ import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;
 import org.torproject.onionmasq.events.NewConnectionEvent;
+import org.torproject.onionmasq.events.NewDirectoryEvent;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -213,6 +218,16 @@ public class ArtiVpnService extends VpnService {
                     }
                     else {
                         LogObservable.getInstance().addLog(getString(R.string.closed_connection, event.proxySrc, event.proxyDst));
+                    }
+                }
+                else if (onionmasqEvent instanceof NewDirectoryEvent) {
+                    LogObservable.getInstance().addLog("New directory received.");
+
+                    NewDirectoryEvent event = ((NewDirectoryEvent) onionmasqEvent);
+                    List<Map.Entry<String, Long>> relaysByCountry = new ArrayList(event.relaysByCountry.entrySet());
+                    relaysByCountry.sort((x, y) -> x.getValue().compareTo(y.getValue()));
+                    for (Map.Entry<String, Long> entry : relaysByCountry) {
+                        LogObservable.getInstance().addLog(getString(R.string.relay_country_count, entry.getKey(), entry.getValue()));
                     }
                 }
             };

@@ -7,6 +7,7 @@ pub use arti_client::IsolationToken;
 pub use arti_client::TorAddr;
 use futures::Stream;
 use smoltcp::wire::IpEndpoint;
+use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::RawFd;
@@ -174,6 +175,15 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     ///
     /// This is called once the tunnel is ready to use for traffic.
     fn on_bootstrapped(&self) {}
+
+    /// Notify the scaffolding that a new directory is available.
+    /// The `relays_by_country` map has per-country-code relay counts.
+    //
+    // TODO(eta): This is only ever invoked once, and feels hacked on. Also, `CountryCode` doesn't
+    //            implement `Hash`, which sucks, so we have to use `String`.
+    fn on_directory(&self, relays_by_country: HashMap<String, usize>) {
+        let _ = relays_by_country;
+    }
 
     /// Notify the scaffolding of a new proxied connection.
     ///

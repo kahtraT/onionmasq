@@ -15,6 +15,9 @@ anyhow = "1.0"
 backtrace = "0.3.67"
 lazy_static = "1.4.0"
 onion-tunnel = { path = "../onion-tunnel", version = "0.1.0" }
+# NOTE(eta): the below 2 are only required for working around arti#988; we don't actually use them ;w;
+tor-keymgr = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft", features = ["keymgr"] }
+tor-config = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 simple_logger = "1"

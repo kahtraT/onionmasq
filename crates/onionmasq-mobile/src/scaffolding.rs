@@ -8,6 +8,7 @@ use jni::sys::{jboolean, jint};
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
+use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
@@ -77,6 +78,10 @@ impl TunnelScaffolding for AndroidScaffolding {
 
     fn on_bootstrapped(&self) {
         let _ = self.bootstrap_done.send(());
+    }
+
+    fn on_directory(&self, relays_by_country: HashMap<String, usize>) {
+        Self::on_tunnel_event(TunnelEvent::NewDirectory { relays_by_country })
     }
 
     fn on_established(&self, details: ConnectionDetails<'_>) {

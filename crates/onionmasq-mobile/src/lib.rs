@@ -25,6 +25,8 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
+use tor_config::{BoolOrAuto, CfgPath};
+use tor_keymgr::config::arti::ArtiNativeKeystoreConfig;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
@@ -170,12 +172,21 @@ impl OnionmasqMobile {
 
         let pcap_path = self.pcap_path.lock().unwrap().clone();
 
-        let config = onion_tunnel::TorClientConfigBuilder::from_directories(
+        let mut config = onion_tunnel::TorClientConfigBuilder::from_directories(
             format!("{data_dir}/arti-data"),
             format!("{cache_dir}/arti-cache"),
-        )
-        .build()
-        .context("failed to make a TorClientConfig")?;
+        );
+
+        // HACK(eta): work around for arti#988
+        let aks = ArtiNativeKeystoreConfig::builder()
+            .enabled(BoolOrAuto::Explicit(false))
+            .path(CfgPath::new("/hopefully-ignored/".into()))
+            .build()
+            .expect("arti#988 workaround failed");
+
+        config.storage().keystore(aks);
+
+        let config = config.build().context("failed to make a TorClientConfig")?;
 
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
