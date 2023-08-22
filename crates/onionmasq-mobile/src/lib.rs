@@ -7,7 +7,7 @@ mod ffi_event;
 mod panic_handling;
 mod scaffolding;
 
-use crate::errors::{CountryCodeError, ProxyStoppedError};
+use crate::errors::{BadBridgeLineError, CountryCodeError, ProxyStoppedError};
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
 use dashmap::DashMap;
@@ -19,6 +19,7 @@ use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
+use onion_tunnel::tor_config::BridgeConfigBuilder;
 use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
 use std::str::FromStr;
@@ -152,15 +153,26 @@ impl OnionmasqMobile {
         cache_dir: JString,
         data_dir: JString,
         fd: i32,
+        bridge_lines: JString,
     ) -> Result<()> {
         let cache_dir = env
             .get_string(cache_dir)
             .context("failed to get string cache_dir")?;
         let cache_dir = cache_dir.to_string_lossy();
+
         let data_dir = env
             .get_string(data_dir)
             .context("failed to get string for data_dir")?;
         let data_dir = data_dir.to_string_lossy();
+
+        let bridge_lines = if !bridge_lines.is_null() {
+            let bridge_lines = env
+                .get_string(bridge_lines)
+                .context("failed to get string bridge_lines")?;
+            Some(bridge_lines.to_string_lossy().into_owned())
+        } else {
+            None
+        };
 
         let api_version = self.get_android_api()?;
         debug!("Onionmasq_runProxy on Android API {}", api_version);
@@ -176,6 +188,23 @@ impl OnionmasqMobile {
             format!("{data_dir}/arti-data"),
             format!("{cache_dir}/arti-cache"),
         );
+
+        if let Some(bridge_lines) = bridge_lines {
+            for line in bridge_lines.lines() {
+                if !line.is_empty() {
+                    let bcb =
+                        BridgeConfigBuilder::from_str(line).map_err(|e| BadBridgeLineError {
+                            text: e.to_string(),
+                        })?;
+
+                    config.bridges().bridges().push(bcb);
+                }
+            }
+            if !config.bridges().bridges().is_empty() {
+                debug!("Using configured bridges to connect");
+                config.bridges().enabled(BoolOrAuto::Explicit(true));
+            }
+        }
 
         // HACK(eta): work around for arti#988
         let aks = ArtiNativeKeystoreConfig::builder()

@@ -26,9 +26,10 @@ public class OnionMasqJni {
      * @param filedescriptor the tun interface's filedescriptor
      * @param cacheDir temporary data dir
      * @param dataDir persistent data dir
+     * @param bridgeLines a set of newline-separated bridge lines, or null if bridges are not to be used
      * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir) throws OnionmasqException;
+    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir, String bridgeLines) throws OnionmasqException;
 
     /**
      * Stops the proxy.
