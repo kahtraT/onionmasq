@@ -26,7 +26,7 @@ tor-dirmgr = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-se
 tor-proto = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft", features = ["experimental-api"] }
 tor-llcrypto = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
 tor-geoip = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
-tokio-util = { version = "0.7.4", features = ["compat"] }
+tokio-util = { version = "0.7.8", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
 
