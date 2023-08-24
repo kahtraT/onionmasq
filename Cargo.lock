@@ -299,9 +299,9 @@ checksum = "fd3baa8859d1a4c7411039a75c0599a4640ef1c9a8fc811e4325b00e6cfe0a55"
 
 [[package]]
 name = "bimap"
-version = "0.6.2"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc0455254eb5c6964c4545d8bac815e1a1be4f3afe0ae695ea539c12d728d44b"
+checksum = "230c5f1ca6a325a32553f8640d31ac9b49f2411e901e427570154868b46da4f7"
 
 [[package]]
 name = "bitflags"
@@ -801,12 +801,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a7134a81d247901c0d03ef80194867644796cd8f858e82bf1b433dfc1c35485"
 dependencies = [
  "heck",
- "itertools 0.10.5",
+ "itertools 0.11.0",
  "proc-macro-crate",
  "proc-macro2",
  "quote",
  "sha3",
- "strum 0.24.1",
+ "strum",
  "syn 1.0.107",
  "void",
 ]
@@ -2997,33 +2997,11 @@ checksum = "73473c0e59e6d5812c5dfe2a064a6444949f089e20eec9a2e5506596494e4623"
 
 [[package]]
 name = "strum"
-version = "0.24.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "063e6045c0e62079840579a7e47a355ae92f60eb74daaf156fb1e84ba164e63f"
-dependencies = [
- "strum_macros 0.24.3",
-]
-
-[[package]]
-name = "strum"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "290d54ea6f91c969195bdbcd7442c8c2a2ba87da8bf60a7ee86a235d4bc1e125"
 dependencies = [
- "strum_macros 0.25.1",
-]
-
-[[package]]
-name = "strum_macros"
-version = "0.24.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e385be0d24f186b4ce2f9982191e7101bb737312ad61c1f2f984f34bcf85d59"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "rustversion",
- "syn 1.0.107",
+ "strum_macros",
 ]
 
 [[package]]
@@ -3462,7 +3440,7 @@ dependencies = [
  "serde",
  "serde_ignored",
  "shellexpand",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "toml 0.7.3",
  "tor-basic-utils",
@@ -3538,7 +3516,7 @@ dependencies = [
  "scopeguard",
  "serde",
  "signature 1.6.4",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "time",
  "tor-basic-utils",
@@ -3569,7 +3547,7 @@ dependencies = [
  "once_cell",
  "paste",
  "static_assertions",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "tracing",
 ]
@@ -3607,7 +3585,7 @@ dependencies = [
  "retain_mut",
  "safelog",
  "serde",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "tor-basic-utils",
  "tor-config",
@@ -3640,7 +3618,7 @@ dependencies = [
  "retry-error",
  "safelog",
  "slotmap",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "tor-basic-utils",
  "tor-bytes",
@@ -3722,7 +3700,7 @@ dependencies = [
  "safelog",
  "serde",
  "serde_with",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "tor-basic-utils",
  "tor-bytes",
@@ -3779,7 +3757,7 @@ dependencies = [
  "serde",
  "signature 1.6.4",
  "static_assertions",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "time",
  "tor-basic-utils",
@@ -3941,7 +3919,7 @@ dependencies = [
  "itertools 0.11.0",
  "pin-project",
  "slotmap",
- "strum 0.25.0",
+ "strum",
  "thiserror",
  "tor-rtcompat",
  "tracing",
