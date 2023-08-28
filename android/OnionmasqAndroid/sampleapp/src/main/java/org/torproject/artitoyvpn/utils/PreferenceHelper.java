@@ -3,13 +3,15 @@ package org.torproject.artitoyvpn.utils;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import java.util.HashSet;
 import java.util.Set;
 
 public class PreferenceHelper {
     private final String preferenceName = "ArtyToyVPNPRref";
     private final String selectedAppSetName = "selectedAppSet";
     private final String showLogTimestamps = "showLogTimestamps";
+    private final String exitNodeCountry = "exitNodeCountry";
+    private final String bridgeLines = "bridgeLines";
+
     SharedPreferences sharedPreferences;
 
     public PreferenceHelper(Context context) {
@@ -36,4 +38,21 @@ public class PreferenceHelper {
     public Boolean getShowLogTimestamps() {
         return sharedPreferences.getBoolean(showLogTimestamps, false);
     }
+
+    public void setExitNodeCountry(String countryCode) {
+        sharedPreferences.edit().putString(exitNodeCountry, countryCode).apply();
+    }
+
+    public String getExitNodeCountry() {
+        return sharedPreferences.getString(exitNodeCountry, null);
+    }
+
+    public void setBridgeLines(String bridges) {
+        sharedPreferences.edit().putString(bridgeLines, bridges).apply();
+    }
+
+    public String getBridgeLines() {
+        return sharedPreferences.getString(bridgeLines, null);
+    }
+
 }

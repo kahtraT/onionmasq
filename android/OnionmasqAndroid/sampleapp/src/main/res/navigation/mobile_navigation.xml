@@ -19,9 +19,21 @@
 
 
     <fragment
-        android:id="@+id/navigation_app_list"
+        android:id="@+id/navigation_settings"
+        android:name="org.torproject.artitoyvpn.ui.settings.SettingsFragment"
+        android:label="@string/settings"
+        tools:layout="@layout/fragment_settings"
+        >
+        <action
+            android:id="@+id/action_navigation_settings_to_navigation_apps"
+            app:destination="@id/navigation_apps" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/navigation_apps"
         android:name="org.torproject.artitoyvpn.ui.appListing.AppListingFragment"
-        android:label="Installed Applications"
-        tools:layout="@layout/app_listing_fragment" />
+        android:label="@string/installed_apps"
+        tools:layout="@layout/app_listing_fragment" >
+    </fragment>
 
 </navigation>
