@@ -8,4 +8,4 @@
 *.DS_Store
 .idea/
 
-libonionmasq_apple.h
+onionmasq_apple.h
