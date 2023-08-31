@@ -2049,6 +2049,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "onionmasq-apple"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "backtrace",
+ "dashmap",
+ "futures",
+ "lazy_static",
+ "once_cell",
+ "onion-tunnel",
+ "serde",
+ "serde_json",
+ "simple-proc-net",
+ "simple_logger 1.16.0",
+ "tokio",
+ "tokio-stream",
+ "tor-config",
+ "tor-keymgr",
+ "tracing",
+ "tracing-android",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "onionmasq-device-testing"
 version = "0.1.0"
 dependencies = [

@@ -7,3 +7,5 @@
 /target
 *.DS_Store
 .idea/
+
+libonionmasq_apple.h
