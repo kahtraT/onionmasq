@@ -100,7 +100,8 @@ public class OnionMasq {
         OnionMasqJni.runProxy(
                 fileDescriptor,
                 getInstance().appContext.getCacheDir().getAbsolutePath(),
-                getInstance().appContext.getFilesDir().getAbsolutePath());
+                getInstance().appContext.getFilesDir().getAbsolutePath(),
+                null);
     }
 
     public static void stop() {

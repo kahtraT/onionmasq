@@ -15,10 +15,11 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
     fd: i32,
     cache_dir: JString,
     data_dir: JString,
+    bridge_lines: JString,
 ) {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
-        if let Err(e) = mobile.run_proxy(env, cache_dir, data_dir, fd) {
+        if let Err(e) = mobile.run_proxy(env, cache_dir, data_dir, fd, bridge_lines) {
             error!("runProxy() returned error: {e:?}");
             errors::throw_java_exception_for(env, e).unwrap();
         }

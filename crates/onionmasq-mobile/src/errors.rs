@@ -35,6 +35,20 @@ impl Display for CountryCodeError {
 
 impl std::error::Error for CountryCodeError {}
 
+/// An error for bridge lines failing to parse.
+#[derive(Debug)]
+pub struct BadBridgeLineError {
+    pub(crate) text: String,
+}
+
+impl Display for BadBridgeLineError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Failed to parse bridge line: {}", self.text)
+    }
+}
+
+impl std::error::Error for BadBridgeLineError {}
+
 /// Throws a Java exception corresponding to the provided error.
 ///
 /// This will attempt to find an error type in the error's chain that corresponds to one of the
@@ -63,6 +77,12 @@ pub fn throw_java_exception_for(env: JNIEnv, e: anyhow::Error) -> jni::errors::R
         if e.is::<CountryCodeError>() {
             return env.throw_new(
                 "org/torproject/onionmasq/errors/CountryCodeException",
+                formatted,
+            );
+        }
+        if e.is::<BadBridgeLineError>() {
+            return env.throw_new(
+                "org/torproject/onionmasq/errors/BridgelineException",
                 formatted,
             );
         }
