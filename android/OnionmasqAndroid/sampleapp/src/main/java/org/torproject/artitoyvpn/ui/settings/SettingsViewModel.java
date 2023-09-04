@@ -49,7 +49,6 @@ public class SettingsViewModel extends AndroidViewModel {
         String country = countries[pos];
         if (country.equals("(any)")) {
             country = null;
-        } else {
         }
         try {
             OnionMasq.setCountryCode(country);
