@@ -12,7 +12,7 @@ futures = "0.3"
 tokio-util = "0.7"
 
 [dev-dependencies]
-simple_logger = "2.2"
+simple_logger = "2.3"
 tokio-tun = "0.5"
 anyhow = "1.0"
 
