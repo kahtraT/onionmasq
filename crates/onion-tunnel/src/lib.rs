@@ -146,10 +146,10 @@ where
 
         let mut device = VirtualDevice::new(adev);
 
-        let mut iface_config = smoltcp::iface::Config::new();
+        let mut iface_config = smoltcp::iface::Config::new(smoltcp::wire::HardwareAddress::Ip);
         iface_config.random_seed = rand::thread_rng().next_u64();
 
-        let mut iface = Interface::new(iface_config, &mut device);
+        let mut iface = Interface::new(iface_config, &mut device, Instant::now());
 
         iface.set_any_ip(true);
 

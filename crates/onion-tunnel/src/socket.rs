@@ -76,8 +76,8 @@ impl Stream for UdpSocket {
         self.with(|s| match s.can_recv() {
             true => match s.recv() {
                 Err(_) => Poll::Ready(None),
-                Ok((payload, endpoint)) => {
-                    Poll::Ready(Some((Bytes::copy_from_slice(payload), endpoint)))
+                Ok((payload, udp_meta)) => {
+                    Poll::Ready(Some((Bytes::copy_from_slice(payload), udp_meta.endpoint)))
                 }
             },
             false => {

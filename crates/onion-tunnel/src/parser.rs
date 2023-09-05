@@ -145,7 +145,9 @@ impl Parser {
                         }
                     };
 
-                    for option in hbh_repr.options() {
+                    let options = smoltcp::wire::Ipv6OptionsIterator::new(hbh_repr.data);
+
+                    for option in options {
                         match option {
                             Ok(Ipv6OptionRepr::Pad1) | Ok(Ipv6OptionRepr::PadN(_)) => (),
 
@@ -165,7 +167,7 @@ impl Parser {
                         }
                     }
                     next_header = hbh_repr.next_header;
-                    payload = &payload[hbh_repr.buffer_len()..];
+                    payload = &payload[hbh_repr.header_len()..];
                 }
 
                 (
