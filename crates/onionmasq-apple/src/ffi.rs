@@ -9,6 +9,8 @@ use tracing::{debug, error, info};
 
 pub type EventCallback = extern "C" fn(*const c_char);
 
+pub type LoggingCallback = extern "C" fn(*const c_char);
+
 
 #[no_mangle]
 pub extern "C" fn runProxy(
@@ -57,9 +59,9 @@ pub extern "C" fn refreshCircuitsForApp(aid: u64) {
 }
 
 #[no_mangle]
-pub extern "C" fn init(event_fn: EventCallback) {
+pub extern "C" fn init(event_fn: EventCallback, log_fn: LoggingCallback) {
     panic_handling::capture_unwind!({
-        if let Err(e) = OnionmasqApple::new(event_fn) {
+        if let Err(e) = OnionmasqApple::new(event_fn, log_fn) {
             error!("init() returned error: {e:?}");
         }
     })

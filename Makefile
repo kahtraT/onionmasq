@@ -49,6 +49,7 @@ $(foreach target, $(MACOS_TARGETS), $(eval $(call apple-build-rules,macos,$(targ
 
 clean:
 	cargo clean
+	rm onionmasq_apple.h
 
 clean-all: clean
 

@@ -29,7 +29,7 @@ macro_rules! capture_unwind {
 
                     error!(message);
 
-                    // we need to return *something* from the JNI method; java will ignore it though
+                    // We need to return *something*.
                     std::default::Default::default()
                 }
             }

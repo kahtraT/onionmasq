@@ -25,10 +25,10 @@ use tokio::sync::mpsc;
 use tor_config::{BoolOrAuto, CfgPath};
 use tor_keymgr::config::arti::ArtiNativeKeystoreConfig;
 use tracing::{debug, error, info, warn};
-use tracing_subscriber::fmt::Subscriber;
+use tracing_subscriber::fmt::{Layer, Subscriber};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use crate::ffi::EventCallback;
+use crate::ffi::{EventCallback, LoggingCallback};
 
 static ONIONMASQ_APPLE_SINGLETON: OnceCell<OnionmasqApple> = OnceCell::new();
 
@@ -68,7 +68,7 @@ impl OnionmasqApple {
     /// # Panics
     ///
     /// Panics if called twice, unless the previous invocations failed with `Err`.
-    pub fn new(event_fn: EventCallback) -> Result<&'static Self>
+    pub fn new(event_fn: EventCallback, log_fn: LoggingCallback) -> Result<&'static Self>
     {
         panic_handling::register_panic_hook();
 
@@ -76,11 +76,16 @@ impl OnionmasqApple {
             panic!("OnionmasqApple::new() called twice!");
         }
 
-        // Set up logging via STDOUT:
+        let log_fn = Arc::new(move |log: *const c_char| {
+            (log_fn)(log);
+        });
+        let log = Layer::new().with_writer(move || CallbackWriter::new(log_fn.clone()));
+
+        // Set up logging via log callback:
         Subscriber::builder()
             .with_env_filter(LOG_FILTER)
             .finish()
-            .with(tracing_subscriber::fmt::layer().pretty())
+            .with(log)
             .init();
 
         info!("Hello from Rust!");
@@ -321,5 +326,35 @@ impl OnionmasqApple {
     /// This only takes effect when starting the tunnel afresh.
     pub fn set_pcap_path(&self, path: Option<String>) {
         *self.pcap_path.lock().unwrap() = path;
+    }
+}
+
+#[derive(Clone)]
+struct CallbackWriter<F> {
+    func: Arc<F>,
+}
+
+impl<F> CallbackWriter<F>
+    where
+        F: Fn(*const c_char) + Send + Sync + 'static,
+{
+    pub fn new(callback: Arc<F>) -> Self {
+        CallbackWriter { func: callback }
+    }
+}
+
+impl<F> std::io::Write for CallbackWriter<F>
+    where
+        F: Fn(*const c_char) + Send + Sync + 'static,
+{
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let cstr = CString::new(buf.to_owned()).context("failed to create CString from log string").unwrap();
+        (self.func)(cstr.as_ptr());
+
+        return Ok(buf.len());
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
