@@ -14,7 +14,7 @@ dns-message-parser = "0.7"
 futures = "0.3"
 libc = "0.2"
 onionmasq-device-testing = { path = "../onionmasq-device-testing" }
-simple_logger = "1"
+simple_logger = "4"
 smoltcp = { version = "0.10.0", default-features = false, features = ["log", "phy-tuntap_interface", "phy-raw_socket", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.37"
