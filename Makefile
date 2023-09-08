@@ -16,11 +16,13 @@ debug: ios-debug macos-debug
 ios: ios-release
 
 ios-debug: lipo-ios-debug ios-debug-aarch64-apple-ios
+ios-verbose: ios-verbose-aarch64-apple-ios-sim ios-verbose-x86_64-apple-ios ios-verbose-aarch64-apple-ios
 ios-release: ios-release-aarch64-apple-ios #Simulator is never released, so don't build these targets.
 
 macos: macos-release
 
 macos-debug: lipo-macos-debug
+macos-verbose: macos-verbose-aarch64-apple-darwin macos-verbose-x86_64-apple-darwin
 macos-release: lipo-macos-release
 
 onionmasq_apple.h:
@@ -35,6 +37,8 @@ define apple-build-rules
 $(1)-$(3)-$(2): $(1)-install-deps onionmasq_apple.h
 ifeq ($(3), release)
 	cargo build --package onionmasq-apple --target $(2) --release
+else ifeq ($(3), verbose)
+	cargo build --package onionmasq-apple --target $(2) --features verbose
 else
 	cargo build --package onionmasq-apple --target $(2)
 endif
@@ -43,8 +47,10 @@ endif
 endef
 
 $(foreach target, $(IOS_TARGETS), $(eval $(call apple-build-rules,ios,$(target),debug)))
+$(foreach target, $(IOS_TARGETS), $(eval $(call apple-build-rules,ios,$(target),verbose)))
 $(foreach target, $(IOS_TARGETS), $(eval $(call apple-build-rules,ios,$(target),release)))
 $(foreach target, $(MACOS_TARGETS), $(eval $(call apple-build-rules,macos,$(target),debug)))
+$(foreach target, $(MACOS_TARGETS), $(eval $(call apple-build-rules,macos,$(target),verbose)))
 $(foreach target, $(MACOS_TARGETS), $(eval $(call apple-build-rules,macos,$(target),release)))
 
 clean:
