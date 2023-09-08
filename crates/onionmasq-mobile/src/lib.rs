@@ -13,8 +13,8 @@ use anyhow::{Context, Result};
 use dashmap::DashMap;
 use ffi_event::TunnelEvent;
 use futures::StreamExt;
-use jni::objects::JValue;
 use jni::objects::{GlobalRef, JString};
+use jni::objects::{JValue, JValueOwned};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
@@ -76,7 +76,7 @@ impl OnionmasqMobile {
     /// # Panics
     ///
     /// Panics if called twice, unless the previous invocations failed with `Err`.
-    pub fn new(env: JNIEnv) -> Result<&'static Self> {
+    pub fn new(env: &mut JNIEnv) -> Result<&'static Self> {
         panic_handling::register_panic_hook();
 
         if ONIONMASQ_MOBILE_SINGLETON.get().is_some() {
@@ -149,25 +149,25 @@ impl OnionmasqMobile {
     /// Run the `onion-tunnel` proxy.
     pub fn run_proxy(
         &self,
-        env: JNIEnv,
+        env: &mut JNIEnv,
         cache_dir: JString,
         data_dir: JString,
         fd: i32,
         bridge_lines: JString,
     ) -> Result<()> {
         let cache_dir = env
-            .get_string(cache_dir)
+            .get_string(&cache_dir)
             .context("failed to get string cache_dir")?;
         let cache_dir = cache_dir.to_string_lossy();
 
         let data_dir = env
-            .get_string(data_dir)
+            .get_string(&data_dir)
             .context("failed to get string for data_dir")?;
         let data_dir = data_dir.to_string_lossy();
 
         let bridge_lines = if !bridge_lines.is_null() {
             let bridge_lines = env
-                .get_string(bridge_lines)
+                .get_string(&bridge_lines)
                 .context("failed to get string bridge_lines")?;
             Some(bridge_lines.to_string_lossy().into_owned())
         } else {
@@ -323,13 +323,13 @@ impl OnionmasqMobile {
         let cc = if cc.is_null() {
             None
         } else {
-            let local_env = self
+            let mut local_env = self
                 .jvm
                 .attach_current_thread()
                 .context("failed to attach current thread")?;
 
             let java_str = local_env
-                .get_string(cc)
+                .get_string(&cc)
                 .context("failed to get country code string")?;
 
             Some(java_str.to_string_lossy().to_string())
@@ -367,7 +367,7 @@ impl OnionmasqMobile {
         self.call_jni_class_method::<()>(
             "postEvent",
             "(Ljava/lang/String;)V",
-            &[JValue::from(jstring)],
+            &[JValue::from(&jstring)],
         )
         .context("postEvent call failed")?;
         Ok(())
@@ -427,9 +427,9 @@ impl OnionmasqMobile {
         args: &[JValue],
     ) -> Result<T>
     where
-        T: for<'a> TryFrom<JValue<'a>, Error = jni::errors::Error>,
+        T: for<'a> TryFrom<JValueOwned<'a>, Error = jni::errors::Error>,
     {
-        let guard = self.get_jni_env()?;
+        let mut guard = self.get_jni_env()?;
         let result = guard
             .call_static_method(&self.class_ref, method, signature, args)
             .with_context(|| format!("calling method {method} on OnionMasqJni failed"))?;

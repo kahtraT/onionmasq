@@ -9,7 +9,9 @@ lazy_static! {
 
 macro_rules! capture_unwind {
         ($env:expr, $code:expr) => {
-            match std::panic::catch_unwind(|| $code) {
+            // according to https://github.com/jni-rs/jni-rs/issues/432, &mut JNIEnv (which is the
+            // main problem for unwind safety here), is supposed to be unwind safe.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| $code)) {
                 Ok(v) => v,
                 Err(e) => {
                     let panic_information = match e.downcast::<String>() {

@@ -226,9 +226,9 @@ pub fn get_connection_owner_uid(
             "(I[BI[BI)I",
             &[
                 JValue::from(protocol),
-                JValue::from(source_address_jbyte_array),
+                JValue::from(&source_address_jbyte_array),
                 JValue::from(source_port),
-                JValue::from(destination_address_jbyte_array),
+                JValue::from(&destination_address_jbyte_array),
                 JValue::from(destination_port),
             ],
         )

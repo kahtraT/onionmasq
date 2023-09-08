@@ -10,7 +10,7 @@ use tracing::{debug, error, info};
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     fd: i32,
     cache_dir: JString,
@@ -19,40 +19,43 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_runProxy(
 ) {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
-        if let Err(e) = mobile.run_proxy(env, cache_dir, data_dir, fd, bridge_lines) {
+        if let Err(e) = mobile.run_proxy(&mut env, cache_dir, data_dir, fd, bridge_lines) {
             error!("runProxy() returned error: {e:?}");
-            errors::throw_java_exception_for(env, e).unwrap();
+            errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(env: JNIEnv, _: JClass) {
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(
+    mut env: JNIEnv,
+    _: JClass,
+) {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
         if let Err(e) = mobile.stop_proxy() {
             error!("closeProxy() returned error: {e:?}");
-            errors::throw_java_exception_for(env, e).unwrap();
+            errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_refreshCircuits(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
 ) {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
         if let Err(e) = mobile.send_command(TunnelCommand::RefreshCircuits) {
-            errors::throw_java_exception_for(env, e).unwrap();
+            errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_refreshCircuitsForApp(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     aid: jlong,
 ) {
@@ -61,30 +64,30 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_refreshCircuitsForA
         if let Err(e) = mobile.send_command(TunnelCommand::RefreshCircuitsForApp {
             isolation_key: aid as u64,
         }) {
-            errors::throw_java_exception_for(env, e).unwrap();
+            errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_init(env: JNIEnv, _: JClass) {
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_init(mut env: JNIEnv, _: JClass) {
     panic_handling::capture_unwind!(env, {
-        if let Err(e) = OnionmasqMobile::new(env) {
+        if let Err(e) = OnionmasqMobile::new(&mut env) {
             error!("init() returned error: {e:?}");
-            errors::throw_java_exception_for(env, e).unwrap();
+            errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setPcapPath(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     path: JString,
 ) {
     panic_handling::capture_unwind!(env, {
         debug!("setPcapPath()");
-        let path = env.get_string(path).expect("path is invalid");
+        let path = env.get_string(&path).expect("path is invalid");
         let path = path.to_string_lossy();
         info!("enabling pcap logging to path: {}", path);
         let path = if path.is_empty() {
@@ -98,7 +101,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setPcapPath(
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceived(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
 ) -> jlong {
     panic_handling::capture_unwind!(env, {
@@ -110,7 +113,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceived(
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceivedForApp(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     aid: jlong,
 ) -> jlong {
@@ -122,7 +125,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesReceivedFor
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSent(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
 ) -> jlong {
     panic_handling::capture_unwind!(env, {
@@ -133,7 +136,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSent(
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSentForApp(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     aid: jlong,
 ) -> jlong {
@@ -144,19 +147,22 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getBytesSentForApp(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_resetCounters(env: JNIEnv, _: JClass) {
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_resetCounters(
+    mut env: JNIEnv,
+    _: JClass,
+) {
     panic_handling::capture_unwind!(env, { OnionmasqMobile::get().reset_counters() })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setCountryCode(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     country_code: JString<'_>,
 ) {
     panic_handling::capture_unwind!(env, {
         if let Err(e) = OnionmasqMobile::get().set_country_code(country_code) {
-            errors::throw_java_exception_for(env, e).unwrap();
+            errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })
 }

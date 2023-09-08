@@ -54,7 +54,7 @@ impl std::error::Error for BadBridgeLineError {}
 /// This will attempt to find an error type in the error's chain that corresponds to one of the
 /// more specific Java exception types. If this fails, it'll just throw a generic
 /// `OnionmasqException`.
-pub fn throw_java_exception_for(env: JNIEnv, e: anyhow::Error) -> jni::errors::Result<()> {
+pub fn throw_java_exception_for(env: &mut JNIEnv, e: anyhow::Error) -> jni::errors::Result<()> {
     // Using the 'debug' formatter results in a complete list of error causes according to
     // the `anyhow` docs.
     let formatted = format!("{e:?}");
