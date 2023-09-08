@@ -20,7 +20,7 @@ tor-keymgr = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-se
 tor-config = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-selection-draft" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-simple_logger = "1"
+simple_logger = "4"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 tokio-stream = "0.1"
 tracing = "0.1.37"
