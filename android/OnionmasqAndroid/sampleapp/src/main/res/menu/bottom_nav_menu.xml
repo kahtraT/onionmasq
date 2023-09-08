@@ -12,9 +12,9 @@
         android:title="@string/title_logs" />
 
     <item
-        android:id="@+id/navigation_app_list"
-        android:icon="@drawable/ic_baseline_apps_24"
-        android:title="@string/title_app_list" />
+        android:id="@+id/navigation_settings"
+        android:icon="@drawable/ic_cog"
+        android:title="@string/settings" />
 
 
 </menu>

@@ -97,11 +97,15 @@ public class OnionMasq {
     }
 
     public static void start(int fileDescriptor) throws OnionmasqException {
+        start(fileDescriptor, null);
+    }
+
+    public static void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
         OnionMasqJni.runProxy(
                 fileDescriptor,
                 getInstance().appContext.getCacheDir().getAbsolutePath(),
                 getInstance().appContext.getFilesDir().getAbsolutePath(),
-                null);
+                bridgeLines);
     }
 
     public static void stop() {

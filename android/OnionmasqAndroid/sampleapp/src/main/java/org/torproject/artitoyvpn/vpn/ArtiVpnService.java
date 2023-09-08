@@ -54,6 +54,8 @@ public class ArtiVpnService extends VpnService {
     private Observer<OnionmasqEvent> observer;
     private Handler mainHandler;
 
+    private PreferenceHelper preferenceHelper;
+
     private Timer timer;
 
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
@@ -80,6 +82,7 @@ public class ArtiVpnService extends VpnService {
         OnionMasq.bindVPNService(ArtiVpnService.class);
         mainHandler = new Handler(getMainLooper());
         timer = new Timer();
+        preferenceHelper = new PreferenceHelper(this);
     }
 
     @Override
@@ -164,7 +167,7 @@ public class ArtiVpnService extends VpnService {
             logHelper.readLog();
             onionThread = new Thread(() -> {
                 try {
-                    OnionMasq.start(fd.detachFd());
+                    OnionMasq.start(fd.detachFd(), preferenceHelper.getBridgeLines());
                 } catch (OnionmasqException e) {
                     // FIXME(eta): We probably want to actually show the error to the user here!
                     e.printStackTrace();
@@ -255,8 +258,7 @@ public class ArtiVpnService extends VpnService {
      * @param builder VPN Builder
      */
     private void applyAppFilter(Builder builder){
-        PreferenceHelper helper = new PreferenceHelper(getApplicationContext());
-        Set<String> selectedApps = helper.getSelectedApps();
+        Set<String> selectedApps = preferenceHelper.getSelectedApps();
 
         if (selectedApps == null){
             //No selection done, so we allow all apps.

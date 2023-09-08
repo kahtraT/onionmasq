@@ -14,10 +14,13 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.artitoyvpn.R;
+import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.vpn.DataUsage;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.OnionmasqEvent;
+
+import java.util.Locale;
 
 public class HomeViewModel extends AndroidViewModel {
 
@@ -29,6 +32,8 @@ public class HomeViewModel extends AndroidViewModel {
     private final MutableLiveData<String> throughputText;
     private final MutableLiveData<String> throughputTextOverall;
 
+    private final PreferenceHelper preferenceHelper;
+
     public HomeViewModel(Application application) {
         super(application);
         stateText = new MutableLiveData<>();
@@ -37,6 +42,7 @@ public class HomeViewModel extends AndroidViewModel {
         isButtonEnabled = new MutableLiveData<>();
         throughputText = new MutableLiveData<>();
         throughputTextOverall = new MutableLiveData<>();
+        preferenceHelper = new PreferenceHelper(application);
     }
 
     public LiveData<String> getText() {
@@ -120,5 +126,20 @@ public class HomeViewModel extends AndroidViewModel {
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     public boolean askForNotificationPermission() {
         return ContextCompat.checkSelfPermission(this.getApplication(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+    }
+
+    public String getExitNodeCountry() {
+        String cc = preferenceHelper.getExitNodeCountry();
+        if (cc == null) {
+            return "any";
+        }
+        Locale[] locales = Locale.getAvailableLocales();
+        for (Locale locale : locales) {
+            if (cc.equals(locale.getCountry())) {
+                return locale.getDisplayCountry();
+            }
+        }
+
+        return "unknown";
     }
 }
