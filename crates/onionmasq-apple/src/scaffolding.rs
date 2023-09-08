@@ -6,7 +6,6 @@ use futures::Stream;
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
-use simple_proc_net::ProcNetEntry;
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
@@ -33,66 +32,6 @@ impl AppleScaffolding {
 }
 
 impl TunnelScaffolding for AppleScaffolding {
-    fn protect(&self, socket: RawFd, _: &SocketAddr) -> io::Result<()> {
-        debug!("AppleScaffolding::protect() for fd {}", socket);
-
-        // error!("AppleScaffolding: protect() not implemented!");
-        // Err(io::Error::new(
-        //     io::ErrorKind::Other,
-        //     "AppleScaffolding: protect() not implemented!".to_string(),
-        // ))
-        Ok(())
-    }
-
-    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
-        // NOTE: using trace level logging here to avoid exposing `src` and `dst` to logcat
-
-        trace!("isolate(): reading /proc for {src} -> {dst} proto {ip_proto}");
-
-        let iter = match ip_proto {
-            6 => ProcNetEntry::tcp4()?.chain(ProcNetEntry::tcp6()?),
-            17 => ProcNetEntry::udp4()?.chain(ProcNetEntry::udp6()?),
-            _ => panic!("unknown ip_proto in isolate(): {ip_proto}"),
-        };
-
-        for entry in iter {
-            match entry? {
-                Ok(v) => {
-                    if IpEndpoint::from(v.local_addr) == src
-                        && IpEndpoint::from(v.remote_addr) == dst
-                    {
-                        if v.uid == 0 {
-                            // For some reason, we seem to get this in /proc/net/udp etc for connections that
-                            // aren't actually from root. Sigh.
-                            trace!(
-                                "isolate(): ignoring probably erroneous connection owner UID 0"
-                            );
-                            continue;
-                        }
-                        trace!(
-                            "isolate(): isolated {src} -> {dst} proto {ip_proto} as {}",
-                            v.uid
-                        );
-                        return Ok(v.uid as u64);
-                    }
-                }
-                Err(e) => {
-                    // This is potentially a privacy leak, but also on this API level any app
-                    // can just directly read /proc/net itself, so I don't think it's worth
-                    // worrying about.
-                    warn!(
-                        "encountered error '{}' parsing /proc/net line: {}",
-                        e.error, e.offending_line
-                    );
-                }
-            }
-        }
-
-        Err(io::Error::new(
-            io::ErrorKind::Other,
-            "got probably erroneous connection owner UID 0",
-        ))
-    }
 
     fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {
         *self.country_code.read().unwrap()

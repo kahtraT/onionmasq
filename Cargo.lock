@@ -2195,7 +2195,6 @@ dependencies = [
  "onion-tunnel",
  "serde",
  "serde_json",
- "simple-proc-net",
  "simple_logger 1.16.0",
  "tokio",
  "tokio-stream",
