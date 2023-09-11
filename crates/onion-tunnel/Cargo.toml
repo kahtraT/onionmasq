@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
+pluggable-transports = ["onionmasq-pt-wrapper"]
 very-verbose = []
 
 [dependencies]
@@ -29,6 +30,7 @@ tor-geoip = { git = "https://gitlab.torproject.org/eta/arti", branch = "exit-sel
 tokio-util = { version = "0.7.8", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
+onionmasq-pt-wrapper = { path = "../onionmasq-pt-wrapper", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rtnetlink = "0.13"

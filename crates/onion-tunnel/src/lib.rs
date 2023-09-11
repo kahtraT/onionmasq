@@ -34,7 +34,7 @@ use std::fs::File;
 use std::pin::Pin;
 use std::sync::Mutex;
 use std::{io, sync::Arc};
-use tracing::{debug, error, trace, warn};
+use tracing::{debug, error, info, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
@@ -143,6 +143,13 @@ where
         let arti = arti_builder
             .create_unbootstrapped()
             .map_err(TunnelError::ArtiSetup)?;
+
+        // TODO(eta): Actually initialise and register the PTs here.
+        #[cfg(feature = "pluggable-transports")]
+        {
+            onionmasq_pt_wrapper::sanity_check();
+            info!("Pluggable transport support enabled.");
+        }
 
         let mut device = VirtualDevice::new(adev);
 
