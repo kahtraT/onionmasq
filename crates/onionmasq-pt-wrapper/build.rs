@@ -16,6 +16,8 @@ fn main() {
     // [1]: https://github.com/golang/go/issues/33806
 
     gobuild::Build::new()
+        .file("./src-go/lyrebird_util.go")
+        .file("./src-go/logging.go")
         .file("./src-go/main.go")
         .buildmode(BuildMode::CShared)
         .compile("onionmasq-pt-bindings");
