@@ -1,10 +1,10 @@
-use log::{info, LevelFilter};
 use onionmasq_pt_wrapper::{start_transport, TransportKind};
+use tracing::info;
+use tracing_subscriber::filter::LevelFilter;
 
 fn main() {
-    pretty_env_logger::formatted_builder()
-        .filter_level(LevelFilter::Debug)
-        .parse_default_env()
+    tracing_subscriber::fmt()
+        .with_max_level(LevelFilter::DEBUG)
         .init();
 
     start_transport(

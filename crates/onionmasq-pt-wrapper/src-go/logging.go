@@ -9,7 +9,8 @@ import (
 )
 
 // #include <stdint.h>
-// #include <stdlib.h>
+// void *malloc(size_t size);
+// void free(void *ptr);
 // typedef void (*logging_callback)(uint8_t, const char*);
 // static void log_helper(logging_callback cb, uint8_t log_level, const char *message) { cb(log_level, message); }
 import "C"

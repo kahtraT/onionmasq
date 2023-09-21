@@ -7,10 +7,10 @@ import (
 	"io"
 	"net"
 	"sync"
+	"syscall"
 
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/common/socks5"
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/transports/base"
-	"golang.org/x/net/proxy"
 )
 
 func clientAcceptLoop(f base.ClientFactory, ln net.Listener) error {
@@ -26,6 +26,18 @@ func clientAcceptLoop(f base.ClientFactory, ln net.Listener) error {
 		}
 		go clientHandler(f, conn)
 	}
+}
+
+// This is a `dialFn` that lets us call `protect()` on the file descriptor before dialing.
+func protectedDial(network, addr string) (net.Conn, error) {
+	var dialer net.Dialer
+	dialer.Control = func(_, _ string, rc syscall.RawConn) error {
+		return rc.Control(func(fd uintptr) {
+			Log(levelDebug, "calling protect on fd %v", fd)
+			protect(int(fd))
+		})
+	}
+	return dialer.Dial(network, addr)
 }
 
 func clientHandler(f base.ClientFactory, conn net.Conn) {
@@ -50,7 +62,7 @@ func clientHandler(f base.ClientFactory, conn net.Conn) {
 	}
 
 	// Obtain the proxy dialer if any, and create the outgoing TCP connection.
-	dialFn := proxy.Direct.Dial
+	dialFn := protectedDial
 	remote, err := f.Dial("tcp", socksReq.Target, dialFn, args)
 	if err != nil {
 		Log(levelError, "%s(%s) - outgoing connection failed: %s", name, addrStr, ElideError(err))

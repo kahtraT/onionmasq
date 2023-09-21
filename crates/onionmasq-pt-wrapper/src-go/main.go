@@ -7,7 +7,11 @@ import (
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/transports"
 )
 
+// typedef int (*protect_callback)(int);
+// static int protect_helper(protect_callback cb, int fd) { return cb(fd); }
 import "C"
+
+var protectFn C.protect_callback
 
 //export SanityCheck
 func SanityCheck() C.int {
@@ -26,6 +30,19 @@ func InitialiseTransports() *C.char {
 	} else {
 		return nil
 	}
+}
+
+//export SetProtectCallback
+func SetProtectCallback(cb C.protect_callback) {
+	Log(levelDebug, "set protect callback")
+	protectFn = cb
+}
+
+func protect(fd int) bool {
+	if protectFn != nil {
+		return C.protect_helper(protectFn, C.int(fd)) == 1
+	}
+	return true
 }
 
 func startTransport(transport string, socksAddr string, stateDir string) error {
