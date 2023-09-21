@@ -2,6 +2,7 @@
 
 use jni::JNIEnv;
 use onion_tunnel::errors::{ArtiError, ArtiErrorKind, HasKind};
+use onion_tunnel::tor_config::BridgeParseError;
 use std::fmt::{Display, Formatter};
 
 /// An error for 'the proxy was not running but you tried to interact with it like it was'.
@@ -35,20 +36,6 @@ impl Display for CountryCodeError {
 
 impl std::error::Error for CountryCodeError {}
 
-/// An error for bridge lines failing to parse.
-#[derive(Debug)]
-pub struct BadBridgeLineError {
-    pub(crate) text: String,
-}
-
-impl Display for BadBridgeLineError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Failed to parse bridge line: {}", self.text)
-    }
-}
-
-impl std::error::Error for BadBridgeLineError {}
-
 /// Throws a Java exception corresponding to the provided error.
 ///
 /// This will attempt to find an error type in the error's chain that corresponds to one of the
@@ -80,7 +67,7 @@ pub fn throw_java_exception_for(env: &mut JNIEnv, e: anyhow::Error) -> jni::erro
                 formatted,
             );
         }
-        if e.is::<BadBridgeLineError>() {
+        if e.is::<BridgeParseError>() {
             return env.throw_new(
                 "org/torproject/onionmasq/errors/BridgelineException",
                 formatted,

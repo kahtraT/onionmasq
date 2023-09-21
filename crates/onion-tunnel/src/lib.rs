@@ -2,6 +2,7 @@
 #![warn(clippy::expect_used)]
 
 pub mod accounting;
+pub mod config;
 mod device;
 mod dns;
 pub mod errors;
@@ -31,14 +32,16 @@ use smoltcp::{
 };
 use std::collections::HashMap;
 use std::fs::File;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Mutex;
 use std::{io, sync::Arc};
-use tracing::{debug, error, info, trace, warn};
+use tracing::{debug, error, trace, warn};
 
 use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
 
+use crate::config::TunnelConfig;
 use crate::errors::{TunnelError, TunnelResult};
 use crate::isolation::OnionIsolationKey;
 use crate::parser::ParseResult;
@@ -47,6 +50,8 @@ pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
+#[cfg(feature = "pluggable-transports")]
+use onionmasq_pt_wrapper::TransportKind;
 use rand::RngCore;
 use smoltcp::iface::{SocketHandle, SocketSet};
 use smoltcp::phy::{PcapMode, PcapWriter};
@@ -54,9 +59,15 @@ use smoltcp::socket::tcp::State as TcpState;
 use smoltcp::socket::Socket;
 use smoltcp::time::{Duration, Instant};
 pub use smoltcp::wire::IpEndpoint;
+#[cfg(feature = "pluggable-transports")]
+use std::net::TcpListener;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tor_geoip::HasCountryCode;
+#[cfg(feature = "pluggable-transports")]
+use tor_ptmgr::ipc::PtClientMethod;
+#[cfg(feature = "pluggable-transports")]
+use tor_socksproto::SocksVersion;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
@@ -130,8 +141,7 @@ where
     async fn create_inner(
         scaffolding: S,
         device: AsyncTunTapInterface,
-        arti_config: TorClientConfig,
-        pcap_path: Option<String>,
+        config: TunnelConfig,
     ) -> TunnelResult<Self> {
         // FIXME(eta): MTU?
         let (adev, pollable_adev) = AsyncDevice::new(device, Medium::Ip, 1500);
@@ -139,16 +149,48 @@ where
         let scaffolding = Arc::new(scaffolding);
 
         let rt = runtime::make_runtime(Arc::clone(&scaffolding)).await;
+        let arti_config = config.arti_config()?;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder
             .create_unbootstrapped()
             .map_err(TunnelError::ArtiSetup)?;
 
-        // TODO(eta): Actually initialise and register the PTs here.
         #[cfg(feature = "pluggable-transports")]
         {
-            onionmasq_pt_wrapper::sanity_check();
-            info!("Pluggable transport support enabled.");
+            trace!("Attempting to enable pluggable transports.");
+
+            let pt_scaff = scaffolding.clone();
+            onionmasq_pt_wrapper::set_protect_callback(move |fd| {
+                debug!("PT protect() for {fd}");
+                // FIXME(eta): either provide the actual address here, or just change the interface.
+                //             I don't think this is actually used any more now that we have the
+                //             whole fwmark solution thing.
+                let fake = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
+                pt_scaff.protect(fd, &fake)
+            });
+
+            let pt_dir = config
+                .pt_dir
+                .unwrap_or_else(|| "/tmp/onionmasq-ptdir".into());
+            let pt_dir = pt_dir.to_string_lossy();
+
+            // HACK(eta): Find a free port by binding a TCP listener, getting the port, and then
+            //            immediately dropping it and passing that address to the PT.
+            //            This is very racy, but we don't have a way to get the bound port out of
+            //            the PT yet.
+            let listener = TcpListener::bind("127.0.0.1:0").map_err(TunnelError::PtSetup)?;
+            let socket_addr = listener.local_addr().map_err(TunnelError::PtSetup)?;
+            drop(listener);
+            onionmasq_pt_wrapper::start_transport(TransportKind::Obfs4, socket_addr, &pt_dir)
+                .map_err(TunnelError::PtSetupGo)?;
+
+            #[allow(clippy::unwrap_used)]
+            arti.ptmgr().add_unmanaged(
+                "obfs4".parse().unwrap(),
+                PtClientMethod::new(SocksVersion::V5, socket_addr),
+            );
+
+            trace!("Registered obfs4 at {socket_addr}");
         }
 
         let mut device = VirtualDevice::new(adev);
@@ -177,8 +219,12 @@ where
 
         let socket_set = Arc::new(Mutex::new(SocketSet::new(vec![])));
 
-        let device = match pcap_path {
+        let device = match config.pcap_path {
             Some(v) => {
+                error!("*** WARNING WARNING WARNING ***");
+                error!("All tunnel traffic is being logged to {}. Do not use the tunnel for anything sensitive!", v.to_string_lossy());
+                error!("*** WARNING WARNING WARNING ***");
+
                 let file = File::create(v).map_err(TunnelError::PcapSetup)?;
                 let pcap = PcapWriter::new(device, file, PcapMode::Both);
                 TunnelDeviceWrapper::Pcap(pcap)
@@ -205,10 +251,9 @@ where
     pub async fn create_with_fd(
         scaffolding: S,
         fd: i32,
-        arti_config: TorClientConfig,
-        pcap_path: Option<String>,
+        config: TunnelConfig,
     ) -> TunnelResult<Self> {
-        debug!("OnionTunnel::create_with_fd({fd}, {pcap_path:?})");
+        debug!("OnionTunnel::create_with_fd({fd})");
         let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
             Ok(v) => {
                 debug!("successfully created tun interface");
@@ -220,20 +265,16 @@ where
             }
         };
 
-        Self::create_inner(scaffolding, tuntap, arti_config, pcap_path).await
+        Self::create_inner(scaffolding, tuntap, config).await
     }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    pub async fn new(
-        scaffolding: S,
-        iface_name: &str,
-        arti_config: TorClientConfig,
-    ) -> TunnelResult<Self> {
+    pub async fn new(scaffolding: S, iface_name: &str, config: TunnelConfig) -> TunnelResult<Self> {
         debug!("OnionTunnel::new({iface_name:?})");
         let tun =
             AsyncTunTapInterface::new(iface_name, Medium::Ip).map_err(TunnelError::TunSetup)?;
 
-        Self::create_inner(scaffolding, tun, arti_config, None).await
+        Self::create_inner(scaffolding, tun, config).await
     }
 
     fn proxy(

@@ -1,30 +1,60 @@
 //! Wraps Pluggable Transports written in Go, allowing Rust code to embed them directly and start
 //! them without having to call `exec()`.
 
-use log::{error, log};
-use std::ffi::{c_char, CStr, CString};
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::fmt::{self, Display};
 use std::net::SocketAddr;
-use std::sync::Once;
+use std::os::fd::RawFd;
+use std::sync::{Mutex, Once};
+use std::{io, panic};
+use tracing::{debug, error, info, warn};
 
 mod sys;
 
 static INIT: Once = Once::new();
 
-unsafe extern "C" fn go_logging_callback(log_level: u8, message: *const c_char) {
-    let message = unsafe { CStr::from_ptr(message) };
-    // These are the same as those in src-go/logging.go
-    let level = match log_level {
-        1 => log::Level::Debug,
-        2 => log::Level::Info,
-        3 => log::Level::Warn,
-        4 => log::Level::Error,
-        x => {
-            error!("unknown log level {x} from Go code");
-            log::Level::Error
+type ProtectFn = Box<dyn Fn(RawFd) -> io::Result<()> + Send>;
+
+static PROTECT: Mutex<Option<ProtectFn>> = Mutex::new(None);
+
+unsafe extern "C" fn go_protect_callback(fd: c_int) -> c_int {
+    let ret = panic::catch_unwind(|| {
+        let protect_fn = PROTECT.lock().expect("protect function poisoned");
+        if let Some(ref f) = *protect_fn {
+            f(fd)
+        } else {
+            Ok(())
         }
-    };
-    log!(level, "{}", message.to_string_lossy());
+    });
+    match ret {
+        Ok(Ok(_)) => 1,
+        Ok(Err(e)) => {
+            warn!("PT protect() failed: {e}");
+            0
+        }
+        Err(_) => {
+            error!("PT protect() panicked!");
+            0
+        }
+    }
+}
+
+unsafe extern "C" fn go_logging_callback(log_level: u8, message: *const c_char) {
+    let ret = panic::catch_unwind(|| {
+        let message = unsafe { CStr::from_ptr(message) };
+        let message = message.to_string_lossy();
+        // These are the same as those in src-go/logging.go
+        match log_level {
+            1 => debug!("{}", message),
+            2 => info!("{}", message),
+            3 => warn!("{}", message),
+            4 => error!("{}", message),
+            x => error!("(unknown log level {x}) {}", message),
+        };
+    });
+    if ret.is_err() {
+        error!("go_logging_callback panicked!");
+    }
 }
 
 /// Initialise the library, setting up logging and registering pluggable transports in the Go
@@ -36,9 +66,18 @@ pub fn init() -> Result<(), String> {
     let mut ret = Ok(());
     INIT.call_once(|| unsafe {
         sys::SetLoggingCallback(Some(go_logging_callback));
+        sys::SetProtectCallback(Some(go_protect_callback));
         ret = handle_go_error(sys::InitialiseTransports());
     });
     ret
+}
+
+/// Add a callback to protect outgoing connections.
+///
+/// The callback will be called with the fd of all sockets the pluggable transports create in
+/// order to reach the internet.
+pub fn set_protect_callback(protect: impl Fn(RawFd) -> io::Result<()> + Send + 'static) {
+    *PROTECT.lock().unwrap() = Some(Box::new(protect));
 }
 
 /// Handle a returned Go error (a nullable pointer to a C string).
