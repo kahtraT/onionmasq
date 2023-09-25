@@ -35,8 +35,8 @@ rust-latest:
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
-    - cargo build --bin onionmasq --verbose
-    - cargo test --package onionmasq onion-tunnel --verbose
+    - cargo build -p onionmasq --verbose
+    - cargo test -p onionmasq onion-tunnel --verbose
     - rustup component add rustfmt
     - cargo fmt -- --check
 
@@ -49,6 +49,9 @@ rust-clippy:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
+    - apt update && apt install -y libclang-dev
+    - wget https://go.dev/dl/go1.21.1.linux-amd64.tar.gz && tar -C /usr/local -xzf go1.21.1.linux-amd64.tar.gz
+    - export PATH=$PATH:/usr/local/go/bin
     - cargo install cargo-ndk --version 2.12.6
     - cargo clippy -p onionmasq -- -D warnings
     - cargo ndk --target armeabi-v7a clippy -p onionmasq-mobile -- -D warnings
@@ -62,6 +65,9 @@ rust-android-crosscompile:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
+    - apt update && apt install -y libclang-dev
+    - wget https://go.dev/dl/go1.21.1.linux-amd64.tar.gz && tar -C /usr/local -xzf go1.21.1.linux-amd64.tar.gz
+    - export PATH=$PATH:/usr/local/go/bin
     - cargo install cargo-ndk --version 2.12.6
     # cross-compile for all architectures
     - ./build-ndk.sh
