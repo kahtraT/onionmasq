@@ -49,9 +49,6 @@ rust-clippy:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
-    - apt update && apt install -y libclang-dev
-    - wget https://go.dev/dl/go1.21.1.linux-amd64.tar.gz && tar -C /usr/local -xzf go1.21.1.linux-amd64.tar.gz
-    - export PATH=$PATH:/usr/local/go/bin
     - cargo install cargo-ndk --version 2.12.6
     - cargo clippy -p onionmasq -- -D warnings
     - cargo ndk --target armeabi-v7a clippy -p onionmasq-mobile -- -D warnings
