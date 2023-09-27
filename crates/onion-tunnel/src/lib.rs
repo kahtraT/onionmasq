@@ -31,6 +31,8 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::collections::HashMap;
+#[cfg(feature = "pluggable-transports")]
+use std::fs;
 use std::fs::File;
 #[cfg(feature = "pluggable-transports")]
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -49,6 +51,8 @@ use crate::parser::ParseResult;
 use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::config as tor_config;
+#[cfg(feature = "pluggable-transports")]
+use arti_client::config::CfgPath;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
 #[cfg(feature = "pluggable-transports")]
@@ -170,9 +174,24 @@ where
                 pt_scaff.protect(fd, &fake)
             });
 
-            let pt_dir = config
-                .pt_dir
-                .unwrap_or_else(|| "/tmp/onionmasq-ptdir".into());
+            let pt_dir = match config.pt_dir {
+                Some(v) => v,
+                None => {
+                    if let Some(state_dir) = config.state_dir {
+                        state_dir.join("pt_state")
+                    } else {
+                        // Attempt to figure out the Arti state directory.
+                        let state_dir = CfgPath::new("${ARTI_LOCAL_DATA}".into())
+                            .path()
+                            .map_err(TunnelError::ArtiDefaultState)?;
+                        state_dir.join("pt_state")
+                    }
+                }
+            };
+            fs::create_dir_all(&pt_dir).map_err(|e| TunnelError::Directory {
+                dir: pt_dir.clone(),
+                err: e,
+            })?;
             let pt_dir = pt_dir.to_string_lossy();
 
             // HACK(eta): Find a free port by binding a TCP listener, getting the port, and then

@@ -27,9 +27,10 @@ pub struct TunnelConfig {
     pub state_dir: Option<PathBuf>,
     /// Where to store Arti's cache.
     pub cache_dir: Option<PathBuf>,
-    /// Where to store temporary data for Pluggable Transports.
+    /// Where to store persistent data for Pluggable Transports.
     ///
-    /// If not specified, `/tmp` will be used.
+    /// If not specified, a subdirectory of `state_dir` (or its default value)
+    /// will be used.
     pub pt_dir: Option<PathBuf>,
     /// A list of bridge lines to use.
     ///
