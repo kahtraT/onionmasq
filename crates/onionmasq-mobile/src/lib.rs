@@ -7,7 +7,7 @@ mod ffi_event;
 mod panic_handling;
 mod scaffolding;
 
-use crate::errors::{BadBridgeLineError, CountryCodeError, ProxyStoppedError};
+use crate::errors::{CountryCodeError, ProxyStoppedError};
 use crate::scaffolding::AndroidScaffolding;
 use anyhow::{Context, Result};
 use dashmap::DashMap;
@@ -18,16 +18,14 @@ use jni::objects::{JValue, JValueOwned};
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
+use onion_tunnel::config::TunnelConfig;
 use onion_tunnel::scaffolding::TunnelCommand;
-use onion_tunnel::tor_config::BridgeConfigBuilder;
 use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
-use tor_config::{BoolOrAuto, CfgPath};
-use tor_keymgr::config::arti::ArtiNativeKeystoreConfig;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
@@ -39,7 +37,7 @@ static ONIONMASQ_MOBILE_SINGLETON: OnceCell<OnionmasqMobile> = OnceCell::new();
 // embarrassing privacy issues (note that the Android logcat is potentially readable by any
 // app with the required permissions!)
 #[cfg(feature = "verbose")]
-static LOG_FILTER: &str = "info,onionmasq_mobile=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug";
+static LOG_FILTER: &str = "info,onionmasq_mobile=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug,onionmasq_pt_wrapper=trace";
 #[cfg(not(feature = "verbose"))]
 static LOG_FILTER: &str = "info,onionmasq_mobile=debug";
 
@@ -184,38 +182,23 @@ impl OnionmasqMobile {
 
         let pcap_path = self.pcap_path.lock().unwrap().clone();
 
-        let mut config = onion_tunnel::TorClientConfigBuilder::from_directories(
-            format!("{data_dir}/arti-data"),
-            format!("{cache_dir}/arti-cache"),
-        );
+        let mut config = TunnelConfig::default();
+
+        config.state_dir = Some(format!("{data_dir}/arti-data").into());
+        config.cache_dir = Some(format!("{cache_dir}/arti-cache").into());
+        config.pt_dir = Some(format!("{cache_dir}/arti-pts").into());
 
         if let Some(bridge_lines) = bridge_lines {
-            for line in bridge_lines.lines() {
-                if !line.is_empty() {
-                    let bcb =
-                        BridgeConfigBuilder::from_str(line).map_err(|e| BadBridgeLineError {
-                            text: e.to_string(),
-                        })?;
-
-                    config.bridges().bridges().push(bcb);
-                }
-            }
-            if !config.bridges().bridges().is_empty() {
-                debug!("Using configured bridges to connect");
-                config.bridges().enabled(BoolOrAuto::Explicit(true));
-            }
+            config.bridge_lines = bridge_lines
+                .lines()
+                .filter(|x| !x.is_empty())
+                .map(|x| x.to_owned())
+                .collect();
         }
 
-        // HACK(eta): work around for arti#988
-        let aks = ArtiNativeKeystoreConfig::builder()
-            .enabled(BoolOrAuto::Explicit(false))
-            .path(CfgPath::new("/hopefully-ignored/".into()))
-            .build()
-            .expect("arti#988 workaround failed");
-
-        config.storage().keystore(aks);
-
-        let config = config.build().context("failed to make a TorClientConfig")?;
+        if let Some(pp) = pcap_path {
+            config.pcap_path = Some(pp.into());
+        }
 
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
@@ -232,7 +215,6 @@ impl OnionmasqMobile {
                 },
                 fd,
                 config,
-                pcap_path,
             )
             .await
             .context("couldn't start onionmasq proxy")?;
