@@ -29,7 +29,7 @@ tor-llcrypto = { git = "https://gitlab.torproject.org/eta/arti", branch = "unman
 tor-geoip = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
 tor-ptmgr = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft", optional = true }
 tor-socksproto = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft", optional = true }
-tokio-util = { version = "0.7.8", features = ["compat"] }
+tokio-util = { version = "0.7.9", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
 onionmasq-pt-wrapper = { path = "../onionmasq-pt-wrapper", optional = true }
