@@ -26,7 +26,7 @@ macos-verbose: macos-verbose-aarch64-apple-darwin macos-verbose-x86_64-apple-dar
 macos-release: lipo-macos-release
 
 onionmasq_apple.h:
-	cbindgen --crate onionmasq-apple --lang c --output onionmasq_apple.h
+	cbindgen --crate onionmasq-apple --config cbindgen.toml --output onionmasq_apple.h
 
 # Args:
 # $1: OS name
