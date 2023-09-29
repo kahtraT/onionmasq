@@ -15,7 +15,7 @@ pub type LoggingCallback = extern "C" fn(*const c_char);
 
 #[no_mangle]
 pub extern "C" fn runProxy(
-    reader: fn(waker: *const Waker),
+    reader: extern "C" fn(waker: *mut Waker),
     writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
     cache_dir: *const c_char,
     data_dir: *const c_char,

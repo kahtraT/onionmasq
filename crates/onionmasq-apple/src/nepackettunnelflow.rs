@@ -10,14 +10,14 @@ static BUFFER: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
 pub struct NePacketTunnelFlow {
 
-    reader: fn(waker: *const Waker),
+    reader: extern "C" fn(waker: *mut Waker),
 
     writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
 }
 
 impl NePacketTunnelFlow {
 
-    pub fn new(reader: fn(waker: *const Waker), writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)) -> NePacketTunnelFlow {
+    pub fn new(reader: extern "C" fn(waker: *mut Waker), writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)) -> NePacketTunnelFlow {
         NePacketTunnelFlow {
             reader,
             writer,
@@ -84,7 +84,7 @@ impl AsyncRead for NePacketTunnelFlow {
                 Poll::Ready(Ok(()))
             }
             None => {
-                (self.reader)(cx.waker());
+                (self.reader)(cx.waker() as *const Waker as *mut Waker);
 
                 Poll::Pending
             }

@@ -130,7 +130,7 @@ impl OnionmasqApple {
         &self,
         cache_dir: *const c_char,
         data_dir: *const c_char,
-        reader: fn(waker: *const Waker),
+        reader: extern "C" fn(waker: *mut Waker),
         writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)
     ) -> Result<()> {
         let cache_dir = unsafe { CStr::from_ptr(cache_dir) }.to_str()
