@@ -1,7 +1,8 @@
 //! Handling the foreign-function interface.
 
 use std::ffi::{c_char, CStr};
-use crate::{panic_handling, OnionmasqApple};
+use std::task::Waker;
+use crate::{panic_handling, OnionmasqApple, NePacketTunnelFlow};
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
 use tracing::{debug, error, info};
@@ -14,13 +15,14 @@ pub type LoggingCallback = extern "C" fn(*const c_char);
 
 #[no_mangle]
 pub extern "C" fn runProxy(
-    fd: i32,
+    reader: fn(waker: *const Waker),
+    writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
     cache_dir: *const c_char,
     data_dir: *const c_char,
 ) {
     panic_handling::capture_unwind!({
         let oma = OnionmasqApple::get();
-        if let Err(e) = oma.run_proxy(cache_dir, data_dir, fd) {
+        if let Err(e) = oma.run_proxy(cache_dir, data_dir, reader, writer) {
             error!("runProxy() returned error: {e:?}");
         }
     })
@@ -126,5 +128,12 @@ pub extern "C" fn setCountryCode(country_code: *const c_char) {
         if let Err(e) = OnionmasqApple::get().set_country_code(country_code) {
             error!("set_country_code() returned error: {e:?}");
         }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn receive(waker: *mut Waker, packet: *const u8, len: usize) {
+    panic_handling::capture_unwind!({
+        NePacketTunnelFlow::receive(waker, packet, len);
     })
 }

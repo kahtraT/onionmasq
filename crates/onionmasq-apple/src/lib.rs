@@ -5,6 +5,7 @@ mod ffi;
 mod ffi_event;
 mod panic_handling;
 mod scaffolding;
+mod nepackettunnelflow;
 
 use std::ffi::{c_char, CStr, CString};
 use crate::errors::{CountryCodeError, ProxyStoppedError};
@@ -20,6 +21,7 @@ use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
+use std::task::Waker;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use tor_config::{BoolOrAuto, CfgPath};
@@ -29,6 +31,7 @@ use tracing_subscriber::fmt::{Layer, Subscriber};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use crate::ffi::{EventCallback, LoggingCallback};
+use crate::nepackettunnelflow::NePacketTunnelFlow;
 
 static ONIONMASQ_APPLE_SINGLETON: OnceCell<OnionmasqApple> = OnceCell::new();
 
@@ -127,7 +130,8 @@ impl OnionmasqApple {
         &self,
         cache_dir: *const c_char,
         data_dir: *const c_char,
-        fd: i32,
+        reader: fn(waker: *const Waker),
+        writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)
     ) -> Result<()> {
         let cache_dir = unsafe { CStr::from_ptr(cache_dir) }.to_str()
             .context("failed to get string cache_dir")?;
@@ -163,14 +167,14 @@ impl OnionmasqApple {
         let ret = self.rt.block_on(async move {
             debug!("creating onion_tunnel...");
 
-            let mut onion_tunnel = OnionTunnel::create_with_fd(
+            let mut onion_tunnel = OnionTunnel::create_custom(
                 AppleScaffolding {
                     bootstrap_done: bootstrap_done_sender,
                     command_receiver: Mutex::new(Some(command_receiver)),
                     counters,
                     country_code,
                 },
-                fd,
+                NePacketTunnelFlow::new(reader, writer),
                 config,
                 pcap_path,
             )

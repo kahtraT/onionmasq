@@ -9,11 +9,10 @@ use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
-use std::os::fd::RawFd;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::UnboundedReceiverStream;
-use tracing::{debug, trace, warn};
+use tracing::warn;
 
 pub struct AppleScaffolding {
     /// This is only mpsc so it can be Sync.
