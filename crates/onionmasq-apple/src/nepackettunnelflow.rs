@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io::Error;
 use std::pin::Pin;
 use std::slice::from_raw_parts;
@@ -6,7 +7,7 @@ use std::task::{Context, Poll, Waker};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use crate::{ReaderCallback, WriterCallback};
 
-static BUFFER: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+static BUFFER: Mutex<VecDeque<Vec<u8>>> = Mutex::new(VecDeque::new());
 
 static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
 
@@ -27,13 +28,16 @@ impl NePacketTunnelFlow {
         }
     }
 
-
-    pub unsafe fn receive(packet: *const u8, len: usize) {
+    pub unsafe fn receive(packets: *const *const u8, lens: *const usize, len: usize) {
         match BUFFER.lock() {
             Ok(mut data) => {
-                let slice = from_raw_parts(packet, len);
+                for i in 0..len {
+                    let packet = *packets.offset(i as isize);
+                    let len = *lens.offset(i as isize);
+                    let slice = from_raw_parts(packet, len);
 
-               *data = Some(slice.to_vec());
+                    data.push_back(slice.to_vec());
+                }
             }
             Err(_) => {
                 // Ignore?
@@ -73,7 +77,7 @@ impl AsyncRead for NePacketTunnelFlow {
     fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let packet = match BUFFER.lock() {
             Ok(mut guard) => {
-                guard.take()
+                guard.pop_front()
             }
             Err(_) => {
                 None

@@ -134,8 +134,8 @@ pub extern "C" fn setCountryCode(country_code: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn receive(packet: *const u8, len: usize) {
+pub unsafe extern "C" fn receive(packets: *const *const u8, lens: *const usize, len: usize) {
     panic_handling::capture_unwind!({
-        NePacketTunnelFlow::receive(packet, len);
+        NePacketTunnelFlow::receive(packets, lens, len);
     })
 }
