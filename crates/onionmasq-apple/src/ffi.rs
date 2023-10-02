@@ -9,7 +9,7 @@ use tracing::{debug, error, info};
 
 pub type ReaderCallback = extern "C" fn();
 
-pub type WriterCallback = extern "C" fn(packet: *const u8, len: usize, version: *const u8);
+pub type WriterCallback = extern "C" fn(packet: *const u8, len: usize);
 
 pub type EventCallback = extern "C" fn(*const c_char);
 

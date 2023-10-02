@@ -107,9 +107,7 @@ impl AsyncRead for NePacketTunnelFlow {
 impl AsyncWrite for NePacketTunnelFlow {
     fn poll_write(self: Pin<&mut Self>, _cx: &mut Context<'_>, buf: &[u8]) -> Poll<Result<usize, Error>> {
 
-        let version = buf[0] >> 4;
-
-        (self.writer)(buf.as_ptr(), buf.len(), &version);
+        (self.writer)(buf.as_ptr(), buf.len());
 
         Poll::Ready(Ok(buf.len()))
     }
