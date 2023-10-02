@@ -29,7 +29,7 @@ use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::{Layer, Subscriber};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use crate::ffi::{EventCallback, LoggingCallback};
+use crate::ffi::{EventCallback, LoggingCallback, ReaderCallback, WriterCallback};
 use crate::nepackettunnelflow::NePacketTunnelFlow;
 
 static ONIONMASQ_APPLE_SINGLETON: OnceCell<OnionmasqApple> = OnceCell::new();
@@ -129,8 +129,8 @@ impl OnionmasqApple {
         &self,
         cache_dir: *const c_char,
         data_dir: *const c_char,
-        reader: extern "C" fn(),
-        writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)
+        reader: ReaderCallback,
+        writer: WriterCallback
     ) -> Result<()> {
         let cache_dir = unsafe { CStr::from_ptr(cache_dir) }.to_str()
             .context("failed to get string cache_dir")?;

@@ -7,14 +7,18 @@ use onion_tunnel::scaffolding::TunnelCommand;
 use tracing::{debug, error, info};
 
 
+pub type ReaderCallback = extern "C" fn();
+
+pub type WriterCallback = extern "C" fn(packet: *const u8, len: usize, version: *const u8);
+
 pub type EventCallback = extern "C" fn(*const c_char);
 
 pub type LoggingCallback = extern "C" fn(*const c_char);
 
 #[no_mangle]
 pub extern "C" fn runProxy(
-    reader: extern "C" fn(),
-    writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
+    reader: ReaderCallback,
+    writer: WriterCallback,
     cache_dir: *const c_char,
     data_dir: *const c_char,
 ) {

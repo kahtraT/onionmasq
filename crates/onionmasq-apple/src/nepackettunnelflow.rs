@@ -4,6 +4,7 @@ use std::slice::from_raw_parts;
 use std::sync::Mutex;
 use std::task::{Context, Poll, Waker};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use crate::{ReaderCallback, WriterCallback};
 
 static BUFFER: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
@@ -12,14 +13,14 @@ static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
 
 pub struct NePacketTunnelFlow {
 
-    reader: extern "C" fn(),
+    reader: ReaderCallback,
 
-    writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
+    writer: WriterCallback,
 }
 
 impl NePacketTunnelFlow {
 
-    pub fn new(reader: extern "C" fn(), writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)) -> NePacketTunnelFlow {
+    pub fn new(reader: ReaderCallback, writer: WriterCallback) -> NePacketTunnelFlow {
         NePacketTunnelFlow {
             reader,
             writer,
