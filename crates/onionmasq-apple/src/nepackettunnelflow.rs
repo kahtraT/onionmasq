@@ -1,6 +1,5 @@
 use std::io::Error;
 use std::pin::Pin;
-use std::ptr::copy_nonoverlapping;
 use std::slice::from_raw_parts;
 use std::sync::Mutex;
 use std::task::{Context, Poll, Waker};
@@ -8,16 +7,19 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 static BUFFER: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
+static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
+
+
 pub struct NePacketTunnelFlow {
 
-    reader: extern "C" fn(waker: *mut Waker),
+    reader: extern "C" fn(),
 
     writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
 }
 
 impl NePacketTunnelFlow {
 
-    pub fn new(reader: extern "C" fn(waker: *mut Waker), writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)) -> NePacketTunnelFlow {
+    pub fn new(reader: extern "C" fn(), writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)) -> NePacketTunnelFlow {
         NePacketTunnelFlow {
             reader,
             writer,
@@ -25,7 +27,7 @@ impl NePacketTunnelFlow {
     }
 
 
-    pub unsafe fn receive(waker: *mut Waker, packet: *const u8, len: usize) {
+    pub unsafe fn receive(packet: *const u8, len: usize) {
         match BUFFER.lock() {
             Ok(mut data) => {
                 let slice = from_raw_parts(packet, len);
@@ -37,9 +39,16 @@ impl NePacketTunnelFlow {
             }
         }
 
-        let waker = Box::from_raw(waker);
-
-        waker.wake();
+        match WAKER.lock() {
+            Ok(mut waker) => {
+                if waker.is_some() {
+                    waker.take().unwrap().wake();
+                }
+            }
+            Err(_) => {
+                // Well. At least, *when* Onionmasq wants to read again, there's going to be data available.
+            }
+        }
     }
 }
 
@@ -77,7 +86,16 @@ impl AsyncRead for NePacketTunnelFlow {
                 Poll::Ready(Ok(()))
             }
             None => {
-                (self.reader)(cx.waker() as *const Waker as *mut Waker);
+                match WAKER.lock() {
+                    Ok(mut waker) => {
+                        *waker = Some(cx.waker().clone());
+                    }
+                    Err(_) => {
+                        // Hmm. Well. Let's try to read anyway.
+                    }
+                }
+
+                (self.reader)();
 
                 Poll::Pending
             }

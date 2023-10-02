@@ -1,7 +1,6 @@
 //! Handling the foreign-function interface.
 
 use std::ffi::{c_char, CStr};
-use std::task::Waker;
 use crate::{panic_handling, OnionmasqApple, NePacketTunnelFlow};
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
@@ -12,10 +11,9 @@ pub type EventCallback = extern "C" fn(*const c_char);
 
 pub type LoggingCallback = extern "C" fn(*const c_char);
 
-
 #[no_mangle]
 pub extern "C" fn runProxy(
-    reader: extern "C" fn(waker: *mut Waker),
+    reader: extern "C" fn(),
     writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8),
     cache_dir: *const c_char,
     data_dir: *const c_char,
@@ -132,8 +130,8 @@ pub extern "C" fn setCountryCode(country_code: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn receive(waker: *mut Waker, packet: *const u8, len: usize) {
+pub unsafe extern "C" fn receive(packet: *const u8, len: usize) {
     panic_handling::capture_unwind!({
-        NePacketTunnelFlow::receive(waker, packet, len);
+        NePacketTunnelFlow::receive(packet, len);
     })
 }

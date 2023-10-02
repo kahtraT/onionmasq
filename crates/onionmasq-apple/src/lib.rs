@@ -21,7 +21,6 @@ use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
-use std::task::Waker;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use tor_config::{BoolOrAuto, CfgPath};
@@ -130,7 +129,7 @@ impl OnionmasqApple {
         &self,
         cache_dir: *const c_char,
         data_dir: *const c_char,
-        reader: extern "C" fn(waker: *mut Waker),
+        reader: extern "C" fn(),
         writer: extern "C" fn(packet: *const u8, len: usize, version: *const u8)
     ) -> Result<()> {
         let cache_dir = unsafe { CStr::from_ptr(cache_dir) }.to_str()
