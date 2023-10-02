@@ -30,14 +30,7 @@ impl NePacketTunnelFlow {
             Ok(mut data) => {
                 let slice = from_raw_parts(packet, len);
 
-                let mut mutable_copy = Vec::with_capacity(slice.len());
-
-                mutable_copy.resize(slice.len(), 0);
-                // mutable_copy.set_len(slice.len());
-
-                copy_nonoverlapping(slice.as_ptr(), mutable_copy.as_mut_ptr(), slice.len());
-
-                *data = Some(mutable_copy);
+               *data = Some(slice.to_vec());
             }
             Err(_) => {
                 // Ignore?
