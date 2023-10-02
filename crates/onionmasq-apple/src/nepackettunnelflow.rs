@@ -110,10 +110,13 @@ impl AsyncRead for NePacketTunnelFlow {
 
 impl AsyncWrite for NePacketTunnelFlow {
     fn poll_write(self: Pin<&mut Self>, _cx: &mut Context<'_>, buf: &[u8]) -> Poll<Result<usize, Error>> {
-
-        (self.writer)(buf.as_ptr(), buf.len());
-
-        Poll::Ready(Ok(buf.len()))
+        if (self.writer)(buf.as_ptr(), buf.len()) {
+            Poll::Ready(Ok(buf.len()))
+        }
+        else {
+            // TODO: How the hell do I return a proper error here?
+            Poll::Ready(Ok(0))
+        }
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Error>> {
