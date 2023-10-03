@@ -66,6 +66,7 @@ use smoltcp::time::{Duration, Instant};
 pub use smoltcp::wire::IpEndpoint;
 #[cfg(feature = "pluggable-transports")]
 use std::net::TcpListener;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tor_geoip::HasCountryCode;
@@ -104,7 +105,7 @@ struct ProxyInformation {
     isolation_key: u64,
 }
 
-pub struct OnionTunnel<S = ()>
+pub struct OnionTunnel<S = (), D = AsyncTunTapInterface>
 where
     S: TunnelScaffolding,
 {
@@ -117,7 +118,7 @@ where
     /// The device smoltcp uses to send and receive packets.
     device: TunnelDeviceWrapper,
     /// The pollable async half of the `AsyncDevice`.
-    pollable_adev: PollableAsyncDevice<AsyncTunTapInterface, ASYNC_DEVICE_BUFFER_SIZE>,
+    pollable_adev: PollableAsyncDevice<D, ASYNC_DEVICE_BUFFER_SIZE>,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     dns_cookies: Option<LockedDnsCookies>,
     scaffolding: Arc<S>,
@@ -139,13 +140,58 @@ where
     app_epochs: HashMap<u64, u16>,
 }
 
-impl<S> OnionTunnel<S>
+impl<S> OnionTunnel<S, AsyncTunTapInterface>
 where
     S: TunnelScaffolding,
 {
-    async fn create_inner(
+    /// Create an `OnionTunnel` from a file descriptor, representing a TUN device.
+    pub async fn create_with_fd(
         scaffolding: S,
-        device: AsyncTunTapInterface,
+        fd: i32,
+        config: TunnelConfig,
+    ) -> TunnelResult<Self> {
+        debug!("OnionTunnel::create_with_fd({fd})");
+        let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
+            Ok(v) => {
+                debug!("successfully created tun interface");
+                v
+            }
+            Err(e) => {
+                warn!("couldn't create tun interface: {}", e);
+                return Err(TunnelError::TunSetup(e));
+            }
+        };
+
+        Self::create_custom(scaffolding, tuntap, config).await
+    }
+
+    /// Create an `OnionTunnel` from a TUN device name.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub async fn new(scaffolding: S, iface_name: &str, config: TunnelConfig) -> TunnelResult<Self> {
+        debug!("OnionTunnel::new({iface_name:?})");
+        let tun =
+            AsyncTunTapInterface::new(iface_name, Medium::Ip).map_err(TunnelError::TunSetup)?;
+
+        Self::create_custom(scaffolding, tun, config).await
+    }
+}
+
+impl<S, D> OnionTunnel<S, D>
+where
+    S: TunnelScaffolding,
+    D: AsyncRead + AsyncWrite,
+{
+    /// Create an `OnionTunnel` with a completely custom device `D`.
+    ///
+    /// # Warning
+    ///
+    /// The device must behave in accordance with the restrictions on `AsyncDevice::new`.
+    /// In particular, it MUST read and write whole packets at a time (i.e. one call to `poll_read`
+    /// must read a whole packet or nothing, and one call to `poll_write` must write a whole packet
+    /// or nothing). Splitting reads and writes will break the tunnel.
+    pub async fn create_custom(
+        scaffolding: S,
+        device: D,
         config: TunnelConfig,
     ) -> TunnelResult<Self> {
         // FIXME(eta): MTU?
@@ -266,35 +312,6 @@ where
             global_epoch: 0,
             app_epochs: Default::default(),
         })
-    }
-
-    pub async fn create_with_fd(
-        scaffolding: S,
-        fd: i32,
-        config: TunnelConfig,
-    ) -> TunnelResult<Self> {
-        debug!("OnionTunnel::create_with_fd({fd})");
-        let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
-            Ok(v) => {
-                debug!("successfully created tun interface");
-                v
-            }
-            Err(e) => {
-                warn!("couldn't create tun interface: {}", e);
-                return Err(TunnelError::TunSetup(e));
-            }
-        };
-
-        Self::create_inner(scaffolding, tuntap, config).await
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    pub async fn new(scaffolding: S, iface_name: &str, config: TunnelConfig) -> TunnelResult<Self> {
-        debug!("OnionTunnel::new({iface_name:?})");
-        let tun =
-            AsyncTunTapInterface::new(iface_name, Medium::Ip).map_err(TunnelError::TunSetup)?;
-
-        Self::create_inner(scaffolding, tun, config).await
     }
 
     fn proxy(
@@ -606,7 +623,7 @@ where
     }
 }
 
-impl<S> Drop for OnionTunnel<S>
+impl<S, D> Drop for OnionTunnel<S, D>
 where
     S: TunnelScaffolding,
 {
