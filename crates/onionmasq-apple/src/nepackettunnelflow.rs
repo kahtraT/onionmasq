@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::io::Error;
+use std::io::{Error, ErrorKind};
 use std::pin::Pin;
 use std::slice::from_raw_parts;
 use std::sync::Mutex;
@@ -57,22 +57,6 @@ impl NePacketTunnelFlow {
     }
 }
 
-// getting the IP version number is super easy
-// just do packet[0] >> 4 :p
-// https://usercontent.irccloud-cdn.com/file/gEEMtxsn/image.png
-
-// re async, I suspect what you might need to do is: grab the `Waker` from the async `Context` provided in `poll_read()`,
-// send that to the Swift side somehow, and then in your completion handler, figure out a way to get the packet buffer(s) back to the Rust side,
-// and call `Waker::wake()` in order to cause another poll_read call
-
-
-// the way Rust's async works is: when asked to do something blocking, you can either do it right away, or you'd have to block to do it (so you can't)
-// if you can do it right away, you do it, and you return Poll::Ready with the result
-// if you can't do it right away, because you need to block, you get given something called a `Waker`, which you can use to wake up the task again
-// so you can (for example) in another thread, wait on the thing in a blocking way, and then when the wait completes, use the waker to wake up the async task
-// and then the async task will get polled again, see that it can now do the thing, and do the thing
-
-
 impl AsyncRead for NePacketTunnelFlow {
     fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let packet = match BUFFER.lock() {
@@ -86,21 +70,23 @@ impl AsyncRead for NePacketTunnelFlow {
 
         return match packet {
             Some(packet) => {
-                buf.put_slice(&*packet);
+                buf.put_slice(packet.as_slice());
 
                 Poll::Ready(Ok(()))
             }
             None => {
-                match WAKER.lock() {
-                    Ok(mut waker) => {
-                        *waker = Some(cx.waker().clone());
-                    }
-                    Err(_) => {
-                        // Hmm. Well. Let's try to read anyway.
-                    }
-                }
+                // Force unwrap here. If an error should happen, everything is already FUBAR'd anyway.
+                let guard = WAKER.lock().unwrap();
 
-                (self.reader)();
+                // Check, if we're already waiting for a read to complete.
+                let already_reading = guard.is_some();
+
+                // Replace the waker with the new one in any case.
+                *guard = Some(cx.waker().clone());
+
+                if !already_reading {
+                    (self.reader)();
+                }
 
                 Poll::Pending
             }
@@ -114,8 +100,7 @@ impl AsyncWrite for NePacketTunnelFlow {
             Poll::Ready(Ok(buf.len()))
         }
         else {
-            // TODO: How the hell do I return a proper error here?
-            Poll::Ready(Ok(0))
+            Poll::Ready(Err(Error::new(ErrorKind::Other, "Couldn't write to the NEPacketTunnelFlow")))
         }
     }
 
