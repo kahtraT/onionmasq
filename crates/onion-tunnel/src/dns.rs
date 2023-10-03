@@ -141,7 +141,7 @@ where
     /// Uses the fe80::/10 link-local block.
     const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 53);
 
-    pub fn new(tunnel: &OnionTunnel<S>) -> TunnelResult<Self> {
+    pub fn new<D>(tunnel: &OnionTunnel<S, D>) -> TunnelResult<Self> {
         Ok(Self {
             listener_udp_v4: Self::new_udp_listener(tunnel, Self::V4_ADDRESS.into())?,
             listener_udp_v6: Self::new_udp_listener(tunnel, Self::V6_ADDRESS.into())?,
@@ -150,7 +150,10 @@ where
         })
     }
 
-    fn new_udp_listener(tunnel: &OnionTunnel<S>, bind_addr: IpAddress) -> TunnelResult<UdpSocket> {
+    fn new_udp_listener<D>(
+        tunnel: &OnionTunnel<S, D>,
+        bind_addr: IpAddress,
+    ) -> TunnelResult<UdpSocket> {
         let rx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
         let tx_buffer = UdpSocketBuffer::new(vec![UdpPacketMetadata::EMPTY], vec![0; 4096]);
 

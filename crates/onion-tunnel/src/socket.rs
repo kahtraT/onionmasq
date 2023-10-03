@@ -30,7 +30,10 @@ pub struct UdpSocket {
 }
 
 impl UdpSocket {
-    pub fn new<S: TunnelScaffolding>(tunnel: &OnionTunnel<S>, s: udp::Socket<'static>) -> Self {
+    pub fn new<S: TunnelScaffolding, D>(
+        tunnel: &OnionTunnel<S, D>,
+        s: udp::Socket<'static>,
+    ) -> Self {
         let notify = tunnel.poll_notify.clone();
         let socket_set = tunnel.socket_set.clone();
         #[allow(clippy::unwrap_used)]
@@ -90,7 +93,10 @@ impl Stream for UdpSocket {
 
 impl TcpSocket {
     /// Create a socket wrapper by registering the provided `socket` with the tunnel.
-    pub fn new<S: TunnelScaffolding>(tunnel: &OnionTunnel<S>, s: tcp::Socket<'static>) -> Self {
+    pub fn new<S: TunnelScaffolding, D>(
+        tunnel: &OnionTunnel<S, D>,
+        s: tcp::Socket<'static>,
+    ) -> Self {
         let notify = tunnel.poll_notify.clone();
         let socket_set = tunnel.socket_set.clone();
         #[allow(clippy::unwrap_used)]
