@@ -76,7 +76,7 @@ impl AsyncRead for NePacketTunnelFlow {
             }
             None => {
                 // Force unwrap here. If an error should happen, everything is already FUBAR'd anyway.
-                let guard = WAKER.lock().unwrap();
+                let mut guard = WAKER.lock().unwrap();
 
                 // Check, if we're already waiting for a read to complete.
                 let already_reading = guard.is_some();
