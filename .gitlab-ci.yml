@@ -46,12 +46,11 @@ rust-clippy:
   interruptible: true
   allow_failure: true
   stage: build_rust
-  image : "registry.0xacab.org/leap/tor/onionmasq:main"
+  image : "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
-    - cargo install cargo-ndk --version 2.12.6
     - cargo clippy -p onionmasq -- -D warnings
     - cargo ndk --target armeabi-v7a clippy -p onionmasq-mobile -- -D warnings
   after_script:
@@ -61,16 +60,11 @@ rust-clippy:
 rust-android-crosscompile:
   interruptible: true
   stage: build_rust
-  image : "registry.0xacab.org/leap/tor/onionmasq:main"
+  image : "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - rustup show
-    - apt update && apt install -y libclang-dev
-    - wget https://go.dev/dl/go1.21.1.linux-amd64.tar.gz && tar -C /usr/local -xzf go1.21.1.linux-amd64.tar.gz
-    - export PATH=$PATH:/usr/local/go/bin
-    - cargo install cargo-ndk --version 2.12.6
-    # cross-compile for all architectures
     - ./build-ndk.sh
   after_script:
     - cargo clean
@@ -82,7 +76,7 @@ rust-android-crosscompile:
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
-  image : "registry.0xacab.org/leap/tor/onionmasq:main"
+  image : "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
   stage: build_android
   dependencies:
     - rust-android-crosscompile
@@ -120,7 +114,7 @@ android-build-release-aar:
 
 # deploy onionmasq
 deploy-onionmasq:
-  image: "registry.0xacab.org/leap/tor/onionmasq:main"
+  image: "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
   stage: deploy
   dependencies:
     - rust-android-crosscompile
@@ -134,7 +128,7 @@ deploy-onionmasq:
 
   # deploy onionmasq
 deploy-onionmasq-debug:
-  image: "registry.0xacab.org/leap/tor/onionmasq:main"
+  image: "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
   stage: deploy
   dependencies:
     - rust-android-crosscompile
