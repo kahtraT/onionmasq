@@ -1,4 +1,4 @@
-FROM ubuntu:20.04
+FROM containers.torproject.org/tpo/tpa/container-images:bookworm
 
 ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="33" \
@@ -14,7 +14,7 @@ RUN install -d $ANDROID_HOME \
     apt-get clean && \
     apt-get --quiet update --yes && \
     DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get -y install tzdata && \
-    apt-get --quiet install --yes apt-utils wget tar unzip lib32stdc++6 lib32z1 build-essential curl git pkg-config libssl-dev
+    apt-get --quiet install --yes apt-utils wget tar unzip lib32stdc++6 lib32z1 build-essential curl git pkg-config libssl-dev libclang-dev
 
 #Java
 RUN set -eux; \
@@ -101,3 +101,12 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
+
+# install Go
+RUN wget -nv https://go.dev/dl/go1.21.1.linux-amd64.tar.gz \
+    && tar -C /usr/local -xzf go1.21.1.linux-amd64.tar.gz
+
+ENV PATH=/usr/local/go/bin:$PATH
+
+# install cargo-ndk
+RUN cargo install cargo-ndk --version 2.12.6
