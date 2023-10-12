@@ -31,7 +31,6 @@ impl AppleScaffolding {
 }
 
 impl TunnelScaffolding for AppleScaffolding {
-
     fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {
         *self.country_code.read().unwrap()
     }

@@ -8,33 +8,33 @@ lazy_static! {
 }
 
 macro_rules! capture_unwind {
-        ($code:expr) => {
-            match std::panic::catch_unwind(|| $code) {
-                Ok(v) => v,
-                Err(e) => {
-                    let panic_information = match e.downcast::<String>() {
-                        Ok(v) => *v,
-                        Err(e) => match e.downcast::<&str>() {
-                            Ok(v) => v.to_string(),
-                            _ => "Unknown Source of Error".to_owned()
-                        }
-                    };
-                    let backtrace = crate::panic_handling::BACKTRACE
-                        .lock()
-                        .ok()
-                        .map(|mut x| x.take())
-                        .flatten()
-                        .unwrap_or_else(|| "<no backtrace available>".to_string());
-                    let message = format!("{}\nBacktrace:\n{}", panic_information, backtrace);
+    ($code:expr) => {
+        match std::panic::catch_unwind(|| $code) {
+            Ok(v) => v,
+            Err(e) => {
+                let panic_information = match e.downcast::<String>() {
+                    Ok(v) => *v,
+                    Err(e) => match e.downcast::<&str>() {
+                        Ok(v) => v.to_string(),
+                        _ => "Unknown Source of Error".to_owned(),
+                    },
+                };
+                let backtrace = crate::panic_handling::BACKTRACE
+                    .lock()
+                    .ok()
+                    .map(|mut x| x.take())
+                    .flatten()
+                    .unwrap_or_else(|| "<no backtrace available>".to_string());
+                let message = format!("{}\nBacktrace:\n{}", panic_information, backtrace);
 
-                    error!(message);
+                error!(message);
 
-                    // We need to return *something*.
-                    std::default::Default::default()
-                }
+                // We need to return *something*.
+                std::default::Default::default()
             }
         }
-    }
+    };
+}
 pub(crate) use capture_unwind;
 
 fn panic_hook(info: &std::panic::PanicInfo) {

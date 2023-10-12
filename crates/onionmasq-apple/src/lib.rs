@@ -3,12 +3,13 @@
 mod errors;
 mod ffi;
 mod ffi_event;
+mod nepackettunnelflow;
 mod panic_handling;
 mod scaffolding;
-mod nepackettunnelflow;
 
-use std::ffi::{c_char, CStr, CString};
 use crate::errors::{CountryCodeError, ProxyStoppedError};
+use crate::ffi::{EventCallback, LoggingCallback, ReaderCallback, WriterCallback};
+use crate::nepackettunnelflow::NePacketTunnelFlow;
 use crate::scaffolding::AppleScaffolding;
 use anyhow::{Context, Result};
 use dashmap::DashMap;
@@ -18,6 +19,7 @@ use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
 use onion_tunnel::{CountryCode, OnionTunnel};
+use std::ffi::{c_char, CStr, CString};
 use std::mem;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
@@ -29,8 +31,6 @@ use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::{Layer, Subscriber};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use crate::ffi::{EventCallback, LoggingCallback, ReaderCallback, WriterCallback};
-use crate::nepackettunnelflow::NePacketTunnelFlow;
 
 static ONIONMASQ_APPLE_SINGLETON: OnceCell<OnionmasqApple> = OnceCell::new();
 
@@ -70,8 +70,7 @@ impl OnionmasqApple {
     /// # Panics
     ///
     /// Panics if called twice, unless the previous invocations failed with `Err`.
-    pub fn new(event_fn: EventCallback, log_fn: LoggingCallback) -> Result<&'static Self>
-    {
+    pub fn new(event_fn: EventCallback, log_fn: LoggingCallback) -> Result<&'static Self> {
         panic_handling::register_panic_hook();
 
         if ONIONMASQ_APPLE_SINGLETON.get().is_some() {
@@ -119,9 +118,9 @@ impl OnionmasqApple {
     ///
     /// Panics if `init()` has not successfully been called yet.
     pub fn get() -> &'static Self {
-        ONIONMASQ_APPLE_SINGLETON
-            .get()
-            .expect("OnionmasqApple::get() called without being initialised (did you forget to call init?)")
+        ONIONMASQ_APPLE_SINGLETON.get().expect(
+            "OnionmasqApple::get() called without being initialised (did you forget to call init?)",
+        )
     }
 
     /// Run the `onion-tunnel` proxy.
@@ -130,11 +129,13 @@ impl OnionmasqApple {
         cache_dir: *const c_char,
         data_dir: *const c_char,
         reader: ReaderCallback,
-        writer: WriterCallback
+        writer: WriterCallback,
     ) -> Result<()> {
-        let cache_dir = unsafe { CStr::from_ptr(cache_dir) }.to_str()
+        let cache_dir = unsafe { CStr::from_ptr(cache_dir) }
+            .to_str()
             .context("failed to get string cache_dir")?;
-        let data_dir = unsafe { CStr::from_ptr(data_dir) }.to_str()
+        let data_dir = unsafe { CStr::from_ptr(data_dir) }
+            .to_str()
             .context("failed to get string for data_dir")?;
 
         let (command_sender, command_receiver) = mpsc::unbounded_channel();
@@ -266,7 +267,8 @@ impl OnionmasqApple {
         let cc = if cc.is_null() {
             None
         } else {
-            let str = unsafe { CStr::from_ptr(cc) }.to_str()
+            let str = unsafe { CStr::from_ptr(cc) }
+                .to_str()
                 .context("failed to get country code string")?;
 
             Some(str.to_string())
@@ -292,7 +294,8 @@ impl OnionmasqApple {
     fn on_tunnel_event(&self, evt: TunnelEvent) -> Result<()> {
         let serialized = serde_json::to_string(&evt).context("failed to serialize TunnelEvent")?;
 
-        let cstr = CString::new(serialized.to_owned()).context("failed to create CString from serialized TunnelEvent")?;
+        let cstr = CString::new(serialized.to_owned())
+            .context("failed to create CString from serialized TunnelEvent")?;
         (self.event_fn)(cstr.as_ptr());
 
         Ok(())
@@ -338,8 +341,8 @@ struct CallbackWriter<F> {
 }
 
 impl<F> CallbackWriter<F>
-    where
-        F: Fn(*const c_char) + Send + Sync + 'static,
+where
+    F: Fn(*const c_char) + Send + Sync + 'static,
 {
     pub fn new(callback: Arc<F>) -> Self {
         CallbackWriter { func: callback }
@@ -347,11 +350,13 @@ impl<F> CallbackWriter<F>
 }
 
 impl<F> std::io::Write for CallbackWriter<F>
-    where
-        F: Fn(*const c_char) + Send + Sync + 'static,
+where
+    F: Fn(*const c_char) + Send + Sync + 'static,
 {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let cstr = CString::new(buf.to_owned()).context("failed to create CString from log string").unwrap();
+        let cstr = CString::new(buf.to_owned())
+            .context("failed to create CString from log string")
+            .unwrap();
         (self.func)(cstr.as_ptr());
 
         return Ok(buf.len());

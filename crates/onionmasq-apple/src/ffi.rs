@@ -1,11 +1,10 @@
 //! Handling the foreign-function interface.
 
-use std::ffi::{c_char, CStr};
-use crate::{panic_handling, OnionmasqApple, NePacketTunnelFlow};
+use crate::{panic_handling, NePacketTunnelFlow, OnionmasqApple};
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
+use std::ffi::{c_char, CStr};
 use tracing::{debug, error, info};
-
 
 pub type ReaderCallback = extern "C" fn();
 
@@ -54,9 +53,9 @@ pub extern "C" fn refreshCircuits() {
 pub extern "C" fn refreshCircuitsForApp(aid: u64) {
     panic_handling::capture_unwind!({
         let oma = OnionmasqApple::get();
-        if let Err(e) = oma.send_command(TunnelCommand::RefreshCircuitsForApp {
-            isolation_key: aid,
-        }) {
+        if let Err(e) =
+            oma.send_command(TunnelCommand::RefreshCircuitsForApp { isolation_key: aid })
+        {
             error!("send_command() returned error: {e:?}");
         }
     })
@@ -75,7 +74,9 @@ pub extern "C" fn init(event_fn: EventCallback, log_fn: LoggingCallback) {
 pub extern "C" fn setPcapPath(path: *const c_char) {
     panic_handling::capture_unwind!({
         debug!("setPcapPath()");
-        let path = unsafe { CStr::from_ptr(path) }.to_str().expect("path is invalid");
+        let path = unsafe { CStr::from_ptr(path) }
+            .to_str()
+            .expect("path is invalid");
         info!("enabling pcap logging to path: {}", path);
         let path = if path.is_empty() {
             None
