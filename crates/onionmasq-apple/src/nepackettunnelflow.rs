@@ -1,19 +1,24 @@
+//! A custom tunnel device type that interfaces with Apple's `NEPacketTunnelFlow` [1].
+//!
+//! (Really, it just lets you write and read packets with C callbacks, but that's what it's designed
+//! to be used for.)
+//!
+//! [1]: https://developer.apple.com/documentation/networkextension/nepackettunnelflow
+
 use crate::{ReaderCallback, WriterCallback};
 use std::collections::VecDeque;
 use std::io::{Error, ErrorKind};
 use std::pin::Pin;
-use std::slice::from_raw_parts;
+use std::slice;
 use std::sync::Mutex;
 use std::task::{Context, Poll, Waker};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 static BUFFER: Mutex<VecDeque<Vec<u8>>> = Mutex::new(VecDeque::new());
-
 static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
 
 pub struct NePacketTunnelFlow {
     reader: ReaderCallback,
-
     writer: WriterCallback,
 }
 
@@ -22,31 +27,23 @@ impl NePacketTunnelFlow {
         NePacketTunnelFlow { reader, writer }
     }
 
-    pub unsafe fn receive(packets: *const *const u8, lens: *const usize, len: usize) {
-        match BUFFER.lock() {
-            Ok(mut data) => {
-                for i in 0..len {
-                    let packet = *packets.offset(i as isize);
-                    let len = *lens.offset(i as isize);
-                    let slice = from_raw_parts(packet, len);
+    pub unsafe fn receive(
+        packets: *const *const u8,
+        packet_lengths: *const usize,
+        packet_count: usize,
+    ) {
+        let mut data = BUFFER.lock().expect("buffer poisoned");
 
-                    data.push_back(slice.to_vec());
-                }
-            }
-            Err(_) => {
-                // Ignore?
-            }
+        for i in 0..packet_count {
+            let packet = *packets.add(i);
+            let len = *packet_lengths.add(i);
+            let slice = slice::from_raw_parts(packet, len);
+
+            data.push_back(slice.to_vec());
         }
 
-        match WAKER.lock() {
-            Ok(mut waker) => {
-                if waker.is_some() {
-                    waker.take().unwrap().wake();
-                }
-            }
-            Err(_) => {
-                // Well. At least, *when* Onionmasq wants to read again, there's going to be data available.
-            }
+        if let Some(waker) = WAKER.lock().expect("waker poisoned").take() {
+            waker.wake();
         }
     }
 }
@@ -57,26 +54,22 @@ impl AsyncRead for NePacketTunnelFlow {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        let packet = match BUFFER.lock() {
-            Ok(mut guard) => guard.pop_front(),
-            Err(_) => None,
-        };
+        let mut buffer = BUFFER.lock().expect("buffer poisoned");
 
-        return match packet {
+        match buffer.pop_front() {
             Some(packet) => {
                 buf.put_slice(packet.as_slice());
 
                 Poll::Ready(Ok(()))
             }
             None => {
-                // Force unwrap here. If an error should happen, everything is already FUBAR'd anyway.
-                let mut guard = WAKER.lock().unwrap();
+                let mut waker = WAKER.lock().expect("waker poisoned");
 
                 // Check, if we're already waiting for a read to complete.
-                let already_reading = guard.is_some();
+                let already_reading = waker.is_some();
 
                 // Replace the waker with the new one in any case.
-                *guard = Some(cx.waker().clone());
+                *waker = Some(cx.waker().clone());
 
                 if !already_reading {
                     (self.reader)();
@@ -84,7 +77,7 @@ impl AsyncRead for NePacketTunnelFlow {
 
                 Poll::Pending
             }
-        };
+        }
     }
 }
 

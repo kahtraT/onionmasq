@@ -23,6 +23,16 @@ pub extern "C" fn runProxy(
 ) {
     panic_handling::capture_unwind!({
         let oma = OnionmasqApple::get();
+        let cache_dir = unsafe {
+            CStr::from_ptr(cache_dir)
+                .to_str()
+                .expect("invalid UTF-8 in cache_dir")
+        };
+        let data_dir = unsafe {
+            CStr::from_ptr(data_dir)
+                .to_str()
+                .expect("invalid UTF-8 in data_dir")
+        };
         if let Err(e) = oma.run_proxy(cache_dir, data_dir, reader, writer) {
             error!("runProxy() returned error: {e:?}");
         }

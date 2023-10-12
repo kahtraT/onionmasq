@@ -17,6 +17,7 @@ use ffi_event::TunnelEvent;
 use futures::StreamExt;
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
+use onion_tunnel::config::TunnelConfig;
 use onion_tunnel::scaffolding::TunnelCommand;
 use onion_tunnel::{CountryCode, OnionTunnel};
 use std::ffi::{c_char, CStr, CString};
@@ -25,8 +26,6 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
-use tor_config::{BoolOrAuto, CfgPath};
-use tor_keymgr::config::arti::ArtiNativeKeystoreConfig;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::{Layer, Subscriber};
 use tracing_subscriber::layer::SubscriberExt;
@@ -37,9 +36,9 @@ static ONIONMASQ_APPLE_SINGLETON: OnceCell<OnionmasqApple> = OnceCell::new();
 // We want to avoid logging detailed connection-level stuff in production builds to avoid
 // embarrassing privacy issues.
 #[cfg(feature = "verbose")]
-static LOG_FILTER: &str = "info,onionmasq_mobile=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug";
+static LOG_FILTER: &str = "info,onionmasq_apple=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug,smoltcp=debug";
 #[cfg(not(feature = "verbose"))]
-static LOG_FILTER: &str = "info,onionmasq_mobile=debug";
+static LOG_FILTER: &str = "info,onionmasq_apple=debug";
 
 pub(crate) type BandwidthCounterMap = Arc<DashMap<u64, Arc<BandwidthCounter>>>;
 
@@ -77,6 +76,7 @@ impl OnionmasqApple {
             panic!("OnionmasqApple::new() called twice!");
         }
 
+        // FIXME(eta): We could just pass the C thing in directly maybe.
         let log_fn = Arc::new(move |log: *const c_char| {
             (log_fn)(log);
         });
@@ -126,18 +126,11 @@ impl OnionmasqApple {
     /// Run the `onion-tunnel` proxy.
     pub fn run_proxy(
         &self,
-        cache_dir: *const c_char,
-        data_dir: *const c_char,
+        cache_dir: &str,
+        data_dir: &str,
         reader: ReaderCallback,
         writer: WriterCallback,
     ) -> Result<()> {
-        let cache_dir = unsafe { CStr::from_ptr(cache_dir) }
-            .to_str()
-            .context("failed to get string cache_dir")?;
-        let data_dir = unsafe { CStr::from_ptr(data_dir) }
-            .to_str()
-            .context("failed to get string for data_dir")?;
-
         let (command_sender, command_receiver) = mpsc::unbounded_channel();
         let (bootstrap_done_sender, mut bootstrap_done_receiver) = mpsc::unbounded_channel();
 
@@ -145,21 +138,15 @@ impl OnionmasqApple {
 
         let pcap_path = self.pcap_path.lock().unwrap().clone();
 
-        let mut config = onion_tunnel::TorClientConfigBuilder::from_directories(
-            format!("{data_dir}/arti-data"),
-            format!("{cache_dir}/arti-cache"),
-        );
+        let mut config = TunnelConfig::default();
 
-        // HACK(eta): work around for arti#988
-        let aks = ArtiNativeKeystoreConfig::builder()
-            .enabled(BoolOrAuto::Explicit(false))
-            .path(CfgPath::new("/hopefully-ignored/".into()))
-            .build()
-            .expect("arti#988 workaround failed");
+        config.state_dir = Some(format!("{data_dir}/arti-data").into());
+        config.cache_dir = Some(format!("{cache_dir}/arti-cache").into());
+        config.pt_dir = Some(format!("{cache_dir}/arti-pts").into());
 
-        config.storage().keystore(aks);
-
-        let config = config.build().context("failed to make a TorClientConfig")?;
+        if let Some(pp) = pcap_path {
+            config.pcap_path = Some(pp.into());
+        }
 
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
@@ -176,7 +163,6 @@ impl OnionmasqApple {
                 },
                 NePacketTunnelFlow::new(reader, writer),
                 config,
-                pcap_path,
             )
             .await
             .context("couldn't start onionmasq proxy")?;
@@ -294,7 +280,7 @@ impl OnionmasqApple {
     fn on_tunnel_event(&self, evt: TunnelEvent) -> Result<()> {
         let serialized = serde_json::to_string(&evt).context("failed to serialize TunnelEvent")?;
 
-        let cstr = CString::new(serialized.to_owned())
+        let cstr = CString::new(serialized)
             .context("failed to create CString from serialized TunnelEvent")?;
         (self.event_fn)(cstr.as_ptr());
 
@@ -335,6 +321,10 @@ impl OnionmasqApple {
     }
 }
 
+/// This implements `Write` and forwards all written data to a C callback function.
+///
+// NOTE(eta): I'm pretty sure I wrote this during the Brussels hacking session over tla's
+//            shoulder. Looking back at it now, there's a few issues with it...
 #[derive(Clone)]
 struct CallbackWriter<F> {
     func: Arc<F>,
@@ -354,12 +344,15 @@ where
     F: Fn(*const c_char) + Send + Sync + 'static,
 {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        // FIXME(eta): should we not buffer each line?
+
         let cstr = CString::new(buf.to_owned())
             .context("failed to create CString from log string")
             .unwrap();
+
         (self.func)(cstr.as_ptr());
 
-        return Ok(buf.len());
+        Ok(buf.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
