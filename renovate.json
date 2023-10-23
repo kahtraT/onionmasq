@@ -1,6 +1,28 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:base"
-  ]
+    "labels": ["renovate"],
+    "assignees": ["eta"],
+    "ignorePaths": ["android/**"],
+    "packageRules": [
+        {
+            "matchUpdateTypes": ["major"],
+            "labels": ["renovate::major"]
+        },
+        {
+            "matchUpdateTypes": ["minor"],
+            "labels": ["renovate::minor"]
+        },
+        {
+            "description": "Group patch updates and automatically merge them",
+            "groupName": "Patch dependencies",
+            "matchPackagePatterns": ["*"],
+            "matchUpdateTypes": ["patch"],
+            "labels": ["renovate::patch"],
+            "automerge": true,
+            "automergeSchedule": ["on the 2nd and 4th day instance on sunday after 9pm"]
+        },
+    ],
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": [
+        "config:recommended"
+    ]
 }
