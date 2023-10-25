@@ -1832,6 +1832,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "memoffset"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a634b1c61a95585bd15607c6ab0c4e5b226e695ff2800ba0cdccddf208c406c"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "merlin"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1906,6 +1915,18 @@ dependencies = [
  "cfg-if",
  "libc",
  "static_assertions",
+]
+
+[[package]]
+name = "nix"
+version = "0.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2eb04e9c688eff1c89d72b407f168cf79bb9e867a9d3323ed6c01519eb9cc053"
+dependencies = [
+ "bitflags 2.4.0",
+ "cfg-if",
+ "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -2092,8 +2113,10 @@ dependencies = [
  "futures",
  "libc",
  "log",
+ "nix 0.27.1",
  "onion-tunnel",
  "simple-proc-net",
+ "smoltcp",
  "tokio",
  "tracing-subscriber",
 ]
@@ -3446,7 +3469,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ee0bf398081bafc543b88b7bf1c066b3fe6bfed69721b69ef47e570247ff8eb"
 dependencies = [
  "libc",
- "nix",
+ "nix 0.26.2",
  "thiserror",
  "tokio",
 ]

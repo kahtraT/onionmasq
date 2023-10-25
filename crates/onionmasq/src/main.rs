@@ -1,18 +1,50 @@
 use anyhow::Context;
 use clap::{Arg, Command};
+use libc::SIGCHLD;
 use log::{info, trace, warn};
+use nix::cmsg_space;
+use nix::sched::{clone, CloneFlags};
+use nix::sys::socket::{
+    recvmsg, sendmsg, socketpair, AddressFamily, ControlMessage, ControlMessageOwned, MsgFlags,
+    SockFlag, SockType,
+};
+use nix::unistd::{execv, getgid, getuid, setuid, Gid, Uid};
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
 use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
-use std::ffi::c_void;
-use std::io;
+use smoltcp::phy::{Medium, TunTapInterface};
+use std::ffi::{c_void, CString};
+use std::fs::File;
 use std::mem::size_of;
 use std::net::SocketAddr;
-use std::os::fd::AsRawFd;
 use std::os::fd::RawFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::str::FromStr;
+use std::{fs, io, mem};
 use tokio::net::TcpSocket;
 use tracing_subscriber::FmtSubscriber;
+
+fn subshell_main(fd: OwnedFd, uid: Uid, gid: Gid) -> isize {
+    eprintln!("subshell: setting up environment...");
+    fs::write("/proc/self/uid_map", format!("0 {} 1", uid.as_raw())).unwrap();
+    // In the case of gid_map, use of the setgroups(2) system
+    // call must first be denied by writing "deny" to the
+    // /proc/pid/setgroups file (see below) before writing to
+    // gid_map.
+    fs::write("/proc/self/setgroups", "deny").unwrap();
+    fs::write("/proc/self/gid_map", format!("0 {} 1", gid.as_raw())).unwrap();
+    eprintln!("subshell: creating tun/tap device...");
+    let tti = TunTapInterface::new("onion0", Medium::Ip).unwrap();
+    let tti_fd = tti.as_raw_fd();
+    mem::forget(tti);
+    eprintln!("subshell: transmitting tun/tap fd to parent...");
+    let tti_fds = [tti_fd];
+    let cmsg = ControlMessage::ScmRights(&tti_fds);
+    sendmsg::<()>(fd.as_raw_fd(), &[], &[cmsg], MsgFlags::empty(), None).unwrap();
+    let path = CString::new("/bin/bash").unwrap();
+    let _ = execv::<CString>(&path, &[]);
+    0
+}
 
 struct LinuxScaffolding {
     cc: Option<CountryCode>,
@@ -139,6 +171,15 @@ async fn main() -> anyhow::Result<()> {
         .author("eta <eta@torproject.org>")
         .about("A magical TUN device that feeds traffic via Tor.")
         .arg(
+            Arg::new("subshell")
+                .short('s')
+                .long("subshell")
+                .action(clap::ArgAction::SetTrue)
+                .help(
+                    "Spawn a subshell interactively in a new user namespace with just the onionmasq tun device."
+                ),
+        )
+        .arg(
             Arg::new("tun-device")
                 .short('d')
                 .long("device")
@@ -193,35 +234,84 @@ async fn main() -> anyhow::Result<()> {
 
     FmtSubscriber::builder().with_env_filter(filter).init();
 
-    info!(
-        "Starting onionmasq {} on device '{}'...",
-        env!("CARGO_PKG_VERSION"),
-        tun_device
-    );
-
-    // Check whether we can call setsockopt(). If we can't, don't bother doing so in future, since
-    // we probably don't have the capabilities; just print an explanatory warning instead.
-    #[cfg(target_os = "linux")]
-    let dummy_socket = TcpSocket::new_v4()?;
-    #[cfg(target_os = "linux")]
-    let can_mark = match LinuxScaffolding::mark_fd(dummy_socket.as_raw_fd()) {
-        Ok(_) => {
-            info!(
-                "Outgoing connections (to the Tor network) will use fwmark {:#x}.",
-                LinuxScaffolding::FWMARK
-            );
-            true
-        }
-        Err(e) => {
-            warn!("Calling setsockopt() failed: {e}");
-            warn!("Setting fwmarks on outgoing sockets will be disabled.");
-            warn!("Make the onionmasq binary CAP_NET_ADMIN to fix this problem.");
-            false
-        }
+    let tun_fd = if matches.get_flag("subshell") {
+        info!(
+            "Starting onionmasq {} with namespaced subshell...",
+            env!("CARGO_PKG_VERSION"),
+        );
+        let uid = getuid();
+        let gid = getgid();
+        let (parent_fd, child_fd) = socketpair(
+            AddressFamily::Unix,
+            SockType::Datagram,
+            None,
+            SockFlag::SOCK_CLOEXEC,
+        )
+        .unwrap();
+        let mut stack = Box::new([0u8; 1024 * 1024 * 2]);
+        let mut child_fd = Some(child_fd);
+        let pid = unsafe {
+            clone(
+                Box::new(move || subshell_main(child_fd.take().unwrap(), uid, gid)),
+                &mut *stack,
+                CloneFlags::CLONE_NEWNET | CloneFlags::CLONE_NEWUSER,
+                Some(SIGCHLD),
+            )
+            .unwrap()
+        };
+        info!("Spawned child as PID {pid}, waiting for tun/tap fd...");
+        let mut space = cmsg_space!([RawFd; 1]);
+        let recv = recvmsg::<()>(
+            parent_fd.as_raw_fd(),
+            &mut [],
+            Some(&mut space),
+            MsgFlags::empty(),
+        )
+        .unwrap();
+        let cm = recv.cmsgs().next().expect("no control message");
+        let tun_fd = if let ControlMessageOwned::ScmRights(fd) = cm {
+            fd.into_iter().next().unwrap()
+        } else {
+            panic!("random control message: {cm:?}");
+        };
+        info!("Got fd {tun_fd}!");
+        Some(tun_fd)
+    } else {
+        info!(
+            "Starting onionmasq {} on device '{}'...",
+            env!("CARGO_PKG_VERSION"),
+            tun_device
+        );
+        None
     };
 
-    #[cfg(not(target_os = "linux"))]
-    let can_mark = false;
+    let can_mark = if matches.get_flag("subshell") {
+        false
+    } else {
+        // Check whether we can call setsockopt(). If we can't, don't bother doing so in future, since
+        // we probably don't have the capabilities; just print an explanatory warning instead.
+        #[cfg(target_os = "linux")]
+        let dummy_socket = TcpSocket::new_v4()?;
+        #[cfg(target_os = "linux")]
+        match LinuxScaffolding::mark_fd(dummy_socket.as_raw_fd()) {
+            Ok(_) => {
+                info!(
+                    "Outgoing connections (to the Tor network) will use fwmark {:#x}.",
+                    LinuxScaffolding::FWMARK
+                );
+                true
+            }
+            Err(e) => {
+                warn!("Calling setsockopt() failed: {e}");
+                warn!("Setting fwmarks on outgoing sockets will be disabled.");
+                warn!("Make the onionmasq binary CAP_NET_ADMIN to fix this problem.");
+                false
+            }
+        }
+
+        #[cfg(not(target_os = "linux"))]
+        false
+    };
 
     let scaffolding = LinuxScaffolding {
         can_mark,
@@ -230,7 +320,11 @@ async fn main() -> anyhow::Result<()> {
     };
 
     #[cfg(target_os = "linux")]
-    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", Default::default()).await?;
+    let mut onion_tunnel = if let Some(fd) = tun_fd {
+        OnionTunnel::create_with_fd(scaffolding, fd, Default::default()).await?
+    } else {
+        OnionTunnel::new(scaffolding, tun_device, Default::default()).await?
+    };
 
     info!("Connecting to Tor...");
 
