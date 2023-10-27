@@ -50,11 +50,11 @@ where
     /// progress when you're done acting on the packet contents.
     pub fn inspect_packets<F>(&mut self, mut inspector: F)
     where
-        F: FnMut(&Packet),
+        F: FnMut(&mut Packet),
     {
         self.processed_usable = false;
-        for pkt in self.unprocessed.drain(..) {
-            inspector(&pkt);
+        for mut pkt in self.unprocessed.drain(..) {
+            inspector(&mut pkt);
             self.processed.push_back(pkt);
         }
     }

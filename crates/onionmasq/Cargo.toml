@@ -15,5 +15,5 @@ futures = "0.3"
 simple-proc-net = { path = "../simple-proc-net" }
 clap = "4.3"
 libc = "0.2"
-nix = { version = "0.27", features = ["socket", "process", "uio", "sched", "user"] }
+nix = { version = "0.27", features = ["socket", "process", "uio", "sched", "user", "ioctl"] }
 smoltcp = { version = "0.10.0", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
