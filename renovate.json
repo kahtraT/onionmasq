@@ -1,6 +1,6 @@
 {
     "labels": ["renovate"],
-    "assignees": ["eta"],
+    "reviewers": ["eta"],
     "ignorePaths": ["android/**"],
     "packageRules": [
         {
