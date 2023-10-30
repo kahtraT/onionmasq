@@ -18,7 +18,7 @@
             "matchUpdateTypes": ["patch"],
             "labels": ["renovate::patch"],
             "automerge": true,
-            "automergeSchedule": ["on the 2nd and 4th day instance on sunday after 9pm"]
+            "schedule": ["on the 2nd and 4th day instance on sunday after 9pm"]
         },
     ],
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
