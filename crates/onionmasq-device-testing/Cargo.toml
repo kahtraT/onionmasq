@@ -13,6 +13,6 @@ tokio-util = "0.7"
 
 [dev-dependencies]
 simple_logger = "4.2"
-tokio-tun = "0.9"
+tokio-tun = "0.11"
 anyhow = "1.0"
 
