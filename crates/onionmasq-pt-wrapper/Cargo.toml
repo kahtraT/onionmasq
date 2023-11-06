@@ -13,4 +13,4 @@ tracing-subscriber = "0.3.17"
 
 [build-dependencies]
 gobuild = "0.1.0-alpha.2"
-bindgen = "0.68"
+bindgen = "0.69"
