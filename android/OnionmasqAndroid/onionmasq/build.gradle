@@ -56,7 +56,7 @@ android.libraryVariants.all { variant ->
     task.dependsOn variant.javaCompile, sourcesJar, javadocJar
     task.from variant.javaCompile.destinationDir
     artifacts.add('archives', task);
-    task.baseName = 'onionmasq'
+    task.archiveBaseName = 'onionmasq'
 }
 
 tasks.withType(AbstractArchiveTask) {
@@ -68,8 +68,8 @@ tasks.withType(AbstractArchiveTask) {
 
 task sourcesJar(type: Jar) {
     from android.sourceSets.main.java.srcDirs
-    classifier = 'sources'
-    baseName = 'onionmasq-' + LIBRARY_VERSION_NAME
+    archiveClassifier = 'sources'
+    archiveBaseName = 'onionmasq-' + LIBRARY_VERSION_NAME
 }
 
 task javadoc(type: Javadoc) {
@@ -87,9 +87,9 @@ task javadoc(type: Javadoc) {
 }
 
 task javadocJar(type: Jar, dependsOn: javadoc) {
-    classifier = 'javadoc'
+    archiveClassifier = 'javadoc'
     from javadoc.destinationDir
-    baseName = 'onionmasq-' + LIBRARY_VERSION_NAME
+    archiveBaseName = 'onionmasq-' + LIBRARY_VERSION_NAME
 }
 
 apply from: 'publishLocal.gradle'
