@@ -14,15 +14,12 @@ import androidx.lifecycle.MutableLiveData;
 import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
-import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.events.OnionmasqEvent;
+import org.torproject.onionmasq.logging.LogObservable;
 
-import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.NetworkInterface;
 import java.net.UnknownHostException;
-import java.util.Enumeration;
 
 public class OnionMasq {
 
