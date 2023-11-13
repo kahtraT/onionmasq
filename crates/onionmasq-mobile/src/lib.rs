@@ -334,7 +334,7 @@ impl OnionmasqMobile {
         Ok(())
     }
 
-    fn set_internet_connectivity(&self, available: jboolean) -> Result<()> {
+    fn set_internet_connectivity(&self, _available: jboolean) -> Result<()> {
         // TODO: implement me
         Ok(())
     }
