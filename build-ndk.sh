@@ -120,7 +120,7 @@ if test -z $1 || test $1 = arm64-v8a; then
     echo "-- cross compiling to aarch64-linux-android (arm64) --"
     if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
     export ONIONMASQ_PT_LIB_LOCATION="${BUILD_DIR}/arm64-v8a/libonionmasq-pt-bindings.so"
-    cargo ndk --target aarch64-linux-android build $RELEASEFLAG $FEATURES_FLAG --lib
+    cargo ndk --target aarch64-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/aarch64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/arm64-v8a
 fi
 
@@ -128,7 +128,7 @@ if test -z $1 || test $1 = x86; then
     echo "-- cross compiling to i686-linux-android (x86) --"
     if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
     export ONIONMASQ_PT_LIB_LOCATION="${BUILD_DIR}/x86/libonionmasq-pt-bindings.so"
-    cargo ndk --target i686-linux-android build $RELEASEFLAG $FEATURES_FLAG --lib
+    cargo ndk --target i686-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/i686-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86
 fi
 
@@ -136,6 +136,6 @@ if test -z $1 || test $1 = x86_64; then
     echo "-- cross compiling to x86_64-linux-android (x86_64) --"
     if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
     export ONIONMASQ_PT_LIB_LOCATION="${BUILD_DIR}/x86_64/libonionmasq-pt-bindings.so"
-    cargo ndk --target x86_64-linux-android build $RELEASEFLAG $FEATURES_FLAG --lib
+    cargo ndk --target x86_64-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/x86_64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86_64
 fi
