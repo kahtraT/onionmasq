@@ -31,6 +31,7 @@ import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
+import org.torproject.onionmasq.utils.ConnectivityHandler;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -52,6 +53,9 @@ public class ArtiVpnService extends VpnService {
     private Thread onionThread;
     private LogHelper logHelper;
     private Observer<OnionmasqEvent> observer;
+
+    private ConnectivityHandler connectivityHandler;
+
     private Handler mainHandler;
 
     private PreferenceHelper preferenceHelper;
@@ -83,6 +87,8 @@ public class ArtiVpnService extends VpnService {
         mainHandler = new Handler(getMainLooper());
         timer = new Timer();
         preferenceHelper = new PreferenceHelper(this);
+        connectivityHandler = new ConnectivityHandler(this);
+        connectivityHandler.register();
     }
 
     @Override
@@ -114,6 +120,7 @@ public class ArtiVpnService extends VpnService {
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {
             VpnStatusObservable.update(STOPPED);
         }
+        connectivityHandler.unregister();
     }
 
     private void stop() {
