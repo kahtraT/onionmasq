@@ -1,4 +1,4 @@
-FROM containers.torproject.org/tpo/tpa/container-images:bookworm
+FROM registry.0xacab.org/leap/docker/debian:bookworm_amd64   
 
 ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="34" \
