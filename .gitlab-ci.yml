@@ -15,17 +15,19 @@ build-docker-image:
     image: docker
     services:
       - docker:dind
+      - name: $CI_REGISTRY_IMAGE:main
     #rules:
       # This stage is built with a daily schedule, configured in gitlab
       #- if: $CI_PIPELINE_SOURCE == "schedule"
     variables:
-      IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+      DOCKER_DRIVER: overlay
+      IMAGE_TAG: $CI_REGISTRY_IMAGE:main
     script:
        - echo "Run this build step only on 0xacab.org's CI and from main branch to generate a new docker image"
-       - echo "${CI_REGISTRY} | ${CI_REGISTRY_IMAGE} | ${IMAGE_TAG}"
        - echo $CI_REGISTRY_PASSWORD | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+       - echo $IMAGE_TAG
        - docker build -t $IMAGE_TAG .
-       - docker push $IMAGE_TAG
+       - docker push ${IMAGE_TAG}
     when: manual
 
 # Rust build steps
@@ -46,7 +48,7 @@ rust-clippy:
   interruptible: true
   allow_failure: true
   stage: build_rust
-  image : "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
+  image: "registry.0xacab.org/leap/tor/onionmasq:main"
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
@@ -60,7 +62,7 @@ rust-clippy:
 rust-android-crosscompile:
   interruptible: true
   stage: build_rust
-  image : "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
+  image: "registry.0xacab.org/leap/tor/onionmasq:main"
   rules:
       - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
@@ -71,12 +73,11 @@ rust-android-crosscompile:
   artifacts:
     paths:
       - build/
-
     
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
-  image : "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
+  image : "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: build_android
   dependencies:
     - rust-android-crosscompile
@@ -114,7 +115,7 @@ android-build-release-aar:
 
 # deploy onionmasq
 deploy-onionmasq:
-  image: "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
+  image: "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: deploy
   dependencies:
     - rust-android-crosscompile
@@ -128,7 +129,7 @@ deploy-onionmasq:
 
   # deploy onionmasq
 deploy-onionmasq-debug:
-  image: "containers.torproject.org/tpo/core/onionmasq:2023-10-05-eta-local"
+  image: "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: deploy
   dependencies:
     - rust-android-crosscompile
