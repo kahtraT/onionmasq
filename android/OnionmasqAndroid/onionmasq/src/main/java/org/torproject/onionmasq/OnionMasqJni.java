@@ -2,7 +2,6 @@ package org.torproject.onionmasq;
 
 import android.content.Context;
 import android.os.Build;
-import android.util.Log;
 
 import androidx.annotation.WorkerThread;
 
@@ -10,9 +9,6 @@ import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.events.OnionmasqEvent;
-
-import java.io.Closeable;
-import java.lang.reflect.Proxy;
 
 public class OnionMasqJni {
 
@@ -62,6 +58,13 @@ public class OnionMasqJni {
      * @param countryCode an ISO 3166-1 alpha-2 country code, such as "IT" for Italy, or null to unset
      */
     public static native void setCountryCode(String countryCode) throws CountryCodeException;
+
+
+    /**
+     * Informs onionmasq whether a working internet connection is available.
+     * @param available
+     */
+    public static native void setInternetConnectivity(boolean available);
 
     /**
      * Get the number of bytes received over the network by the tunnel since start or last call to `resetCounters`.

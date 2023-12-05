@@ -2,7 +2,7 @@
 
 use crate::{errors, panic_handling, OnionmasqMobile};
 use jni::objects::{JClass, JString};
-use jni::sys::jlong;
+use jni::sys::{jboolean, jlong};
 use jni::JNIEnv;
 use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::scaffolding::TunnelCommand;
@@ -162,6 +162,19 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setCountryCode(
 ) {
     panic_handling::capture_unwind!(env, {
         if let Err(e) = OnionmasqMobile::get().set_country_code(country_code) {
+            errors::throw_java_exception_for(&mut env, e).unwrap();
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setInternetConnectivity(
+    mut env: JNIEnv,
+    _: JClass,
+    available: jboolean,
+) {
+    panic_handling::capture_unwind!(env, {
+        if let Err(e) = OnionmasqMobile::get().set_internet_connectivity(available) {
             errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })

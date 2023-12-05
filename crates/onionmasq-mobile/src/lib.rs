@@ -15,6 +15,7 @@ use ffi_event::TunnelEvent;
 use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JValue, JValueOwned};
+use jni::sys::jboolean;
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
@@ -330,6 +331,11 @@ impl OnionmasqMobile {
 
         *self.country_code.write().unwrap() = parsed;
 
+        Ok(())
+    }
+
+    fn set_internet_connectivity(&self, _available: jboolean) -> Result<()> {
+        // TODO: implement me
         Ok(())
     }
 
