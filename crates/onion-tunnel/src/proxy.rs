@@ -218,6 +218,7 @@ where
         };
 
         trace!("Got Arti stream for {:?}", tor_addr);
+        self.socket.pause_synack(false);
         self.scaffolding.on_established(ConnectionDetails {
             proxy_src: self.source,
             proxy_dst: self.dest,

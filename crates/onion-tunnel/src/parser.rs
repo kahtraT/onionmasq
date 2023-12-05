@@ -1,6 +1,6 @@
 use smoltcp::wire::{
-    IpAddress, IpEndpoint, Ipv6HopByHopHeader, Ipv6HopByHopRepr, Ipv6OptionFailureType,
-    Ipv6OptionRepr, Ipv6Packet,
+    IpAddress, IpEndpoint, Ipv6ExtHeader, Ipv6ExtHeaderRepr, Ipv6HopByHopHeader, Ipv6HopByHopRepr,
+    Ipv6OptionFailureType, Ipv6OptionRepr, Ipv6Packet,
 };
 use smoltcp::{
     socket::tcp::Socket as TcpSocket,
@@ -126,18 +126,35 @@ impl Parser {
                 // "hop-by-hop protocol" extension that has a bunch of custom option fields.
                 // We have to imitate what smoltcp does here and parse it out to see what the
                 // *real* protocol and payload are, making sure to drop packets where the
-                // options header says we should drop them if we don't understand them.
+                // options header says we should drop them if we don't understand them. (Otherwise,
+                // we could be tricked into opening a socket for something smoltcp will drop!)
                 //
                 // (look at smoltcp src/iface/interface/ipv6.rs for what it does with these)
                 if let IpProtocol::HopByHop = next_header {
-                    let hbh_header = match Ipv6HopByHopHeader::new_checked(payload) {
+                    let ext_header = match Ipv6ExtHeader::new_checked(payload) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            debug!("Failed to parse IPv6 extension header: {}", e);
+                            return None;
+                        }
+                    };
+                    let ext_repr = match Ipv6ExtHeaderRepr::parse(&ext_header) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            debug!("Failed to parse IPv6 extension header: {}", e);
+                            return None;
+                        }
+                    };
+
+                    let hbh_hdr = match Ipv6HopByHopHeader::new_checked(ext_repr.data) {
                         Ok(v) => v,
                         Err(e) => {
                             debug!("Failed to parse IPv6 hop-by-hop header: {}", e);
                             return None;
                         }
                     };
-                    let hbh_repr = match Ipv6HopByHopRepr::parse(&hbh_header) {
+
+                    let hbh_repr = match Ipv6HopByHopRepr::parse(&hbh_hdr) {
                         Ok(v) => v,
                         Err(e) => {
                             debug!("Failed to parse IPv6 hop-by-hop header: {}", e);
@@ -145,29 +162,27 @@ impl Parser {
                         }
                     };
 
-                    let options = smoltcp::wire::Ipv6OptionsIterator::new(hbh_repr.data);
-
-                    for option in options {
-                        match option {
-                            Ok(Ipv6OptionRepr::Pad1) | Ok(Ipv6OptionRepr::PadN(_)) => (),
-
-                            Ok(Ipv6OptionRepr::Unknown { type_, .. }) => {
-                                match Ipv6OptionFailureType::from(type_) {
+                    for opt_repr in &hbh_repr.options {
+                        match opt_repr {
+                            Ipv6OptionRepr::Pad1 | Ipv6OptionRepr::PadN(_) => (),
+                            Ipv6OptionRepr::Unknown { type_, .. } => {
+                                match Ipv6OptionFailureType::from(*type_) {
                                     Ipv6OptionFailureType::Skip => (),
                                     _ => {
-                                        debug!("Discarding IPv6 packet due to unknown hop-by-hop header options: {hbh_repr:?}");
+                                        warn!("Encountered unknown hop-by-hop option, dropping packet!");
                                         return None;
                                     }
                                 }
                             }
                             _ => {
-                                debug!("Discarding IPv6 packet due to unparseable hop-by-hop header {hbh_repr:?}");
+                                warn!("Encountered unknown hop-by-hop option (2nd case), dropping packet!");
                                 return None;
                             }
                         }
                     }
-                    next_header = hbh_repr.next_header;
-                    payload = &payload[hbh_repr.header_len()..];
+
+                    next_header = ext_repr.next_header;
+                    payload = &payload[ext_repr.header_len()..];
                 }
 
                 (
