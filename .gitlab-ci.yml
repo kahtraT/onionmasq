@@ -71,6 +71,7 @@ rust-android-crosscompile:
   after_script:
     - cargo clean
   artifacts:
+    expire_in: 12h
     paths:
       - build/
     
@@ -90,6 +91,7 @@ android-build-debug-apk:
   after_script:
     - rm -fr ./android/OnionmasqAndroid/{onionmasq,sampleapp}/build/intermediates
   artifacts:
+    expire_in: 2d
     paths:
       - android/OnionmasqAndroid/sampleapp/build/outputs/apk/debug/
     exclude:
@@ -110,6 +112,8 @@ android-build-release-aar:
   after_script:
     - rm -fr ./android/OnionmasqAndroid/{onionmasq,sampleapp}/build/intermediates
   artifacts:
+    # we might not even need to keep that at all
+    expire_in: 12h
     paths:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
 
