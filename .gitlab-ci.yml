@@ -122,9 +122,9 @@ deploy-onionmasq:
   image: "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: deploy
   dependencies:
-    - rust-android-crosscompile
+    - android-build-release-aar
   rules:
-   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew publishLibraryReleasePublicationToGitlabMavenRepository
@@ -136,9 +136,9 @@ deploy-onionmasq-debug:
   image: "registry.0xacab.org/leap/tor/onionmasq:main"
   stage: deploy
   dependencies:
-    - rust-android-crosscompile
+    - android-build-release-aar
   rules:
-   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew publishLibraryDebugPublicationToGitlabMavenRepository
