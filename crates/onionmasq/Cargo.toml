@@ -10,8 +10,8 @@ anyhow = "1.0"
 onion-tunnel = { path = "../onion-tunnel", version = "0.1.0" }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 log = "0.4"
-tracing-subscriber = { version = "0.3.17", features = ["fmt", "tracing-log", "env-filter"] }
+tracing-subscriber = { version = "0.3.18", features = ["fmt", "tracing-log", "env-filter"] }
 futures = "0.3"
 simple-proc-net = { path = "../simple-proc-net" }
-clap = "4.3"
+clap = "4.4"
 libc = "0.2"
