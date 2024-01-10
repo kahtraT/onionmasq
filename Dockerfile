@@ -1,4 +1,4 @@
-FROM containers.torproject.org/tpo/tpa/base-images:bookworm@sha256:b0aa4bd285749440af305d30504204dbadc9cb40f44c65f906eebe45926f78f5
+FROM containers.torproject.org/tpo/tpa/base-images:bookworm@sha256:62c52cd27ce5142a7cf5b0000686c8405fc9e7cb5a0ee8cf8cbf129c020845e2
 
 ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="34" \
