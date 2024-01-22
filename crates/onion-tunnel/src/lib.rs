@@ -501,9 +501,10 @@ where
             for ParseResult {
                 source,
                 dest,
-                socket,
+                mut socket,
             } in sockets.drain(..)
             {
+                socket.pause_synack(true);
                 let socket = TcpSocket::new(self, socket);
                 let handle = socket.handle();
                 match self.proxy(socket, source, dest) {

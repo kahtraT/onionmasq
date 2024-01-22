@@ -150,6 +150,11 @@ impl TcpSocket {
         self.with(|s| s.abort());
         self.notify.notify_one();
     }
+
+    pub fn pause_synack(&mut self, paused: bool) {
+        self.with(|s| s.pause_synack(paused));
+        self.notify.notify_one();
+    }
 }
 
 /// Extension of smoltcp's `TcpSocket::may_recv` that also accommodates for our hack with listening

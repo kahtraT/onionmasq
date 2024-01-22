@@ -129,7 +129,7 @@ impl TunnelScaffolding for LinuxScaffolding {
 }
 
 const ENV_FILTER_VERBOSE: &str =
-    "info,smoltcp=debug,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug";
+    "info,smoltcp=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug";
 const ENV_FILTER_TAME: &str = "info";
 
 #[tokio::main]
