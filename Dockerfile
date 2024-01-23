@@ -9,6 +9,9 @@ ENV ANDROID_HOME="${PWD}/android-home" \
     ANDROID_CLT_SHA256="8919e8752979db73d8321e9babe2caedcc393750817c1a5f56c128ec442fb540" \
     ANDROID_NDK_RELNAME="r25c" 
 
+# Workaround for a dpkg configuration failure (openjdk-17-jre-headless without manpage directory)
+RUN mkdir -p /usr/share/man/man1
+
 RUN install -d $ANDROID_HOME \
     apt-get clean && \
     apt-get --quiet update --yes && \
