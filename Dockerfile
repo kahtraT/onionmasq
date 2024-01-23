@@ -1,3 +1,7 @@
+# Build a build-environment image which is used by CI, and optionally by developers.
+# The output of this build ends up at "registry.0xacab.org/leap/tor/onionmasq".
+# This does not build the onionmasq project itself.
+
 FROM containers.torproject.org/tpo/tpa/base-images:bookworm@sha256:62c52cd27ce5142a7cf5b0000686c8405fc9e7cb5a0ee8cf8cbf129c020845e2
 
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
