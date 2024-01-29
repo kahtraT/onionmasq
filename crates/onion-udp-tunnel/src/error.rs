@@ -24,6 +24,9 @@ pub enum UdpTunnelError {
     #[error("Datagram would be too large to encode")]
     DatagramTooLarge,
 
+    #[error("The server requires authorization, but no method was provided")]
+    AuthRequired,
+
     #[error("Too many concurrent peers")]
     TooManyPeers,
 

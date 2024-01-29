@@ -7,6 +7,27 @@ use std::time::Duration;
 /// TURN authentication methods
 #[derive(Clone, Debug, PartialEq)]
 pub enum TurnAuth {
+    /// No authentication supported
+    ///
+    /// If the server requires authentication, the allocation will fail.
+    ///
+    None,
+
+    /// TURN Username and password
+    ///
+    /// The username will be sent in cleartext. Passwords are used to compute
+    /// an "integrity" digest that's included with allocate, bind, and refresh
+    /// messages.
+    ///
+    UsernamePassword(String, String),
+
+    /// Static long-term secret, for `--use-auth-secret` in coturn
+    ///
+    /// This is also referred to as the "TURN REST API" style of auth, because
+    /// it's intended for use cases where this secret is known to a trusted
+    /// server but not to untrusted clients. The shared secret generates
+    /// time-limited username/password pairs.
+    ///
     StaticSecret(String),
 }
 
@@ -14,12 +35,11 @@ impl TurnAuth {
     /// Generate a specific username and password
     pub(crate) fn generate_credentials(&self) -> Result<(String, String), UdpTunnelError> {
         match self {
+            TurnAuth::None => Err(UdpTunnelError::AuthRequired),
+            TurnAuth::UsernamePassword(username, password) => {
+                Ok((username.to_owned(), password.to_owned()))
+            }
             TurnAuth::StaticSecret(secret) => {
-                // Static long-term secret, for --use-auth-secret in coturn.
-                // This is called the "TURN REST API" style not because a REST
-                // API is involved but because it's intended for implementing
-                // a service that vends individual time-limited credentials.
-                //
                 // The timestamp is randomized somewhat, in order to avoid
                 // leaking the client's precise timestamp if we don't need to.
                 //
