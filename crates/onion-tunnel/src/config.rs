@@ -20,6 +20,13 @@ use tor_linkspec::PtTransportName;
 #[cfg(feature = "pluggable-transports")]
 use tracing::{debug, trace};
 
+// Re-export Arti types used in the configuration
+pub use arti_client::{IntoTorAddr, TorAddr, TorAddrError};
+
+// Re-export onion-udp-tunnel configuration types
+#[cfg(feature = "udp-tunnel")]
+pub use onion_udp_tunnel::{TurnAuth, TurnConfig};
+
 /// Configuration for an `OnionTunnel`.
 ///
 /// # Usage notes
@@ -52,6 +59,13 @@ pub struct TunnelConfig {
     pub bridge_lines: Vec<String>,
     /// A path to write a pcap file to for debugging.
     pub pcap_path: Option<PathBuf>,
+    /// TURN server to use for UDP tunneling
+    ///
+    /// Requires the "udp-tunnel" crate feature.
+    /// UDP tunnels will be created on demand if possible.
+    /// If None, UDP packets will not be tunneled.
+    #[cfg(feature = "udp-tunnel")]
+    pub udp_turn: Option<onion_udp_tunnel::TurnConfig>,
 }
 
 impl TunnelConfig {

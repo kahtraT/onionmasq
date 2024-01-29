@@ -2144,6 +2144,7 @@ dependencies = [
  "futures",
  "libc",
  "lzma-sys",
+ "onion-udp-tunnel",
  "onionmasq-device-testing",
  "onionmasq-pt-wrapper",
  "rand",
