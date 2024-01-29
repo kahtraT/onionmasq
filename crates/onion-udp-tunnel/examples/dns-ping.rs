@@ -58,16 +58,29 @@ async fn main() -> Result<(), Error> {
         },
     );
 
+    let dns_question = b"U\x0a\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x06google\x03com\x00\x00\x01\x00\x01";
+
     loop {
+        // For testing, this will require two TURN allocations that each have two bindings
         send(&mut tunnel, UdpTunnelData {
             local_mapped_addr: "1.2.3.4:55555".parse()?,
             peer_addr: "8.8.8.8:53".parse()?,
-            data: b"U\x0a\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x06google\x03com\x00\x00\x01\x00\x01".to_vec(),
+            data: dns_question.to_vec(),
         }).await;
         send(&mut tunnel, UdpTunnelData {
             local_mapped_addr: "3.4.5.6:55555".parse()?,
             peer_addr: "8.8.8.8:53".parse()?,
-            data: b"U\x0a\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x06google\x03com\x00\x00\x01\x00\x01".to_vec(),
+            data: dns_question.to_vec(),
+        }).await;
+        send(&mut tunnel, UdpTunnelData {
+            local_mapped_addr: "1.2.3.4:55555".parse()?,
+            peer_addr: "1.1.1.1:53".parse()?,
+            data: dns_question.to_vec(),
+        }).await;
+        send(&mut tunnel, UdpTunnelData {
+            local_mapped_addr: "3.4.5.6:55555".parse()?,
+            peer_addr: "1.1.1.1:53".parse()?,
+            data: dns_question.to_vec(),
         }).await;
         sleep(Duration::from_secs(10)).await;
     }
