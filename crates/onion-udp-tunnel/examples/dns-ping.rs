@@ -40,8 +40,8 @@ async fn main() -> Result<(), Error> {
         tor_addr: std::env::var("TURN_SERVER")
             .expect("define TURN_SERVER as host:port")
             .into_tor_addr()?,
-        auth: TurnAuth::StaticSecret(
-            std::env::var("TURN_STATIC_AUTH_SECRET").expect("define a TURN_STATIC_AUTH_SECRET"),
+        auth: TurnAuth::Secret(
+            std::env::var("TURN_AUTH_SECRET").expect("define a TURN_AUTH_SECRET"),
         ),
     };
 
