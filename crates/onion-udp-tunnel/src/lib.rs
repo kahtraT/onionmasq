@@ -21,27 +21,40 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tor_rtcompat::PreferredRuntime;
 
-/// Configuration options for establishing a [`UdpTunnel`]
+/// TURN server configuration
+///
+#[derive(Clone, Debug, PartialEq)]
+pub struct TurnConfig {
+    pub tor_addr: TorAddr,
+    pub auth: TurnAuth,
+}
+
+/// Input / Output linkage for a [`UdpTunnel`]
+///
 #[derive(Clone, Debug)]
-pub struct UdpTunnelConfig {
-    pub turn_server: TorAddr,
-    pub turn_auth: TurnAuth,
+pub struct UdpTunnelInOut {
     pub incoming_data_sender: mpsc::Sender<UdpTunnelData>,
     pub outgoing_queue_depth: usize,
+}
+
+/// Configuration shared internally between [`UdpTunnel`] and its background task
+struct UdpTunnelSharedConfig {
+    turn_config: TurnConfig,
+    in_out: UdpTunnelInOut,
 }
 
 /// UDP tunnel, transporting datagrams via TURN-over-Tor
 ///
 /// This uses an Arti [`TorClient`] to create TURN allocations as needed,
-/// using settings from [`UdpTunnelConfig`].
+/// using settings from [`TurnConfig`] and I/O linkage from [`UdpTunnelInOut`].
 ///
 /// Incoming datagrams are written to a bounded channel via the
-/// `incoming_data_sender` in `UdpTunnelConfig`. Backpressure on this
+/// `incoming_data_sender` in [`UdpTunnelInOut`]. Backpressure on this
 /// channel will stall the corresponding per-allocation TCP streams.
 ///
 pub struct UdpTunnel {
     tor: TorClient<PreferredRuntime>,
-    config: Arc<UdpTunnelConfig>,
+    config: Arc<UdpTunnelSharedConfig>,
     mapped_addrs: HashMap<SocketAddr, mpsc::Sender<(SocketAddr, Vec<u8>)>>,
 }
 
@@ -50,10 +63,17 @@ impl UdpTunnel {
     ///
     /// No connections are opened until the first UDP allocation is made.
     ///
-    pub fn new(tor: TorClient<PreferredRuntime>, config: UdpTunnelConfig) -> Self {
+    pub fn new(
+        tor: TorClient<PreferredRuntime>,
+        turn_config: TurnConfig,
+        in_out: UdpTunnelInOut,
+    ) -> Self {
         UdpTunnel {
             tor,
-            config: Arc::new(config),
+            config: Arc::new(UdpTunnelSharedConfig {
+                turn_config,
+                in_out,
+            }),
             mapped_addrs: HashMap::new(),
         }
     }
@@ -135,7 +155,7 @@ impl UdpTunnel {
         &mut self,
         mapped_address: &SocketAddr,
     ) -> mpsc::Sender<(SocketAddr, Vec<u8>)> {
-        let (sender, receiver) = mpsc::channel(self.config.outgoing_queue_depth);
+        let (sender, receiver) = mpsc::channel(self.config.in_out.outgoing_queue_depth);
         Self::launch_allocation_task(
             self.tor.clone(),
             self.config.clone(),
@@ -155,7 +175,7 @@ impl UdpTunnel {
     ///
     fn launch_allocation_task(
         tor: TorClient<PreferredRuntime>,
-        config: Arc<UdpTunnelConfig>,
+        config: Arc<UdpTunnelSharedConfig>,
         mapped_address: SocketAddr,
         mut receiver: mpsc::Receiver<(SocketAddr, Vec<u8>)>,
     ) -> JoinHandle<Result<(), UdpTunnelError>> {
@@ -164,7 +184,7 @@ impl UdpTunnel {
                 "Beginning allocation task for mapped_address {:?}",
                 mapped_address
             );
-            let stream = tor.connect(config.turn_server.to_owned()).await?;
+            let stream = tor.connect(config.turn_config.tor_addr.to_owned()).await?;
             log::debug!(
                 "TURN connection established for use with mapped_address {:?}",
                 mapped_address
@@ -172,9 +192,9 @@ impl UdpTunnel {
 
             let mut client = TurnClient::new(
                 stream,
-                &config.turn_auth,
+                &config.turn_config.auth,
                 mapped_address,
-                config.incoming_data_sender.to_owned(),
+                config.in_out.incoming_data_sender.to_owned(),
             )
             .await
             .map_err(|e| {
