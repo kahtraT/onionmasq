@@ -121,7 +121,7 @@ pub enum TunnelCommand {
     RefreshCircuitsForApp { isolation_key: u64 },
 }
 
-/// Support functions used to integrate an [`OnionTunnel`] into its environment.
+/// Support functions used to integrate an [`crate::OnionTunnel`] into its environment.
 ///
 /// An `OnionTunnel` can be parameterized on a type implementing this trait in
 /// order to extend the tunnel's functionality.
