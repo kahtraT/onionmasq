@@ -272,11 +272,9 @@ pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
             Some(session),
         ))
     } else {
-        log::warn!(
-            "Unexpected reply to first Authorize transaction, {:?}",
-            reply
-        );
-        Err(UdpTunnelError::UnsuccessfulStunTransaction)
+        let err = unsuccessful_transaction_error(&reply);
+        log::warn!("Unexpected reply to first Authorize transaction, {:?}", err);
+        Err(err)
     }
 }
 
@@ -325,4 +323,19 @@ pub(super) async fn turn_bind<W: AsyncWrite + Unpin>(
     }
     writer.write_stun(&message).await?;
     Ok(())
+}
+
+/// Return a UdpTunnelError for any unexpected or failed STUN reply Message
+///
+pub(super) fn unsuccessful_transaction_error(reply: &Message) -> UdpTunnelError {
+    let mut error_code = ErrorCodeAttribute::default();
+    if error_code.get_from(reply).is_ok() {
+        log::warn!(
+            "Unsuccessful transaction, {} -> {}",
+            reply.typ.method,
+            error_code
+        );
+    }
+    log::trace!("Raw reply to unsuccessful transaction: {:?}", reply);
+    UdpTunnelError::UnsuccessfulStunTransaction
 }
