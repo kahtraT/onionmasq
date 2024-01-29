@@ -5,17 +5,17 @@ use crate::error::UdpTunnelError;
 use futures_util::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use std::marker::Unpin;
 use std::net::SocketAddr;
+use stun::agent::TransactionId;
 use stun::attributes::{ATTR_NONCE, ATTR_REALM, ATTR_USERNAME};
+use stun::error_code::{ErrorCodeAttribute, CODE_UNAUTHORIZED};
 use stun::integrity::MessageIntegrity;
 use stun::message::{
-    Getter, Message, MessageType, Setter, CLASS_REQUEST, CLASS_SUCCESS_RESPONSE,
-    METHOD_CHANNEL_BIND,
+    Getter, Message, MessageType, Setter, CLASS_ERROR_RESPONSE, CLASS_REQUEST,
+    CLASS_SUCCESS_RESPONSE, METHOD_CHANNEL_BIND,
 };
-use stun::textattrs::{Nonce, Realm, Username};
+use stun::textattrs::{Nonce, Realm, TextAttribute, Username};
 use turn::proto::channum::ChannelNumber;
-use turn::proto::lifetime::Lifetime;
 use turn::proto::peeraddr::PeerAddress;
-use turn::proto::relayaddr::RelayedAddress;
 use turn::proto::reqtrans::RequestedTransport;
 use turn::proto::PROTO_UDP;
 
@@ -34,12 +34,17 @@ pub(crate) const CHANNEL_DATA_HEADER_SIZE: usize = 4;
 const CHANNEL_DATA_ALIGN: usize = 4;
 
 /// Writer for TURN-over-TCP protocol, implemented over any `AsyncWrite`
-pub(super) struct TurnTcpWrite<T>(pub(super) T);
+pub(super) struct TurnTcpWrite<T>(T);
 
 impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
-    /// Send and flush one Udp
+    /// Wrap an [`AsyncWrite`] in a layer which can write only properly-framed TURN messages
+    pub(super) fn new(inner: T) -> Self {
+        Self(inner)
+    }
+
     /// Send and flush one STUN message
     pub(super) async fn write_stun(&mut self, msg: &Message) -> Result<(), UdpTunnelError> {
+        log::trace!("Outgoing STUN message, {:?}", msg);
         self.0.write_all(&msg.raw).await?;
         self.0.flush().await?;
         Ok(())
@@ -51,14 +56,13 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
         number: ChannelNumber,
         data: &[u8],
     ) -> Result<(), UdpTunnelError> {
-        log::trace!("writing {} bytes to {:?}", data.len(), number);
         let data_len: u16 = data
             .len()
             .try_into()
             .map_err(|_| UdpTunnelError::DatagramTooLarge)?;
         self.0.write_all(&number.0.to_be_bytes()).await?;
         self.0.write_all(&data_len.to_be_bytes()).await?;
-        self.0.write_all(&data).await?;
+        self.0.write_all(data).await?;
         self.write_padding_for_channel_data(data_len).await?;
         self.0.flush().await?;
         Ok(())
@@ -80,9 +84,19 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
 }
 
 /// Reader for TURN-over-TCP, implemented over any `AsyncRead`
-pub(super) struct TurnTcpRead<T>(pub(super) T);
+pub(super) struct TurnTcpRead<T>(T);
 
 impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
+    /// Wrap an [`AsyncRead`] in a layer which can only reads properly-framed TURN messages
+    ///
+    /// This wrapper assumes the underlying device is already buffered, preferring
+    /// to make small reads that need no additional copying rather than making larger
+    /// reads and then copying out portions as needed.
+    ///
+    pub(super) fn new(inner: T) -> Self {
+        Self(inner)
+    }
+
     /// Read the next incoming frame into a `TurnMessageOwned`
     ///
     /// This examines the first 4 bytes to discern between a STUN message
@@ -138,12 +152,10 @@ async fn transaction<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     reader: &mut TurnTcpRead<R>,
     msg: &Message,
 ) -> Result<Message, UdpTunnelError> {
-    log::trace!("stun transaction begin, {:?}", msg);
-    writer.write_stun(&msg).await?;
+    writer.write_stun(msg).await?;
     loop {
         if let TurnMessageOwned::Stun(incoming) = reader.read().await? {
             if incoming.transaction_id == msg.transaction_id {
-                log::trace!("stun transaction end, {:?}", incoming);
                 return Ok(incoming);
             }
         }
@@ -184,40 +196,46 @@ impl TurnSession {
 }
 
 impl Setter for TurnSession {
-    fn add_to(&self, mut message: &mut Message) -> Result<(), stun::Error> {
-        self.username.add_to(&mut message)?;
-        self.realm.add_to(&mut message)?;
-        self.nonce.add_to(&mut message)?;
-        self.message_integrity().add_to(&mut message)?;
+    fn add_to(&self, message: &mut Message) -> Result<(), stun::Error> {
+        self.username.add_to(message)?;
+        self.realm.add_to(message)?;
+        self.nonce.add_to(message)?;
+        self.message_integrity().add_to(message)?;
         Ok(())
     }
 }
 
-/// Results of a successful turn_allocate
-pub(super) struct TurnAllocation {
-    pub(super) session: TurnSession,
-    pub(super) relayed_addr: SocketAddr,
-    pub(super) lifetime: Lifetime,
+/// A reply message which may or may not still be pending
+pub(super) enum MaybePendingReply {
+    Arrived(Message),
+    Pending(TransactionId),
 }
 
 /// Issue a TURN "allocate" transaction
 ///
-/// This is the first thing we do on a new TURN-over-TCP connection, and the
-/// source of the only full transactions we perform. After allocation has
-/// finished, we asynchronously set up any channel bindings that are needed.
+/// Waits for a reply only when necessary.
+/// For an authenticated TURN server, this will need one full round-trip
+/// to retrieve the server's Nonce value.
 ///
-/// Returns the response message with more information about the allocation.
+/// Callers can avoid waiting for an additional round-trip if they are okay
+/// with assuming the allocation was successful and taking corrective action
+/// later if we get an error asynchronously.
+///
+/// Returns a MaybePendingReply with the result of the allocation,
+/// and an optional TurnSession. The session will be None if we never
+/// authenticated, otherwise it will be based on the attributes received with
+/// the CODE_UNAUTHORIZED error.
 ///
 pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
-    mut writer: &mut TurnTcpWrite<W>,
-    mut reader: &mut TurnTcpRead<R>,
+    writer: &mut TurnTcpWrite<W>,
+    reader: &mut TurnTcpRead<R>,
     auth: &TurnAuth,
-) -> Result<TurnAllocation, UdpTunnelError> {
+) -> Result<(MaybePendingReply, Option<TurnSession>), UdpTunnelError> {
     let proto_udp = RequestedTransport {
         protocol: PROTO_UDP,
     };
 
-    // Unauthenticated request, espected to fail.
+    // Unauthenticated request, succeeds only if the server has auth disabled.
     // We need the response to determine the auth nonce and realm.
     let mut message = Message::new();
     message.new_transaction_id()?;
@@ -225,31 +243,40 @@ pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     message.write_header();
     proto_udp.add_to(&mut message)?;
 
-    let reply = transaction(&mut writer, &mut reader, &message).await?;
-    let session = TurnSession::new(&auth, &reply)?;
+    let reply = transaction(writer, reader, &message).await?;
 
-    // Authenticated retry
-    session.add_to(&mut message)?;
-    let reply = transaction(&mut writer, &mut reader, &message).await?;
-    log::trace!("received reply to allocate transaction");
+    let mut error_code = ErrorCodeAttribute::default();
+    let mut nonce = TextAttribute {
+        attr: ATTR_NONCE,
+        ..Default::default()
+    };
 
-    if reply.typ.class != CLASS_SUCCESS_RESPONSE {
-        Err(UdpTunnelError::UnsuccessfulStunTransaction)
+    if reply.transaction_id == message.transaction_id && reply.typ.class == CLASS_SUCCESS_RESPONSE {
+        // Succeeded without authentication
+        Ok((MaybePendingReply::Arrived(reply), None))
+    } else if reply.transaction_id == message.transaction_id
+        && reply.typ.class == CLASS_ERROR_RESPONSE
+        && error_code.get_from(&reply).is_ok()
+        && error_code.code == CODE_UNAUTHORIZED
+        && nonce.get_from(&reply).is_ok()
+    {
+        // Start an authenticated session using the provided nonce value
+        let session = TurnSession::new(auth, &reply)?;
+
+        // Write the authenticated retry but don't wait for a round-trip.
+        message.new_transaction_id()?;
+        session.add_to(&mut message)?;
+        writer.write_stun(&message).await?;
+        Ok((
+            MaybePendingReply::Pending(message.transaction_id),
+            Some(session),
+        ))
     } else {
-        // Extract relayed address from the reply
-        let mut relayed_addr = RelayedAddress::default();
-        relayed_addr.get_from(&reply)?;
-        let relayed_addr = SocketAddr::new(relayed_addr.ip, relayed_addr.port);
-
-        // Extract the reported lifetime from the reply
-        let mut lifetime = Lifetime::default();
-        lifetime.get_from(&reply)?;
-
-        Ok(TurnAllocation {
-            relayed_addr,
-            lifetime,
-            session,
-        })
+        log::warn!(
+            "Unexpected reply to first Authorize transaction, {:?}",
+            reply
+        );
+        Err(UdpTunnelError::UnsuccessfulStunTransaction)
     }
 }
 
@@ -259,13 +286,15 @@ pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
 ///
 pub(super) async fn turn_refresh<W: AsyncWrite + Unpin>(
     writer: &mut TurnTcpWrite<W>,
-    session: &TurnSession,
+    session: &Option<TurnSession>,
 ) -> Result<(), UdpTunnelError> {
     let mut message = Message::new();
     message.new_transaction_id()?;
     message.set_type(turn::proto::refresh_request());
     message.write_header();
-    session.add_to(&mut message)?;
+    if let Some(session) = session {
+        session.add_to(&mut message)?;
+    }
     writer.write_stun(&message).await?;
     Ok(())
 }
@@ -277,7 +306,7 @@ pub(super) async fn turn_refresh<W: AsyncWrite + Unpin>(
 ///
 pub(super) async fn turn_bind<W: AsyncWrite + Unpin>(
     writer: &mut TurnTcpWrite<W>,
-    session: &TurnSession,
+    session: &Option<TurnSession>,
     channel: ChannelNumber,
     peer: SocketAddr,
 ) -> Result<(), UdpTunnelError> {
@@ -291,7 +320,9 @@ pub(super) async fn turn_bind<W: AsyncWrite + Unpin>(
     message.write_header();
     channel.add_to(&mut message)?;
     peer.add_to(&mut message)?;
-    session.add_to(&mut message)?;
+    if let Some(session) = session {
+        session.add_to(&mut message)?;
+    }
     writer.write_stun(&message).await?;
     Ok(())
 }

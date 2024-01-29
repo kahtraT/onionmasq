@@ -3,26 +3,29 @@
 use crate::auth::TurnAuth;
 use crate::error::UdpTunnelError;
 use crate::proto::{
-    turn_allocate, turn_bind, turn_refresh, TurnAllocation, TurnMessageOwned, TurnTcpRead,
-    TurnTcpWrite,
+    turn_allocate, turn_bind, turn_refresh, MaybePendingReply, TurnMessageOwned, TurnSession,
+    TurnTcpRead, TurnTcpWrite,
 };
 use arti_client::{DataReader, DataStream, DataWriter};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
+use stun::agent::TransactionId;
 use stun::attributes::ATTR_NONCE;
 use stun::error_code::{ErrorCodeAttribute, CODE_STALE_NONCE};
-use stun::message::{Getter, CLASS_ERROR_RESPONSE, CLASS_SUCCESS_RESPONSE};
-use stun::textattrs::Nonce;
+use stun::message::{Getter, Message, CLASS_ERROR_RESPONSE, CLASS_SUCCESS_RESPONSE};
+use stun::textattrs::{Nonce, TextAttribute};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use turn::proto::channum::{ChannelNumber, MAX_CHANNEL_NUMBER, MIN_CHANNEL_NUMBER};
+use turn::proto::lifetime::Lifetime;
+use turn::proto::relayaddr::RelayedAddress;
 
 /// Maximum number of binding requests we will issue between received ChannelData messages
 const MAX_CHANNEL_BINDING_BACKLOG: usize = 256;
 
 /// Maximum number of [`TurnReaderSignals`] that will be queued between outgoing [`UdpTunnelData`] messages
-const MAX_READER_SIGNAL_BACKLOG: usize = 32;
+const MAX_READER_SIGNAL_BACKLOG: usize = 64;
 
 /// RFC8656 says bindings last for 10 minutes. Refresh at half that interval.
 const BINDING_REFRESH_INTERVAL: Duration = Duration::from_secs(60 * 5);
@@ -50,6 +53,24 @@ struct ChannelInfo {
 /// Infrequent signals to be sent from the reader task back to the TurnClient
 enum TurnReaderSignal {
     NonceChanged(Nonce),
+    AllocationReply(Message),
+}
+
+/// Allocation timestamps used by the TURN-over-TCP client
+struct AllocationTimers {
+    expire_at_time: Instant,
+    refresh_at_time: Instant,
+}
+
+impl AllocationTimers {
+    fn from_allocation_reply(now: Instant, message: &Message) -> Result<Self, UdpTunnelError> {
+        let mut lifetime: Lifetime = Default::default();
+        lifetime.get_from(message)?;
+        Ok(AllocationTimers {
+            expire_at_time: now + lifetime.0,
+            refresh_at_time: now + allocation_refresh_interval(lifetime.0),
+        })
+    }
 }
 
 /// TURN-over-TCP client
@@ -63,9 +84,9 @@ enum TurnReaderSignal {
 ///
 pub(super) struct TurnClient {
     writer: TurnTcpWrite<DataWriter>,
-    allocation: TurnAllocation,
-    expire_at_time: Instant,
-    refresh_at_time: Instant,
+    allocation_timers: Option<AllocationTimers>,
+    allocation_reply: MaybePendingReply,
+    auth_session: Option<TurnSession>,
     signal_receiver: mpsc::Receiver<TurnReaderSignal>,
     channel_binding_sender: mpsc::Sender<(ChannelNumber, SocketAddr)>,
     channels_by_addr: HashMap<SocketAddr, ChannelInfo>,
@@ -75,7 +96,9 @@ pub(super) struct TurnClient {
 impl TurnClient {
     /// Open a new TURN client for a DataStream
     ///
-    /// This performs authentication and allocation before returning.
+    /// This performs authentication and begins allocation before returning.
+    /// Returns before the allocation reply has been seen, so failures may be
+    /// noticed asynchronously.
     ///
     pub(super) async fn new(
         stream: DataStream,
@@ -83,15 +106,38 @@ impl TurnClient {
         mapped_address: SocketAddr,
         incoming_data_sender: mpsc::Sender<UdpTunnelData>,
     ) -> Result<Self, UdpTunnelError> {
-        log::trace!("New TURN client for stream");
         let (reader, writer) = stream.split();
-        let mut reader = TurnTcpRead(reader);
-        let mut writer = TurnTcpWrite(writer);
+        let mut reader = TurnTcpRead::new(reader);
+        let mut writer = TurnTcpWrite::new(writer);
 
         // "Allocation" is a handshake with the server which authenticates
         // and asks for an UDP port to be reserved on the relay.
-        let allocation = turn_allocate(&mut writer, &mut reader, auth).await?;
-        log::debug!("new allocation, {:?}", allocation.relayed_addr);
+        let (allocation_reply, auth_session) =
+            turn_allocate(&mut writer, &mut reader, auth).await?;
+
+        log::debug!(
+            "TURN client proceeding {} auth",
+            if auth_session.is_some() {
+                "with"
+            } else {
+                "without"
+            },
+        );
+
+        // Allocation refresh timers can remain unset until we receive a reply
+        let allocation_timers = match &allocation_reply {
+            MaybePendingReply::Pending(_) => None,
+            MaybePendingReply::Arrived(reply) => Some(AllocationTimers::from_allocation_reply(
+                Instant::now(),
+                reply,
+            )?),
+        };
+
+        // The reader task will save asynchronous replies that match this transaction
+        let allocation_transaction = match &allocation_reply {
+            MaybePendingReply::Pending(id) => Some(id.to_owned()),
+            MaybePendingReply::Arrived(_) => None,
+        };
 
         // Start the reader task which handles incoming data on this stream.
         //
@@ -103,22 +149,20 @@ impl TurnClient {
         let (signal_sender, signal_receiver) = mpsc::channel(MAX_READER_SIGNAL_BACKLOG);
         let (channel_binding_sender, channel_binding_receiver) =
             mpsc::channel(MAX_CHANNEL_BINDING_BACKLOG);
-        let _ = Self::launch_reader_task(
+        Self::launch_reader_task(
             reader,
             mapped_address,
+            allocation_transaction,
             channel_binding_receiver,
             incoming_data_sender,
             signal_sender,
         );
 
-        let now = Instant::now();
-        let lifetime = allocation.lifetime.0;
-
         Ok(Self {
             writer,
-            allocation,
-            expire_at_time: now + lifetime,
-            refresh_at_time: now + allocation_refresh_interval(lifetime),
+            allocation_timers,
+            allocation_reply,
+            auth_session,
             signal_receiver,
             channel_binding_sender,
             channels_by_addr: HashMap::new(),
@@ -141,25 +185,17 @@ impl TurnClient {
         // Act on signals from the reader.
         // This includes updates to the Nonce, needed by allocation refresh below.
         while let Ok(signal) = self.signal_receiver.try_recv() {
-            match signal {
-                TurnReaderSignal::NonceChanged(nonce) => {
-                    // Save the new nonce, and expire the allocation and
-                    // all bindings so we can retry whatever caused this error.
-                    self.allocation.session.nonce = nonce;
-                    self.refresh_at_time = now;
-                    for channel_info in self.channels_by_addr.values_mut() {
-                        channel_info.refresh_at_time = now;
-                    }
-                }
-            }
+            self.handle_reader_signal(signal)?;
         }
 
         // Act on allocation expiry or refresh timestamps as necessary
-        if now >= self.expire_at_time {
-            return Err(UdpTunnelError::AllocationExpired);
-        }
-        if now >= self.refresh_at_time {
-            self.refresh_allocation().await?;
+        if let Some(timers) = &self.allocation_timers {
+            if now >= timers.expire_at_time {
+                return Err(UdpTunnelError::AllocationExpired);
+            }
+            if now >= timers.refresh_at_time {
+                self.refresh_allocation().await?;
+            }
         }
 
         // Create and refresh channel bindings as needed
@@ -173,7 +209,7 @@ impl TurnClient {
                 refresh_at_time,
             }) => {
                 if now >= refresh_at_time {
-                    self.refresh_binding(channel_number.clone(), peer).await?;
+                    self.refresh_binding(channel_number, peer).await?;
                 }
                 channel_number
             }
@@ -181,6 +217,83 @@ impl TurnClient {
 
         self.writer.write_channel_data(channel_number, data).await?;
         Ok(())
+    }
+
+    /// Handle a TurnReaderSignal that's arrived from the reader task
+    ///
+    /// This is where we get notified to rotate our authorization Nonce,
+    /// and asynchronous replies to our Allocate transaction.
+    ///
+    fn handle_reader_signal(&mut self, signal: TurnReaderSignal) -> Result<(), UdpTunnelError> {
+        match signal {
+            // Save the new nonce, and expire the allocation and
+            // all bindings so we can retry whatever caused this error.
+            TurnReaderSignal::NonceChanged(nonce) => {
+                if let Some(session) = &mut self.auth_session {
+                    session.nonce = nonce;
+                }
+                self.begin_refresh_all();
+            }
+
+            // We have a reply matching the Allocation transaction.
+            // Handle errors, and set the timers based on reported lifetime.
+            TurnReaderSignal::AllocationReply(reply) => {
+                self.allocation_reply = MaybePendingReply::Arrived(reply);
+                if let MaybePendingReply::Arrived(reply) = &self.allocation_reply {
+                    if reply.typ.class != CLASS_SUCCESS_RESPONSE {
+                        // TODO: Improve error reporting
+                        return Err(UdpTunnelError::UnsuccessfulStunTransaction);
+                    }
+
+                    self.allocation_timers = Some(AllocationTimers::from_allocation_reply(
+                        Instant::now(),
+                        reply,
+                    )?);
+
+                    log::debug!(
+                        "TURN Allocation confirmed, relayed address {:?}",
+                        self.relayed_address()
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Return the allocation's relayed address, if it is known
+    ///
+    /// This will be the "externally" reachable address if the TURN server
+    /// is not behind any additional layers of NAT.
+    ///
+    /// Returns None prior to the receipt of a successful Allocation reply,
+    /// or if the allocation reply did not contain a relayed address.
+    ///
+    pub(super) fn relayed_address(&self) -> Option<SocketAddr> {
+        match &self.allocation_reply {
+            MaybePendingReply::Pending(_) => None,
+            MaybePendingReply::Arrived(reply) => {
+                let mut attr = RelayedAddress::default();
+                match attr.get_from(reply) {
+                    Err(_) => None,
+                    Ok(()) => Some(SocketAddr::new(attr.ip, attr.port)),
+                }
+            }
+        }
+    }
+
+    /// Start trying to refresh the allocation and all bindings
+    ///
+    /// This updates timestamps but doesn't actually send any messages yet.
+    /// Refreshes will take place the next time we send datagrams.
+    ///
+    fn begin_refresh_all(&mut self) {
+        let now = Instant::now();
+        if let Some(timers) = &mut self.allocation_timers {
+            timers.refresh_at_time = now;
+        }
+        for channel_info in self.channels_by_addr.values_mut() {
+            channel_info.refresh_at_time = now;
+        }
     }
 
     /// Reserve a new ChannelNumber
@@ -211,12 +324,14 @@ impl TurnClient {
     /// not the refresh reply.
     ///
     async fn refresh_allocation(&mut self) -> Result<(), UdpTunnelError> {
-        log::debug!("refreshing allocation {:?}", self.allocation.relayed_addr);
-        turn_refresh(&mut self.writer, &self.allocation.session).await?;
-        let now = Instant::now();
-        let lifetime = self.allocation.lifetime.0;
-        self.expire_at_time = now + lifetime;
-        self.refresh_at_time = now + allocation_refresh_interval(lifetime);
+        log::debug!("refreshing allocation");
+        turn_refresh(&mut self.writer, &self.auth_session).await?;
+        if let MaybePendingReply::Arrived(allocation_reply) = &self.allocation_reply {
+            self.allocation_timers = Some(AllocationTimers::from_allocation_reply(
+                Instant::now(),
+                allocation_reply,
+            )?);
+        }
         Ok(())
     }
 
@@ -232,9 +347,9 @@ impl TurnClient {
         let channel_number = self.reserve_channel()?;
         log::debug!("establishing a new channel binding on {:?}", channel_number);
         self.channel_binding_sender
-            .send((channel_number.clone(), peer.clone()))
+            .send((channel_number, peer))
             .await?;
-        self.refresh_binding(channel_number.clone(), peer).await?;
+        self.refresh_binding(channel_number, peer).await?;
         Ok(channel_number)
     }
 
@@ -250,19 +365,13 @@ impl TurnClient {
             peer
         );
         self.channels_by_addr.insert(
-            peer.clone(),
+            peer,
             ChannelInfo {
-                channel_number: channel_number.clone(),
+                channel_number,
                 refresh_at_time: Instant::now() + BINDING_REFRESH_INTERVAL,
             },
         );
-        turn_bind(
-            &mut self.writer,
-            &self.allocation.session,
-            channel_number,
-            peer,
-        )
-        .await?;
+        turn_bind(&mut self.writer, &self.auth_session, channel_number, peer).await?;
         Ok(())
     }
 
@@ -274,6 +383,7 @@ impl TurnClient {
     fn launch_reader_task(
         mut reader: TurnTcpRead<DataReader>,
         mapped_address: SocketAddr,
+        allocation_transaction: Option<TransactionId>,
         mut channel_binding_receiver: mpsc::Receiver<(ChannelNumber, SocketAddr)>,
         incoming_data_sender: mpsc::Sender<UdpTunnelData>,
         signal_sender: mpsc::Sender<TurnReaderSignal>,
@@ -281,7 +391,6 @@ impl TurnClient {
         tokio::task::spawn(async move {
             let mut channel_binding_map: HashMap<ChannelNumber, SocketAddr> = HashMap::new();
             loop {
-                log::trace!("in TURN reader task");
                 match reader.read().await? {
                     TurnMessageOwned::ChannelData(channel_number, data) => {
                         log::trace!(
@@ -312,16 +421,25 @@ impl TurnClient {
                     TurnMessageOwned::Stun(message) => {
                         log::trace!("TURN reader found message, {:?}", message);
                         let mut error_code = ErrorCodeAttribute::default();
-                        let mut nonce: Nonce = Default::default();
-                        nonce.attr = ATTR_NONCE;
+                        let mut nonce = TextAttribute {
+                            attr: ATTR_NONCE,
+                            ..Default::default()
+                        };
 
-                        if message.typ.class == CLASS_SUCCESS_RESPONSE {
+                        if allocation_transaction == Some(message.transaction_id) {
+                            // It's an asynchronous reply to our Allocation transaction.
+                            let _ = signal_sender
+                                .send(TurnReaderSignal::AllocationReply(message))
+                                .await;
+                        } else if message.typ.class == CLASS_SUCCESS_RESPONSE {
+                            // All other types of successful transaction responses:
                             // Assume these are fine; we don't track replies for all transactions
                         } else if message.typ.class == CLASS_ERROR_RESPONSE
                             && error_code.get_from(&message).is_ok()
                             && error_code.code == CODE_STALE_NONCE
                             && nonce.get_from(&message).is_ok()
                         {
+                            // It's a "stale nonce" error.
                             // Authentication nonces expire, and this is how we get notified of the change
                             log::debug!("TURN authentication nonce has changed");
                             let _ = signal_sender
