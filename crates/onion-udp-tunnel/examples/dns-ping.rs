@@ -50,9 +50,9 @@ async fn main() -> Result<(), Error> {
         outgoing_queue_depth: 16,
     };
 
-    log::info!("Tor bootstrapping...");
+    println!("Tor bootstrapping...");
     let tor = TorClient::create_bootstrapped(tor_config).await?;
-    log::info!("ok");
+    println!("ok! UdpTunnel starts now.");
 
     let mut tunnel = UdpTunnel::new(tor.isolated_client(), udp_config);
 

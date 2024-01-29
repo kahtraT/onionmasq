@@ -136,7 +136,7 @@ impl UdpTunnel {
         mapped_address: &SocketAddr,
     ) -> mpsc::Sender<(SocketAddr, Vec<u8>)> {
         let (sender, receiver) = mpsc::channel(self.config.outgoing_queue_depth);
-        let _ = Self::launch_allocation_task(
+        Self::launch_allocation_task(
             self.tor.clone(),
             self.config.clone(),
             mapped_address.to_owned(),
