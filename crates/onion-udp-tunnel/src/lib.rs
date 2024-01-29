@@ -23,7 +23,7 @@ use tor_rtcompat::PreferredRuntime;
 
 /// TURN server configuration
 ///
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TurnConfig {
     pub tor_addr: TorAddr,
     pub auth: TurnAuth,
