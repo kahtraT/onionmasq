@@ -29,7 +29,7 @@ pub struct TurnConfig {
     pub auth: TurnAuth,
 }
 
-/// Input / Output configuration for a [`UdpTunnel`]
+/// Input / Output linkage for a [`UdpTunnel`]
 ///
 #[derive(Clone, Debug)]
 pub struct UdpTunnelInOut {
@@ -46,10 +46,10 @@ struct UdpTunnelSharedConfig {
 /// UDP tunnel, transporting datagrams via TURN-over-Tor
 ///
 /// This uses an Arti [`TorClient`] to create TURN allocations as needed,
-/// using settings from [`UdpTunnelConfig`].
+/// using settings from [`TurnConfig`] and I/O linkage from [`UdpTunnelInOut`].
 ///
 /// Incoming datagrams are written to a bounded channel via the
-/// `incoming_data_sender` in `UdpTunnelConfig`. Backpressure on this
+/// `incoming_data_sender` in [`UdpTunnelInOut`]. Backpressure on this
 /// channel will stall the corresponding per-allocation TCP streams.
 ///
 pub struct UdpTunnel {
