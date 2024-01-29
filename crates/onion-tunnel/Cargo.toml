@@ -5,6 +5,7 @@ edition = "2021"
 
 [features]
 pluggable-transports = ["onionmasq-pt-wrapper", "tor-ptmgr", "tor-socksproto"]
+udp-tunnel = ["onion-udp-tunnel"]
 very-verbose = []
 
 [dependencies]
@@ -32,6 +33,7 @@ tor-socksproto = { git = "https://gitlab.torproject.org/eta/arti", branch = "unm
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
+onion-udp-tunnel = { path = "../onion-udp-tunnel", optional = true }
 onionmasq-pt-wrapper = { path = "../onionmasq-pt-wrapper", optional = true }
 # Avoid having to link liblzma.
 lzma-sys = { version = "0.1", features = ["static"] }

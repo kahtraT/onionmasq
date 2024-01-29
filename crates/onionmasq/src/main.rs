@@ -1,6 +1,7 @@
 use anyhow::Context;
 use clap::{Arg, Command};
 use log::{info, trace, warn};
+use onion_tunnel::config::{IntoTorAddr, TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
 use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
@@ -163,6 +164,18 @@ async fn main() -> anyhow::Result<()> {
             .action(clap::ArgAction::SetTrue)
         )
          */
+        .arg(
+            Arg::new("turn-server")
+            .long("turn-server")
+            .value_name("HOST:PORT")
+            .help("TURN relay server to contact through Tor, for tunneling UDP traffic")
+        )
+        .arg(
+            Arg::new("turn-secret")
+            .long("turn-secret")
+            .value_name("STRING")
+            .help("Shared secret for TURN server authorization")
+        )
         .arg(Arg::new("debug")
             .long("debug")
             .help("Enable detailed debug logging. Off by default.")
@@ -190,6 +203,20 @@ async fn main() -> anyhow::Result<()> {
         .context("invalid country code provided")?;
 
     let tun_device: &String = matches.get_one("tun-device").unwrap();
+
+    let mut tunnel_config: TunnelConfig = Default::default();
+    tunnel_config.udp_turn = match matches.get_one::<String>("turn-server") {
+        None => None,
+        Some(server) => Some(TurnConfig {
+            tor_addr: server
+                .into_tor_addr()
+                .context("TURN server isn't a valid Tor address")?,
+            auth: match matches.get_one::<String>("turn-secret") {
+                None => TurnAuth::None,
+                Some(secret) => TurnAuth::Secret(secret.to_owned()),
+            },
+        }),
+    };
 
     FmtSubscriber::builder().with_env_filter(filter).init();
 
@@ -230,7 +257,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     #[cfg(target_os = "linux")]
-    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", Default::default()).await?;
+    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", tunnel_config).await?;
 
     info!("Connecting to Tor...");
 
