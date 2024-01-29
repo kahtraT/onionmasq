@@ -26,7 +26,7 @@
 
 use arti_client::{IntoTorAddr, TorClient, TorClientConfig};
 use onion_udp_tunnel::{
-    TrySendError, TurnAuth, UdpTunnel, UdpTunnelConfig, UdpTunnelData, UdpTunnelError,
+    TrySendError, TurnAuth, TurnConfig, UdpTunnel, UdpTunnelData, UdpTunnelError, UdpTunnelInOut,
 };
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
@@ -35,26 +35,28 @@ use tokio::time::{sleep, Duration};
 async fn main() -> Result<(), Error> {
     env_logger::init();
 
-    let turn_server = std::env::var("TURN_SERVER")
-        .expect("define TURN_SERVER as host:port")
-        .into_tor_addr()?;
-    let turn_auth = TurnAuth::StaticSecret(
-        std::env::var("TURN_STATIC_AUTH_SECRET").expect("define a TURN_STATIC_AUTH_SECRET"),
-    );
-
     let tor_config = TorClientConfig::default();
-    let udp_config = UdpTunnelConfig {
-        turn_server,
-        turn_auth,
-        incoming_data_sender: datagram_dump_channel(),
-        outgoing_queue_depth: 16,
+    let turn_config = TurnConfig {
+        tor_addr: std::env::var("TURN_SERVER")
+            .expect("define TURN_SERVER as host:port")
+            .into_tor_addr()?,
+        auth: TurnAuth::StaticSecret(
+            std::env::var("TURN_STATIC_AUTH_SECRET").expect("define a TURN_STATIC_AUTH_SECRET"),
+        ),
     };
 
     println!("Tor bootstrapping...");
     let tor = TorClient::create_bootstrapped(tor_config).await?;
     println!("ok! UdpTunnel starts now.");
 
-    let mut tunnel = UdpTunnel::new(tor.isolated_client(), udp_config);
+    let mut tunnel = UdpTunnel::new(
+        tor.isolated_client(),
+        turn_config,
+        UdpTunnelInOut {
+            incoming_data_sender: datagram_dump_channel(),
+            outgoing_queue_depth: 16,
+        },
+    );
 
     loop {
         send(&mut tunnel, UdpTunnelData {
