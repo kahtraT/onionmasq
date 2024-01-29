@@ -1,4 +1,4 @@
-use crate::client::UdpTunnelData;
+use crate::data::UdpTunnelData;
 use std::net::SocketAddr;
 use tokio::sync::mpsc;
 use turn::proto::channum::ChannelNumber;
