@@ -1,6 +1,7 @@
 //! A TURN client suited to the UDP tunnel's needs
 
 use crate::auth::TurnAuth;
+use crate::data::{UdpDataHandler, UdpTunnelData};
 use crate::error::UdpTunnelError;
 use crate::proto::{
     turn_allocate, turn_bind, turn_refresh, unsuccessful_transaction_error, MaybePendingReply,
@@ -35,14 +36,6 @@ const BINDING_REFRESH_INTERVAL: Duration = Duration::from_secs(60 * 5);
 /// Refresh interval for allocations, depending on the server-provided lifetime
 fn allocation_refresh_interval(lifetime: Duration) -> Duration {
     lifetime / 2
-}
-
-/// Tunneled UDP datagram, fully addressed and with body stored as an owned Vec.
-#[derive(Clone, Debug)]
-pub struct UdpTunnelData {
-    pub local_mapped_addr: SocketAddr,
-    pub peer_addr: SocketAddr,
-    pub data: Vec<u8>,
 }
 
 /// Channel binding info, to be stored per-SocketAddr
@@ -107,11 +100,11 @@ impl TurnClient {
     /// Early bindings may sometimes fail by racing with the completion of
     /// the allocation; in this event, bindings are automatically retried.
     ///
-    pub(super) async fn new(
+    pub(super) async fn new<H: UdpDataHandler + Sync + Send + 'static>(
         stream: DataStream,
         auth: &TurnAuth,
         mapped_address: SocketAddr,
-        incoming_data_sender: mpsc::Sender<UdpTunnelData>,
+        incoming_handler: H,
     ) -> Result<Self, UdpTunnelError> {
         let (reader, writer) = stream.split();
         let mut reader = TurnTcpRead::new(reader);
@@ -161,7 +154,7 @@ impl TurnClient {
             mapped_address,
             allocation_transaction,
             channel_binding_receiver,
-            incoming_data_sender,
+            incoming_handler,
             signal_sender,
         );
 
@@ -404,15 +397,16 @@ impl TurnClient {
     /// A channel receiver provides updates about channel number bindings.
     /// This receiver is drained just before decoding each received ChannelData message.
     ///
-    fn launch_reader_task(
+    fn launch_reader_task<H: UdpDataHandler + Sync + Send + 'static>(
         mut reader: TurnTcpRead<DataReader>,
         mapped_address: SocketAddr,
         allocation_transaction: Option<TransactionId>,
         mut channel_binding_receiver: mpsc::Receiver<(ChannelNumber, SocketAddr)>,
-        incoming_data_sender: mpsc::Sender<UdpTunnelData>,
+        incoming_handler: H,
         signal_sender: mpsc::Sender<TurnReaderSignal>,
     ) -> JoinHandle<Result<(), UdpTunnelError>> {
         tokio::task::spawn(async move {
+            let mut incoming_handler = incoming_handler;
             let mut channel_binding_map: HashMap<ChannelNumber, SocketAddr> = HashMap::new();
             loop {
                 match reader.read().await? {
@@ -433,7 +427,7 @@ impl TurnClient {
                         // Pass incoming ChannelData along to incoming_data_sender if an address mapping exists
                         if let Some(peer_addr) = channel_binding_map.get(&channel_number) {
                             let peer_addr = *peer_addr;
-                            let _ = incoming_data_sender
+                            incoming_handler
                                 .send(UdpTunnelData {
                                     peer_addr,
                                     local_mapped_addr: mapped_address,

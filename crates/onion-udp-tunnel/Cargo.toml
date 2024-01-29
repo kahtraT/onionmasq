@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client"] }
+async-trait = "0.1.77"
 futures-util = "0.3.30"
 log = "0.4.20"
 rand = "0.8.5"

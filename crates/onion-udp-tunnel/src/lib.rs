@@ -5,12 +5,13 @@
 
 mod auth;
 mod client;
+mod data;
 mod error;
 mod proto;
 
 pub use auth::TurnAuth;
 use client::TurnClient;
-pub use client::UdpTunnelData;
+pub use data::{NonBlockingUdpDataHandler, UdpDataHandler, UdpTunnelData, UdpTunnelInOut};
 pub use error::{TrySendError, UdpTunnelError};
 
 use arti_client::{TorAddr, TorClient};
@@ -19,7 +20,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tor_rtcompat::PreferredRuntime;
+use tor_rtcompat::Runtime;
 
 /// TURN server configuration
 ///
@@ -29,62 +30,34 @@ pub struct TurnConfig {
     pub auth: TurnAuth,
 }
 
-/// Input / Output linkage for a [`UdpTunnel`]
-///
-#[derive(Clone, Debug)]
-pub struct UdpTunnelInOut {
-    pub incoming_data_sender: mpsc::Sender<UdpTunnelData>,
-    pub outgoing_queue_depth: usize,
-}
-
-/// Configuration shared internally between [`UdpTunnel`] and its background task
-struct UdpTunnelSharedConfig {
-    turn_config: TurnConfig,
-    in_out: UdpTunnelInOut,
-}
-
 /// UDP tunnel, transporting datagrams via TURN-over-Tor
 ///
 /// This uses an Arti [`TorClient`] to create TURN allocations as needed,
 /// using settings from [`TurnConfig`] and I/O linkage from [`UdpTunnelInOut`].
 ///
-/// Incoming datagrams are written to a bounded channel via the
-/// `incoming_data_sender` in [`UdpTunnelInOut`]. Backpressure on this
-/// channel will stall the corresponding per-allocation TCP streams.
+/// The [`UdpTunnel`] itself implements [`UdpDataHandler`] for outgoing
+/// datagrams. Incoming datagrams are delegated to the provided cloneable
+/// handler. The handler should return as soon as possible, but it may
+/// block if a queue is full.
 ///
-pub struct UdpTunnel {
-    tor: TorClient<PreferredRuntime>,
-    config: Arc<UdpTunnelSharedConfig>,
+pub struct UdpTunnel<R: Runtime, H: UdpDataHandler + Sync + Send + Clone> {
+    tor: TorClient<R>,
+    turn_config: Arc<TurnConfig>,
+    in_out: UdpTunnelInOut<H>,
     mapped_addrs: HashMap<SocketAddr, mpsc::Sender<(SocketAddr, Vec<u8>)>>,
 }
 
-impl UdpTunnel {
-    /// Initialize a new tunnel using a specific Tor client
-    ///
-    /// No connections are opened until the first UDP allocation is made.
-    ///
-    pub fn new(
-        tor: TorClient<PreferredRuntime>,
-        turn_config: TurnConfig,
-        in_out: UdpTunnelInOut,
-    ) -> Self {
-        UdpTunnel {
-            tor,
-            config: Arc::new(UdpTunnelSharedConfig {
-                turn_config,
-                in_out,
-            }),
-            mapped_addrs: HashMap::new(),
-        }
-    }
-
+#[async_trait::async_trait]
+impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> UdpDataHandler
+    for UdpTunnel<R, H>
+{
     /// Dispatch a new outgoing UDP datagram
     ///
     /// The TURN allocation and binding will be established asynchronously,
     /// but this call may need to wait for buffer space if the send queues
     /// are already full.
     ///
-    pub async fn send(&mut self, udp: UdpTunnelData) {
+    async fn send(&mut self, udp: UdpTunnelData) {
         let sender = self.get_or_create_mapped_addr_sender(&udp.local_mapped_addr);
         match sender.send((udp.peer_addr, udp.data)).await {
             Ok(()) => {}
@@ -97,13 +70,19 @@ impl UdpTunnel {
             }
         }
     }
+}
 
+impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> NonBlockingUdpDataHandler
+    for UdpTunnel<R, H>
+{
     /// Try to dispatch an outgoing UDP datagram, but don't wait for buffer space
     ///
-    /// If there is no room in the buffer for this mapped address,
-    /// returns [`crate::TrySendError`]
+    /// See our implementation of [`UdpDataHandler::send`] for the variant which does wait.
     ///
-    pub fn try_send(&mut self, udp: UdpTunnelData) -> Result<(), TrySendError> {
+    /// If there is no room in the buffer for this mapped address,
+    /// returns [`crate::TrySendError`].
+    ///
+    fn try_send(&mut self, udp: UdpTunnelData) -> Result<(), TrySendError> {
         let sender = self.get_or_create_mapped_addr_sender(&udp.local_mapped_addr);
         match sender.try_send((udp.peer_addr, udp.data)) {
             Ok(()) => Ok(()),
@@ -128,6 +107,22 @@ impl UdpTunnel {
                     _ => Ok(()),
                 }
             }
+        }
+    }
+}
+
+impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> UdpTunnel<R, H> {
+    /// Initialize a new tunnel using a specific Tor client
+    ///
+    /// Requires a [`TorClient`], a [`TurnConfig`], and [`UdpTunnelInOut`].
+    /// No connections are opened until the first UDP allocation is made.
+    ///
+    pub fn new(tor: TorClient<R>, turn_config: TurnConfig, in_out: UdpTunnelInOut<H>) -> Self {
+        UdpTunnel {
+            tor,
+            turn_config: Arc::new(turn_config),
+            in_out,
+            mapped_addrs: HashMap::new(),
         }
     }
 
@@ -155,11 +150,12 @@ impl UdpTunnel {
         &mut self,
         mapped_address: &SocketAddr,
     ) -> mpsc::Sender<(SocketAddr, Vec<u8>)> {
-        let (sender, receiver) = mpsc::channel(self.config.in_out.outgoing_queue_depth);
+        let (sender, receiver) = mpsc::channel(self.in_out.outgoing_queue_depth);
         Self::launch_allocation_task(
             self.tor.clone(),
-            self.config.clone(),
-            mapped_address.to_owned(),
+            self.turn_config.clone(),
+            self.in_out.incoming_handler.clone(),
+            *mapped_address,
             receiver,
         );
         self.mapped_addrs
@@ -174,8 +170,9 @@ impl UdpTunnel {
     /// mapped address after the task has ended, it will be restarted.
     ///
     fn launch_allocation_task(
-        tor: TorClient<PreferredRuntime>,
-        config: Arc<UdpTunnelSharedConfig>,
+        tor: TorClient<R>,
+        turn_config: Arc<TurnConfig>,
+        incoming_handler: H,
         mapped_address: SocketAddr,
         mut receiver: mpsc::Receiver<(SocketAddr, Vec<u8>)>,
     ) -> JoinHandle<Result<(), UdpTunnelError>> {
@@ -184,23 +181,19 @@ impl UdpTunnel {
                 "Beginning allocation task for mapped_address {:?}",
                 mapped_address
             );
-            let stream = tor.connect(config.turn_config.tor_addr.to_owned()).await?;
+            let stream = tor.connect(turn_config.tor_addr.to_owned()).await?;
             log::debug!(
                 "TURN connection established for use with mapped_address {:?}",
                 mapped_address
             );
 
-            let mut client = TurnClient::new(
-                stream,
-                &config.turn_config.auth,
-                mapped_address,
-                config.in_out.incoming_data_sender.to_owned(),
-            )
-            .await
-            .map_err(|e| {
-                log::error!("TURN client error, {:?}", e);
-                e
-            })?;
+            let mut client =
+                TurnClient::new(stream, &turn_config.auth, mapped_address, incoming_handler)
+                    .await
+                    .map_err(|e| {
+                        log::error!("TURN client error, {:?}", e);
+                        e
+                    })?;
             log::debug!("TURN allocation established");
 
             while let Some((peer, data)) = receiver.recv().await {

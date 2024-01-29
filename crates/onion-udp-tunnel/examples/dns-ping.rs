@@ -26,9 +26,9 @@
 
 use arti_client::{IntoTorAddr, TorClient, TorClientConfig};
 use onion_udp_tunnel::{
-    TrySendError, TurnAuth, TurnConfig, UdpTunnel, UdpTunnelData, UdpTunnelError, UdpTunnelInOut,
+    NonBlockingUdpDataHandler, TrySendError, TurnAuth, TurnConfig, UdpDataHandler, UdpTunnel,
+    UdpTunnelData, UdpTunnelError, UdpTunnelInOut,
 };
-use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
 
 #[tokio::main]
@@ -53,8 +53,8 @@ async fn main() -> Result<(), Error> {
         tor.isolated_client(),
         turn_config,
         UdpTunnelInOut {
-            incoming_data_sender: datagram_dump_channel(),
             outgoing_queue_depth: 16,
+            incoming_handler: DatagramDumper,
         },
     );
 
@@ -115,28 +115,27 @@ enum Error {
     UdpTunnel(#[from] UdpTunnelError),
 }
 
-fn datagram_dump_channel() -> mpsc::Sender<UdpTunnelData> {
-    let (sender, mut receiver) = mpsc::channel(32);
-    tokio::task::spawn(async move {
-        loop {
-            let msg: UdpTunnelData = receiver.recv().await.unwrap();
-            println!(
-                "UDP incoming: peer {:?} -> mapped {:?}, {:?}",
-                msg.peer_addr, msg.local_mapped_addr, msg.data
-            );
-        }
-    });
-    sender
+#[derive(Clone)]
+struct DatagramDumper;
+
+#[async_trait::async_trait]
+impl UdpDataHandler for DatagramDumper {
+    async fn send(&mut self, msg: UdpTunnelData) {
+        println!(
+            "UDP incoming: peer {:?} -> mapped {:?}, {:?}",
+            msg.peer_addr, msg.local_mapped_addr, msg.data
+        );
+    }
 }
 
-async fn send(tunnel: &mut UdpTunnel, msg: UdpTunnelData) {
+async fn send<H: UdpDataHandler + NonBlockingUdpDataHandler>(handler: &mut H, msg: UdpTunnelData) {
     println!(
         "UDP outgoing: mapped {:?} -> peer {:?}, {:?}",
         msg.local_mapped_addr, msg.peer_addr, msg.data
     );
-    // Exercising both try_send and send
-    match tunnel.try_send(msg) {
+    // Exercise both try_send and send
+    match handler.try_send(msg) {
         Ok(()) => (),
-        Err(TrySendError(msg)) => tunnel.send(msg).await,
+        Err(TrySendError(msg)) => handler.send(msg).await,
     }
 }
