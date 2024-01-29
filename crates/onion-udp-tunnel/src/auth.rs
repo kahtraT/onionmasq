@@ -21,14 +21,14 @@ pub enum TurnAuth {
     ///
     UsernamePassword(String, String),
 
-    /// Static long-term secret, for `--use-auth-secret` in coturn
+    /// Long-term secret, for `--use-auth-secret` in coturn
     ///
     /// This is also referred to as the "TURN REST API" style of auth, because
     /// it's intended for use cases where this secret is known to a trusted
     /// server but not to untrusted clients. The shared secret generates
     /// time-limited username/password pairs.
     ///
-    StaticSecret(String),
+    Secret(String),
 }
 
 impl TurnAuth {
@@ -39,7 +39,7 @@ impl TurnAuth {
             TurnAuth::UsernamePassword(username, password) => {
                 Ok((username.to_owned(), password.to_owned()))
             }
-            TurnAuth::StaticSecret(secret) => {
+            TurnAuth::Secret(secret) => {
                 // The timestamp is randomized somewhat, in order to avoid
                 // leaking the client's precise timestamp if we don't need to.
                 //
