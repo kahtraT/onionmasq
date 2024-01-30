@@ -113,8 +113,10 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
             // This is TURN ChannelData
             let padded_length_field =
                 (length_field + CHANNEL_DATA_ALIGN - 1) & !(CHANNEL_DATA_ALIGN - 1);
-            buffer.resize(padded_length_field, 0);
-            self.0.read_exact(&mut buffer).await?;
+            if padded_length_field > 0 {
+                buffer.resize(padded_length_field, 0);
+                self.0.read_exact(&mut buffer).await?;
+            }
             buffer.resize(length_field, 0);
             Ok(TurnMessageOwned::ChannelData(channel_num, buffer))
         } else {
