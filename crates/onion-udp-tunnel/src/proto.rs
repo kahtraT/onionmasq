@@ -5,7 +5,6 @@ use crate::error::UdpTunnelError;
 use futures_util::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use std::marker::Unpin;
 use std::net::SocketAddr;
-use stun::agent::TransactionId;
 use stun::attributes::{ATTR_NONCE, ATTR_REALM, ATTR_USERNAME};
 use stun::error_code::{ErrorCodeAttribute, CODE_UNAUTHORIZED};
 use stun::integrity::MessageIntegrity;
@@ -114,8 +113,10 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
             // This is TURN ChannelData
             let padded_length_field =
                 (length_field + CHANNEL_DATA_ALIGN - 1) & !(CHANNEL_DATA_ALIGN - 1);
-            buffer.resize(padded_length_field, 0);
-            self.0.read_exact(&mut buffer).await?;
+            if padded_length_field > 0 {
+                buffer.resize(padded_length_field, 0);
+                self.0.read_exact(&mut buffer).await?;
+            }
             buffer.resize(length_field, 0);
             Ok(TurnMessageOwned::ChannelData(channel_num, buffer))
         } else {
@@ -152,10 +153,12 @@ async fn transaction<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     reader: &mut TurnTcpRead<R>,
     msg: &Message,
 ) -> Result<Message, UdpTunnelError> {
+    log::trace!("STUN transaction -> {:?}", msg);
     writer.write_stun(msg).await?;
     loop {
         if let TurnMessageOwned::Stun(incoming) = reader.read().await? {
             if incoming.transaction_id == msg.transaction_id {
+                log::trace!("STUN transaction reply <- {:?}", incoming);
                 return Ok(incoming);
             }
         }
@@ -205,32 +208,29 @@ impl Setter for TurnSession {
     }
 }
 
-/// A reply message which may or may not still be pending
-pub(super) enum MaybePendingReply {
-    Arrived(Message),
-    Pending(TransactionId),
-}
-
 /// Issue a TURN "allocate" transaction
 ///
-/// Waits for a reply only when necessary.
-/// For an authenticated TURN server, this will need one full round-trip
-/// to retrieve the server's Nonce value.
+/// This does wait for at least one full round-trip, confirming that the
+/// allocation exists on the server before we allow normal use of the TURN
+/// client.
 ///
-/// Callers can avoid waiting for an additional round-trip if they are okay
-/// with assuming the allocation was successful and taking corrective action
-/// later if we get an error asynchronously.
+/// It would have been nice to avoid this delay and assume the allocation
+/// would exist on the server by the time it processes subsequent incoming
+/// messages. Unfortunately this doesn't work on the common `coturn` server
+/// implementation due to its internally asynchronous processing of allocations.
 ///
-/// Returns a MaybePendingReply with the result of the allocation,
-/// and an optional TurnSession. The session will be None if we never
-/// authenticated, otherwise it will be based on the attributes received with
-/// the CODE_UNAUTHORIZED error.
+/// It's better for application behavior if we delay the first outgoing packets
+/// until the Allocation is confirmed, rather than risking them being dropped
+/// by the remote server.
+///
+/// Returns the allocation reply as a `Message`, along with the auth session
+/// if one was necessary.
 ///
 pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     writer: &mut TurnTcpWrite<W>,
     reader: &mut TurnTcpRead<R>,
     auth: &TurnAuth,
-) -> Result<(MaybePendingReply, Option<TurnSession>), UdpTunnelError> {
+) -> Result<(Message, Option<TurnSession>), UdpTunnelError> {
     let proto_udp = RequestedTransport {
         protocol: PROTO_UDP,
     };
@@ -251,9 +251,9 @@ pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
         ..Default::default()
     };
 
-    if reply.transaction_id == message.transaction_id && reply.typ.class == CLASS_SUCCESS_RESPONSE {
+    if reply.typ.class == CLASS_SUCCESS_RESPONSE {
         // Succeeded without authentication
-        Ok((MaybePendingReply::Arrived(reply), None))
+        Ok((reply, None))
     } else if reply.transaction_id == message.transaction_id
         && reply.typ.class == CLASS_ERROR_RESPONSE
         && error_code.get_from(&reply).is_ok()
@@ -263,18 +263,17 @@ pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
         // Start an authenticated session using the provided nonce value
         let session = TurnSession::new(auth, &reply)?;
 
-        // Write the authenticated retry but don't wait for a round-trip.
+        // Authenticated retry
         message.new_transaction_id()?;
         session.add_to(&mut message)?;
-        writer.write_stun(&message).await?;
-        Ok((
-            MaybePendingReply::Pending(message.transaction_id),
-            Some(session),
-        ))
+        let reply = transaction(writer, reader, &message).await?;
+        if reply.typ.class == CLASS_SUCCESS_RESPONSE {
+            Ok((reply, Some(session)))
+        } else {
+            Err(unsuccessful_transaction_error(&reply))
+        }
     } else {
-        let err = unsuccessful_transaction_error(&reply);
-        log::warn!("Unexpected reply to first Authorize transaction, {:?}", err);
-        Err(err)
+        Err(unsuccessful_transaction_error(&reply))
     }
 }
 

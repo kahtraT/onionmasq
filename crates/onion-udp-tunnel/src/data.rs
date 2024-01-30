@@ -36,7 +36,7 @@ pub trait NonBlockingUdpDataHandler {
     fn try_send(&mut self, data: UdpTunnelData) -> Result<(), TrySendError>;
 }
 
-/// Input / Output linkage for a [`UdpTunnel`]
+/// Input / Output linkage for a [`crate::UdpTunnel`]
 ///
 /// This structure contains configuration specific to the input and output
 /// data path. Outgoing datagrams are internally buffered per-allocation,

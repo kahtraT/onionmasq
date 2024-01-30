@@ -27,6 +27,8 @@ pub(crate) type LockedDnsCookies = Arc<Mutex<DnsCookies>>;
 
 /// A mapping between dispensed fake IP addresses and hostnames.
 /// This mapping is specific to a given isolation key.
+/// For UDP tunneling we also need a map between fake IPs and real IPs.
+/// This map is generated as
 #[derive(Default)]
 struct IsolatedCookies {
     map_v4: BiMap<Ipv4Address, String>,

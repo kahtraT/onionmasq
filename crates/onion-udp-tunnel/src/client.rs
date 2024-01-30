@@ -4,19 +4,16 @@ use crate::auth::TurnAuth;
 use crate::data::{UdpDataHandler, UdpTunnelData};
 use crate::error::UdpTunnelError;
 use crate::proto::{
-    turn_allocate, turn_bind, turn_refresh, unsuccessful_transaction_error, MaybePendingReply,
-    TurnMessageOwned, TurnSession, TurnTcpRead, TurnTcpWrite,
+    turn_allocate, turn_bind, turn_refresh, unsuccessful_transaction_error, TurnMessageOwned,
+    TurnSession, TurnTcpRead, TurnTcpWrite,
 };
 use arti_client::{DataReader, DataStream, DataWriter};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
-use stun::agent::TransactionId;
 use stun::attributes::ATTR_NONCE;
-use stun::error_code::{ErrorCodeAttribute, CODE_BAD_REQUEST, CODE_STALE_NONCE};
-use stun::message::{
-    Getter, Message, CLASS_ERROR_RESPONSE, CLASS_SUCCESS_RESPONSE, METHOD_CHANNEL_BIND,
-};
+use stun::error_code::{ErrorCodeAttribute, CODE_STALE_NONCE};
+use stun::message::{Getter, Message, CLASS_ERROR_RESPONSE, CLASS_SUCCESS_RESPONSE};
 use stun::textattrs::{Nonce, TextAttribute};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -48,8 +45,6 @@ struct ChannelInfo {
 /// Infrequent signals to be sent from the reader task back to the TurnClient
 enum TurnReaderSignal {
     NonceChanged(Nonce),
-    AllocationReply(Message),
-    RefreshAllBindings,
 }
 
 /// Allocation timestamps used by the TURN-over-TCP client
@@ -80,8 +75,8 @@ impl AllocationTimers {
 ///
 pub(super) struct TurnClient {
     writer: TurnTcpWrite<DataWriter>,
-    allocation_timers: Option<AllocationTimers>,
-    allocation_reply: MaybePendingReply,
+    allocation_timers: AllocationTimers,
+    allocation_reply: Message,
     auth_session: Option<TurnSession>,
     signal_receiver: mpsc::Receiver<TurnReaderSignal>,
     channel_binding_sender: mpsc::Sender<(ChannelNumber, SocketAddr)>,
@@ -114,30 +109,12 @@ impl TurnClient {
         // and asks for an UDP port to be reserved on the relay.
         let (allocation_reply, auth_session) =
             turn_allocate(&mut writer, &mut reader, auth).await?;
+        if allocation_reply.typ.class != CLASS_SUCCESS_RESPONSE {
+            return Err(unsuccessful_transaction_error(&allocation_reply));
+        }
 
-        log::debug!(
-            "TURN client proceeding {} auth",
-            if auth_session.is_some() {
-                "with"
-            } else {
-                "without"
-            },
-        );
-
-        // Allocation refresh timers can remain unset until we receive a reply
-        let allocation_timers = match &allocation_reply {
-            MaybePendingReply::Pending(_) => None,
-            MaybePendingReply::Arrived(reply) => Some(AllocationTimers::from_allocation_reply(
-                Instant::now(),
-                reply,
-            )?),
-        };
-
-        // The reader task will save asynchronous replies that match this transaction
-        let allocation_transaction = match &allocation_reply {
-            MaybePendingReply::Pending(id) => Some(id.to_owned()),
-            MaybePendingReply::Arrived(_) => None,
-        };
+        let allocation_timers =
+            AllocationTimers::from_allocation_reply(Instant::now(), &allocation_reply)?;
 
         // Start the reader task which handles incoming data on this stream.
         //
@@ -152,13 +129,12 @@ impl TurnClient {
         Self::launch_reader_task(
             reader,
             mapped_address,
-            allocation_transaction,
             channel_binding_receiver,
             incoming_handler,
             signal_sender,
         );
 
-        Ok(Self {
+        let result = Self {
             writer,
             allocation_timers,
             allocation_reply,
@@ -167,7 +143,19 @@ impl TurnClient {
             channel_binding_sender,
             channels_by_addr: HashMap::new(),
             next_unused_channel: ChannelNumber(MIN_CHANNEL_NUMBER),
-        })
+        };
+
+        log::debug!(
+            "TURN Allocation {} auth, relayed address {:?}",
+            if result.auth_session.is_some() {
+                "with"
+            } else {
+                "without"
+            },
+            result.relayed_address()
+        );
+
+        Ok(result)
     }
 
     /// Send a datagram to an arbitrary peer address.
@@ -189,13 +177,11 @@ impl TurnClient {
         }
 
         // Act on allocation expiry or refresh timestamps as necessary
-        if let Some(timers) = &self.allocation_timers {
-            if now >= timers.expire_at_time {
-                return Err(UdpTunnelError::AllocationExpired);
-            }
-            if now >= timers.refresh_at_time {
-                self.refresh_allocation().await?;
-            }
+        if now >= self.allocation_timers.expire_at_time {
+            return Err(UdpTunnelError::AllocationExpired);
+        }
+        if now >= self.allocation_timers.refresh_at_time {
+            self.refresh_allocation().await?;
         }
 
         // Create and refresh channel bindings as needed
@@ -235,40 +221,6 @@ impl TurnClient {
                 self.begin_refresh_all(Instant::now());
                 Ok(())
             }
-
-            // We have a reply matching the Allocation transaction.
-            // Handle errors, and set the timers based on reported lifetime.
-            TurnReaderSignal::AllocationReply(reply) => {
-                // Store the reply first, and reference its new location
-                self.allocation_reply = MaybePendingReply::Arrived(reply);
-                if let MaybePendingReply::Arrived(reply) = &self.allocation_reply {
-                    if reply.typ.class == CLASS_SUCCESS_RESPONSE {
-                        // Success, set timers
-                        self.allocation_timers = Some(AllocationTimers::from_allocation_reply(
-                            Instant::now(),
-                            reply,
-                        )?);
-                        log::debug!(
-                            "TURN Allocation confirmed, relayed address {:?}",
-                            self.relayed_address()
-                        );
-                        Ok(())
-                    } else {
-                        // Async failure
-                        let err = unsuccessful_transaction_error(reply);
-                        log::warn!("TURN Allocation failed asynchronously, {:?}", err);
-                        Err(err)
-                    }
-                } else {
-                    unreachable!();
-                }
-            }
-
-            // Refresh bindings in response to an asynchronous binding failure
-            TurnReaderSignal::RefreshAllBindings => {
-                self.begin_refresh_bindings(Instant::now());
-                Ok(())
-            }
         }
     }
 
@@ -277,28 +229,20 @@ impl TurnClient {
     /// This will be the "externally" reachable address if the TURN server
     /// is not behind any additional layers of NAT.
     ///
-    /// Returns None prior to the receipt of a successful Allocation reply,
-    /// or if the allocation reply did not contain a relayed address.
+    /// Returns None if the allocation reply did not contain a relayed address.
     ///
     pub(super) fn relayed_address(&self) -> Option<SocketAddr> {
-        match &self.allocation_reply {
-            MaybePendingReply::Pending(_) => None,
-            MaybePendingReply::Arrived(reply) => {
-                let mut attr = RelayedAddress::default();
-                match attr.get_from(reply) {
-                    Err(_) => None,
-                    Ok(()) => Some(SocketAddr::new(attr.ip, attr.port)),
-                }
-            }
+        let mut attr = RelayedAddress::default();
+        match attr.get_from(&self.allocation_reply) {
+            Err(_) => None,
+            Ok(()) => Some(SocketAddr::new(attr.ip, attr.port)),
         }
     }
 
     /// Start trying to refresh the allocation and all bindings
     ///
     fn begin_refresh_all(&mut self, now: Instant) {
-        if let Some(timers) = &mut self.allocation_timers {
-            timers.refresh_at_time = now;
-        }
+        self.allocation_timers.refresh_at_time = now;
         self.begin_refresh_bindings(now);
     }
 
@@ -343,12 +287,8 @@ impl TurnClient {
     async fn refresh_allocation(&mut self) -> Result<(), UdpTunnelError> {
         log::debug!("refreshing allocation");
         turn_refresh(&mut self.writer, &self.auth_session).await?;
-        if let MaybePendingReply::Arrived(allocation_reply) = &self.allocation_reply {
-            self.allocation_timers = Some(AllocationTimers::from_allocation_reply(
-                Instant::now(),
-                allocation_reply,
-            )?);
-        }
+        self.allocation_timers =
+            AllocationTimers::from_allocation_reply(Instant::now(), &self.allocation_reply)?;
         Ok(())
     }
 
@@ -400,7 +340,6 @@ impl TurnClient {
     fn launch_reader_task<H: UdpDataHandler + Sync + Send + 'static>(
         mut reader: TurnTcpRead<DataReader>,
         mapped_address: SocketAddr,
-        allocation_transaction: Option<TransactionId>,
         mut channel_binding_receiver: mpsc::Receiver<(ChannelNumber, SocketAddr)>,
         incoming_handler: H,
         signal_sender: mpsc::Sender<TurnReaderSignal>,
@@ -444,14 +383,8 @@ impl TurnClient {
                             ..Default::default()
                         };
 
-                        if allocation_transaction == Some(message.transaction_id) {
-                            // It's an asynchronous reply to our Allocation transaction.
-                            let _ = signal_sender
-                                .send(TurnReaderSignal::AllocationReply(message))
-                                .await;
-                        } else if message.typ.class == CLASS_SUCCESS_RESPONSE {
-                            // All other types of successful transaction responses:
-                            // Assume these are fine; we don't track replies for all transactions
+                        if message.typ.class == CLASS_SUCCESS_RESPONSE {
+                            // Successful asynchronous transaction
                         } else if message.typ.class == CLASS_ERROR_RESPONSE
                             && error_code.get_from(&message).is_ok()
                             && error_code.code == CODE_STALE_NONCE
@@ -463,26 +396,6 @@ impl TurnClient {
                             let _ = signal_sender
                                 .send(TurnReaderSignal::NonceChanged(nonce))
                                 .await;
-                        } else if message.typ.class == CLASS_ERROR_RESPONSE
-                            && message.typ.method == METHOD_CHANNEL_BIND
-                            && error_code.get_from(&message).is_ok()
-                            && error_code.code == CODE_BAD_REQUEST
-                        {
-                            // It's a "bad request" in response to a channel binding.
-                            //
-                            // This can happen due to the asynchronous way we initialize allocations and bindings.
-                            // By queueing up the bindings and outgoing packets we wish to send even before the
-                            // server responds to the Allocate request, we save a costly round-trip during a critical
-                            // moment. This is always safe if requests are processed in-order, but even over TCP some
-                            // TURN servers will internally reorder requests.
-                            //
-                            // If we notice asynchronously that our binding has failed, send a TurnReaderSignal
-                            // to refresh all bindings.
-
-                            log::debug!("Asynchronous ChannelBind failure due to race, retrying");
-                            let _ = signal_sender
-                                .send(TurnReaderSignal::RefreshAllBindings)
-                                .await;
                         } else if message.typ.class == CLASS_ERROR_RESPONSE {
                             // Any other error should be an asynchronous response to some transaction
                             // we never explicitly waited for, like a binding or a refresh.
@@ -490,7 +403,7 @@ impl TurnClient {
                             unsuccessful_transaction_error(&message);
                         } else {
                             // Other unexpected messages. Could be a request going
-                            // the wrong directiom, or a data indication we didn't ask
+                            // the wrong direction, or a data indication we didn't ask
                             // for. In any case this means something is seriously wrong.
                             log::warn!("STUN message with unexpected class, {:?}", message);
                         }
