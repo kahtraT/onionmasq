@@ -525,7 +525,6 @@ where
                     Some(ParseResult::UdpData(udp_data)) => match &mut self.udp_tunnel {
                         None => Some(packet),
                         Some(udp_tunnel) => {
-                            println!("UDP out, {:?}", udp_data);
                             if udp_tunnel.try_send(udp_data).is_err() {
                                 warn!("Dropping UDP, tunnel outgoing buffer exhausted")
                             }
@@ -640,7 +639,7 @@ where
                             //    be suitable for Ethernet without additional work.
                             //    It's also missing IP fragmentation support.
 
-                            let checksum_caps = ChecksumCapabilities::ignored();
+                            let checksum_caps = ChecksumCapabilities::default();
                             let hop_limit = 64;
                             let udp_repr = UdpRepr {
                                 src_port: udp_data.peer_addr.port(),
@@ -777,7 +776,6 @@ struct IncomingUdpHandler {
 #[async_trait::async_trait]
 impl UdpDataHandler for IncomingUdpHandler {
     async fn send(&mut self, udp_data: UdpTunnelData) {
-        println!("UDP in, {:?}", udp_data);
         if self.sender.send(udp_data).await.is_ok() {
             self.poll_notify.notify_one();
         } else {
