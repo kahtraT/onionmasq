@@ -522,6 +522,7 @@ where
                         sockets.push((source, dest, socket));
                         Some(packet)
                     }
+                    #[cfg(feature = "udp-tunnel")]
                     Some(ParseResult::UdpData(udp_data)) => match &mut self.udp_tunnel {
                         None => Some(packet),
                         Some(udp_tunnel) => {

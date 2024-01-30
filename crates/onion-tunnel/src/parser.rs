@@ -1,5 +1,7 @@
 #[cfg(feature = "udp-tunnel")]
 use onion_udp_tunnel::UdpTunnelData;
+#[cfg(feature = "udp-tunnel")]
+use smoltcp::wire::UdpPacket;
 use smoltcp::wire::{
     IpAddress, IpEndpoint, Ipv6ExtHeader, Ipv6ExtHeaderRepr, Ipv6HopByHopHeader, Ipv6HopByHopRepr,
     Ipv6OptionFailureType, Ipv6OptionRepr, Ipv6Packet,
@@ -7,7 +9,7 @@ use smoltcp::wire::{
 use smoltcp::{
     socket::tcp::Socket as TcpSocket,
     socket::tcp::SocketBuffer as TcpSocketBuffer,
-    wire::{IpProtocol, Ipv4Packet, TcpPacket, UdpPacket},
+    wire::{IpProtocol, Ipv4Packet, TcpPacket},
 };
 #[cfg(feature = "udp-tunnel")]
 use std::net::SocketAddr;
@@ -100,6 +102,7 @@ impl Parser {
         None
     }
 
+    #[cfg(feature = "udp-tunnel")]
     fn handle_udp_packet(
         src_addr: IpAddress,
         dst_addr: IpAddress,
@@ -267,11 +270,12 @@ impl Parser {
             }
         };
         if let IpProtocol::Tcp = protocol {
-            Self::handle_tcp_packet(src, dst, payload)
-        } else if let IpProtocol::Udp = protocol {
-            Self::handle_udp_packet(src, dst, payload)
-        } else {
-            None
+            return Self::handle_tcp_packet(src, dst, payload);
         }
+        #[cfg(feature = "udp-tunnel")]
+        if let IpProtocol::Udp = protocol {
+            return Self::handle_udp_packet(src, dst, payload);
+        }
+        None
     }
 }
