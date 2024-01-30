@@ -44,18 +44,20 @@ where
     /// Inspect all unprocessed packets that have been queued up by the `VirtualDevice` since the
     /// last time this was called.
     ///
-    /// `inspector` will be called with each packet, and can take actions based on the packets.
+    /// `inspector` will be called with each packet.
+    /// It may return the packet unmodified, modified, or not at all.
     ///
     /// You MUST call `done_inspecting` (and then poll the smoltcp interface) in order to make
     /// progress when you're done acting on the packet contents.
     pub fn inspect_packets<F>(&mut self, mut inspector: F)
     where
-        F: FnMut(&Packet),
+        F: FnMut(Packet) -> Option<Packet>,
     {
         self.processed_usable = false;
         for pkt in self.unprocessed.drain(..) {
-            inspector(&pkt);
-            self.processed.push_back(pkt);
+            if let Some(pkt) = inspector(pkt) {
+                self.processed.push_back(pkt);
+            }
         }
     }
 
