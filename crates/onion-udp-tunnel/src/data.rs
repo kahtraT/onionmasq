@@ -44,7 +44,7 @@ pub trait NonBlockingUdpDataHandler {
 /// the provided delegate.
 ///
 #[derive(Clone)]
-pub struct UdpTunnelInOut<H: UdpDataHandler + Sync + Send + Clone> {
+pub struct UdpTunnelInOut<H: UdpDataHandler + Send + Clone> {
     pub outgoing_queue_depth: usize,
     pub incoming_handler: H,
 }

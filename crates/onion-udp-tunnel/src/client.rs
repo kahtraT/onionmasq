@@ -95,7 +95,7 @@ impl TurnClient {
     /// Early bindings may sometimes fail by racing with the completion of
     /// the allocation; in this event, bindings are automatically retried.
     ///
-    pub(super) async fn new<H: UdpDataHandler + Sync + Send + 'static>(
+    pub(super) async fn new<H: UdpDataHandler + Send + 'static>(
         stream: DataStream,
         auth: &TurnAuth,
         mapped_address: SocketAddr,
@@ -337,7 +337,7 @@ impl TurnClient {
     /// A channel receiver provides updates about channel number bindings.
     /// This receiver is drained just before decoding each received ChannelData message.
     ///
-    fn launch_reader_task<H: UdpDataHandler + Sync + Send + 'static>(
+    fn launch_reader_task<H: UdpDataHandler + Send + 'static>(
         mut reader: TurnTcpRead<DataReader>,
         mapped_address: SocketAddr,
         mut channel_binding_receiver: mpsc::Receiver<(ChannelNumber, SocketAddr)>,

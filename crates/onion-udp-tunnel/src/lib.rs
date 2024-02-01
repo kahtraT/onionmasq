@@ -40,7 +40,7 @@ pub struct TurnConfig {
 /// handler. The handler should return as soon as possible, but it may
 /// block if a queue is full.
 ///
-pub struct UdpTunnel<R: Runtime, H: UdpDataHandler + Sync + Send + Clone> {
+pub struct UdpTunnel<R: Runtime, H: UdpDataHandler + Send + Clone> {
     tor: TorClient<R>,
     turn_config: Arc<TurnConfig>,
     in_out: UdpTunnelInOut<H>,
@@ -48,7 +48,7 @@ pub struct UdpTunnel<R: Runtime, H: UdpDataHandler + Sync + Send + Clone> {
 }
 
 #[async_trait::async_trait]
-impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> UdpDataHandler
+impl<R: Runtime, H: UdpDataHandler + Send + Clone + 'static> UdpDataHandler
     for UdpTunnel<R, H>
 {
     /// Dispatch a new outgoing UDP datagram
@@ -72,7 +72,7 @@ impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> UdpDataHandl
     }
 }
 
-impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> NonBlockingUdpDataHandler
+impl<R: Runtime, H: UdpDataHandler + Send + Clone + 'static> NonBlockingUdpDataHandler
     for UdpTunnel<R, H>
 {
     /// Try to dispatch an outgoing UDP datagram, but don't wait for buffer space
@@ -111,7 +111,7 @@ impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> NonBlockingU
     }
 }
 
-impl<R: Runtime, H: UdpDataHandler + Sync + Send + Clone + 'static> UdpTunnel<R, H> {
+impl<R: Runtime, H: UdpDataHandler + Send + Clone + 'static> UdpTunnel<R, H> {
     /// Initialize a new tunnel using a specific Tor client
     ///
     /// Requires a [`TorClient`], a [`TurnConfig`], and [`UdpTunnelInOut`].
