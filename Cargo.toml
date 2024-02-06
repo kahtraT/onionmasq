@@ -7,9 +7,9 @@ members = [
     "crates/simple-proc-net",
     "crates/onionmasq",
     "crates/onion-tunnel",
-    "crates/onion-udp-tunnel",
     "crates/onionmasq-mobile",
     "crates/onionmasq-apple",
+    "crates/turn-tcp-client",
 ]
 
 [profile.release]

@@ -23,9 +23,9 @@ use tracing::{debug, trace};
 // Re-export Arti types used in the configuration
 pub use arti_client::{IntoTorAddr, TorAddr, TorAddrError};
 
-// Re-export onion-udp-tunnel configuration types
+// Re-export UDP configuration types
 #[cfg(feature = "udp-tunnel")]
-pub use onion_udp_tunnel::{TurnAuth, TurnConfig};
+pub use turn_tcp_client::auth::TurnAuth;
 
 /// Configuration for an `OnionTunnel`.
 ///
@@ -65,7 +65,7 @@ pub struct TunnelConfig {
     /// UDP tunnels will be created on demand if possible.
     /// If None, UDP packets will not be tunneled.
     #[cfg(feature = "udp-tunnel")]
-    pub udp_turn: Option<onion_udp_tunnel::TurnConfig>,
+    pub udp_turn: Option<TurnConfig>,
 }
 
 impl TunnelConfig {
@@ -154,4 +154,12 @@ impl TunnelConfig {
 
         builder.build().map_err(TunnelError::ArtiConfig)
     }
+}
+
+/// TURN server configuration, for UDP tunneling.
+#[cfg(feature = "udp-tunnel")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct TurnConfig {
+    pub tor_addr: TorAddr,
+    pub auth: TurnAuth,
 }

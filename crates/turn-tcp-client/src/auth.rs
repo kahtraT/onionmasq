@@ -1,8 +1,14 @@
 //! Additional TURN authentication support
 
-use crate::error::UdpTunnelError;
+use crate::error::Error;
 use rand::Rng;
 use std::time::Duration;
+use stun::{
+    attributes::{ATTR_NONCE, ATTR_REALM, ATTR_USERNAME},
+    integrity::MessageIntegrity,
+    message::{Message, Setter},
+    textattrs::{Nonce, Realm, Username},
+};
 
 /// TURN authentication methods
 #[derive(Clone, Debug, PartialEq)]
@@ -33,9 +39,9 @@ pub enum TurnAuth {
 
 impl TurnAuth {
     /// Generate a specific username and password
-    pub(crate) fn generate_credentials(&self) -> Result<(String, String), UdpTunnelError> {
+    pub fn generate_credentials(&self) -> Result<(String, String), Error> {
         match self {
-            TurnAuth::None => Err(UdpTunnelError::AuthRequired),
+            TurnAuth::None => Err(Error::AuthRequired),
             TurnAuth::UsernamePassword(username, password) => {
                 Ok((username.to_owned(), password.to_owned()))
             }
@@ -55,5 +61,48 @@ impl TurnAuth {
                 )?)
             }
         }
+    }
+}
+
+/// State for an authenticated TURN session
+pub struct TurnSession {
+    pub nonce: Nonce,
+    pub realm: Realm,
+    pub username: Username,
+    pub password: String,
+}
+
+impl TurnSession {
+    /// Construct a TurnSession from a TurnAuth and a Message
+    pub fn new(auth: &TurnAuth, message: &Message) -> Result<Self, Error> {
+        let (username, password) = auth.generate_credentials()?;
+        let username = Username::new(ATTR_USERNAME, username);
+        let nonce = Nonce::get_from_as(message, ATTR_NONCE)?;
+        let realm = Realm::get_from_as(message, ATTR_REALM)?;
+        Ok(TurnSession {
+            username,
+            password,
+            realm,
+            nonce,
+        })
+    }
+
+    /// Generate a MessageIntegrity for this session
+    pub fn message_integrity(&self) -> MessageIntegrity {
+        MessageIntegrity::new_long_term_integrity(
+            self.username.text.clone(),
+            self.realm.text.clone(),
+            self.password.clone(),
+        )
+    }
+}
+
+impl Setter for TurnSession {
+    fn add_to(&self, message: &mut Message) -> Result<(), stun::Error> {
+        self.username.add_to(message)?;
+        self.realm.add_to(message)?;
+        self.nonce.add_to(message)?;
+        self.message_integrity().add_to(message)?;
+        Ok(())
     }
 }

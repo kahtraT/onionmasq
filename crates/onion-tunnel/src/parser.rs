@@ -1,6 +1,4 @@
 #[cfg(feature = "udp-tunnel")]
-use onion_udp_tunnel::UdpTunnelData;
-#[cfg(feature = "udp-tunnel")]
 use smoltcp::wire::UdpPacket;
 use smoltcp::wire::{
     IpAddress, IpEndpoint, Ipv6ExtHeader, Ipv6ExtHeaderRepr, Ipv6HopByHopHeader, Ipv6HopByHopRepr,
@@ -24,7 +22,7 @@ pub enum ParseResult {
         socket: TcpSocket<'static>,
     },
     #[cfg(feature = "udp-tunnel")]
-    UdpData(onion_udp_tunnel::UdpTunnelData),
+    UdpData(crate::udp_tunnel::UdpData),
 }
 
 pub struct Parser {}
@@ -141,17 +139,16 @@ impl Parser {
 
                     if dst_is_global && udp_packet.src_port() != 0 && udp_packet.dst_port() != 0 {
                         // Convert smoltcp to std data types here
-                        let local_mapped_addr =
-                            SocketAddr::new(src_addr.into(), udp_packet.src_port());
-                        let peer_addr = SocketAddr::new(dst_addr.into(), udp_packet.dst_port());
+                        let source = SocketAddr::new(src_addr.into(), udp_packet.src_port());
+                        let dest = SocketAddr::new(dst_addr.into(), udp_packet.dst_port());
 
                         // The UDP tunnel needs an owned Vec for the data,
                         // which it will internally queue for some time. Without
                         // a reference counted input buffer, this is the point
                         // where we get stuck making a copy of the datagram.
-                        return Some(ParseResult::UdpData(UdpTunnelData {
-                            local_mapped_addr,
-                            peer_addr,
+                        return Some(ParseResult::UdpData(crate::udp_tunnel::UdpData {
+                            source,
+                            dest,
                             data: udp_packet.payload().to_vec(),
                         }));
                     }

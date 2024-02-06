@@ -13,6 +13,8 @@ mod runtime;
 pub mod scaffolding;
 mod socket;
 mod tuntap;
+#[cfg(feature = "udp-tunnel")]
+mod udp_tunnel;
 
 use arti_client::status::BootstrapEvents;
 pub use arti_client::status::BootstrapStatus;
@@ -46,6 +48,8 @@ use crate::isolation::OnionIsolationKey;
 use crate::parser::ParseResult;
 use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
+#[cfg(feature = "udp-tunnel")]
+use crate::udp_tunnel::{UdpData, UdpTunnel};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
@@ -72,14 +76,6 @@ use tokio::task::JoinHandle;
 use tor_geoip::HasCountryCode;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
-
-/// Maximum number of datagrams to queue
-///
-/// This is applied per-allocation for outgoing datagrams, and globally for
-/// the entire tunnel in the receive direction.
-///
-#[cfg(feature = "udp-tunnel")]
-const UDP_QUEUE_DEPTH: usize = 256;
 
 /// The type of the device smoltcp uses to send and receive packets.
 ///
@@ -144,10 +140,10 @@ where
     app_epochs: HashMap<u64, u16>,
     /// Optional UDP tunnel
     #[cfg(feature = "udp-tunnel")]
-    udp_tunnel: Option<UdpTunnel<OnionTunnelArtiRuntime<S>, IncomingUdpHandler>>,
+    udp_tunnel: Option<UdpTunnel>,
     /// Receive channel for the UDP tunnel
     #[cfg(feature = "udp-tunnel")]
-    incoming_udp_receiver: Option<mpsc::Receiver<UdpTunnelData>>,
+    incoming_udp_receiver: Option<mpsc::Receiver<UdpData>>,
 }
 
 impl<S> OnionTunnel<S, AsyncTunTapInterface>
@@ -258,19 +254,12 @@ where
 
         // Optional UDP tunnel and its incoming datagram path
         #[cfg(feature = "udp-tunnel")]
-        let (incoming_udp_receiver, udp_tunnel) = match config.udp_turn {
+        let (udp_tunnel, incoming_udp_receiver) = match config.udp_turn {
             None => (None, None),
-            Some(turn_config) => {
-                let (sender, receiver) = mpsc::channel(UDP_QUEUE_DEPTH);
-                let in_out = UdpTunnelInOut {
-                    outgoing_queue_depth: UDP_QUEUE_DEPTH,
-                    incoming_handler: IncomingUdpHandler {
-                        poll_notify: poll_notify.clone(),
-                        sender,
-                    },
-                };
-                let tunnel = UdpTunnel::new(arti.clone(), turn_config, in_out);
-                (Some(receiver), Some(tunnel))
+            Some(config) => {
+                let (udp_tunnel, incoming_udp_receiver) =
+                    UdpTunnel::new(Arc::new(config), poll_notify.clone());
+                (Some(udp_tunnel), Some(incoming_udp_receiver))
             }
         };
 
@@ -458,9 +447,7 @@ where
                     Some(ParseResult::UdpData(udp_data)) => match &mut self.udp_tunnel {
                         None => Some(packet),
                         Some(udp_tunnel) => {
-                            if udp_tunnel.try_send(udp_data).is_err() {
-                                warn!("Dropping UDP, tunnel outgoing buffer exhausted")
-                            }
+                            udp_tunnel.try_send(&self.arti, udp_data);
                             // Tunneled UDP packets are omitted from smoltcp's
                             // inputs. It will otherwise send ICMP errors in
                             // response to datagrams without a matching socket.
@@ -575,12 +562,12 @@ where
                             let checksum_caps = ChecksumCapabilities::default();
                             let hop_limit = 64;
                             let udp_repr = UdpRepr {
-                                src_port: udp_data.peer_addr.port(),
-                                dst_port: udp_data.local_mapped_addr.port(),
+                                src_port: udp_data.source.port(),
+                                dst_port: udp_data.dest.port(),
                             };
                             let ip_repr = IpRepr::new(
-                                udp_data.peer_addr.ip().into(),
-                                udp_data.local_mapped_addr.ip().into(),
+                                udp_data.source.ip().into(),
+                                udp_data.dest.ip().into(),
                                 IpProtocol::Udp,
                                 udp_repr.header_len() + udp_data.data.len(),
                                 hop_limit,
@@ -689,30 +676,6 @@ where
         }
         for (_, task) in self.proxy_handles.drain() {
             task.handle.abort()
-        }
-    }
-}
-
-/// Delegate for handling incoming tunneled UDP datagrams
-///
-/// Datagrams are sent by writing to a [`mpsc::Sender`] and subsequently
-/// waking up the polling task via [`poll_notify`].
-///
-#[cfg(feature = "udp-tunnel")]
-#[derive(Clone)]
-struct IncomingUdpHandler {
-    poll_notify: Arc<Notify>,
-    sender: mpsc::Sender<UdpTunnelData>,
-}
-
-#[cfg(feature = "udp-tunnel")]
-#[async_trait::async_trait]
-impl UdpDataHandler for IncomingUdpHandler {
-    async fn send(&mut self, udp_data: UdpTunnelData) {
-        if self.sender.send(udp_data).await.is_ok() {
-            self.poll_notify.notify_one();
-        } else {
-            warn!("Dropping UDP, tunnel incoming buffer exhausted")
         }
     }
 }

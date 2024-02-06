@@ -1,18 +1,16 @@
 //! Additional protocol support for TURN-over-TCP
 
-use crate::auth::TurnAuth;
-use crate::error::UdpTunnelError;
-use futures_util::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use std::marker::Unpin;
+use crate::auth::{TurnAuth, TurnSession};
+use crate::error::Error;
+use futures::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use std::net::SocketAddr;
-use stun::attributes::{ATTR_NONCE, ATTR_REALM, ATTR_USERNAME};
+use stun::attributes::ATTR_NONCE;
 use stun::error_code::{ErrorCodeAttribute, CODE_UNAUTHORIZED};
-use stun::integrity::MessageIntegrity;
 use stun::message::{
     Getter, Message, MessageType, Setter, CLASS_ERROR_RESPONSE, CLASS_REQUEST,
     CLASS_SUCCESS_RESPONSE, METHOD_CHANNEL_BIND,
 };
-use stun::textattrs::{Nonce, Realm, TextAttribute, Username};
+use stun::textattrs::TextAttribute;
 use turn::proto::channum::ChannelNumber;
 use turn::proto::peeraddr::PeerAddress;
 use turn::proto::reqtrans::RequestedTransport;
@@ -24,25 +22,25 @@ use turn::proto::PROTO_UDP;
 /// by the `stun` crate. ChannelData are stored with their datagram contents
 /// in a separate Vec from the associated header data, so the datagram may be
 /// routed by upper layers without additional copies made.
-pub(super) enum TurnMessageOwned {
+pub enum TurnMessageOwned {
     Stun(Message),
     ChannelData(ChannelNumber, Vec<u8>),
 }
 
-pub(crate) const CHANNEL_DATA_HEADER_SIZE: usize = 4;
+const CHANNEL_DATA_HEADER_SIZE: usize = 4;
 const CHANNEL_DATA_ALIGN: usize = 4;
 
 /// Writer for TURN-over-TCP protocol, implemented over any `AsyncWrite`
-pub(super) struct TurnTcpWrite<T>(T);
+pub struct TurnTcpWrite<T>(T);
 
 impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
     /// Wrap an [`AsyncWrite`] in a layer which can write only properly-framed TURN messages
-    pub(super) fn new(inner: T) -> Self {
+    pub fn new(inner: T) -> Self {
         Self(inner)
     }
 
     /// Send and flush one STUN message
-    pub(super) async fn write_stun(&mut self, msg: &Message) -> Result<(), UdpTunnelError> {
+    pub async fn write_stun(&mut self, msg: &Message) -> Result<(), Error> {
         log::trace!("Outgoing STUN message, {:?}", msg);
         self.0.write_all(&msg.raw).await?;
         self.0.flush().await?;
@@ -50,15 +48,12 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
     }
 
     /// Send ChannelData
-    pub(super) async fn write_channel_data(
+    pub async fn write_channel_data(
         &mut self,
         number: ChannelNumber,
         data: &[u8],
-    ) -> Result<(), UdpTunnelError> {
-        let data_len: u16 = data
-            .len()
-            .try_into()
-            .map_err(|_| UdpTunnelError::DatagramTooLarge)?;
+    ) -> Result<(), Error> {
+        let data_len: u16 = data.len().try_into().map_err(|_| Error::DatagramTooLarge)?;
         self.0.write_all(&number.0.to_be_bytes()).await?;
         self.0.write_all(&data_len.to_be_bytes()).await?;
         self.0.write_all(data).await?;
@@ -68,10 +63,7 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
     }
 
     /// Write up to 3 zero bytes to bring a `ChannelData` message to the next alignment boundary
-    async fn write_padding_for_channel_data(
-        &mut self,
-        data_len: u16,
-    ) -> Result<(), UdpTunnelError> {
+    async fn write_padding_for_channel_data(&mut self, data_len: u16) -> Result<(), Error> {
         let misalignment = (data_len as usize) % CHANNEL_DATA_ALIGN;
         if misalignment != 0 {
             self.0
@@ -83,7 +75,7 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
 }
 
 /// Reader for TURN-over-TCP, implemented over any `AsyncRead`
-pub(super) struct TurnTcpRead<T>(T);
+pub struct TurnTcpRead<T>(T);
 
 impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
     /// Wrap an [`AsyncRead`] in a layer which can only reads properly-framed TURN messages
@@ -92,7 +84,7 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
     /// to make small reads that need no additional copying rather than making larger
     /// reads and then copying out portions as needed.
     ///
-    pub(super) fn new(inner: T) -> Self {
+    pub fn new(inner: T) -> Self {
         Self(inner)
     }
 
@@ -101,7 +93,7 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
     /// This examines the first 4 bytes to discern between a STUN message
     /// and a TURN ChannelData message. Allocates at most slightly over 64kB.
     ///
-    pub(super) async fn read(&mut self) -> Result<TurnMessageOwned, UdpTunnelError> {
+    pub async fn read(&mut self) -> Result<TurnMessageOwned, Error> {
         let mut header = [0u8; CHANNEL_DATA_HEADER_SIZE];
         self.0.read_exact(&mut header).await?;
 
@@ -136,23 +128,20 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
     }
 }
 
-/// Issue an arbitrary STUN transaction
+/// Wait for a single STUN transaction to finish
 ///
-/// In this module we don't have a need to dispatch arbitrary transaction
-/// responses at arbitrary times, we only need to use transactions during
-/// initialization.
+/// This is for cases where we are issuing one transaction per connection,
+/// without any other overlapping traffic. Intended for connection setup.
 ///
-/// This transaction implementation requires a mutable reference for both
-/// the TurnTcpRead and TurnTcpWrite for the duration of the transation.
+/// Requires a mutable reference for both the TurnTcpRead and TurnTcpWrite
+/// for the duration of the transation. Waits until a matching reply arrives
+/// or an I/O error occurs. Unexpected incoming datagrams are ignored.
 ///
-/// Waits until a matching reply arrives or an I/O error occurs.
-/// Unexpected incoming datagrams are ignored.
-///
-async fn transaction<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
+pub async fn transaction<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     writer: &mut TurnTcpWrite<W>,
     reader: &mut TurnTcpRead<R>,
     msg: &Message,
-) -> Result<Message, UdpTunnelError> {
+) -> Result<Message, Error> {
     log::trace!("STUN transaction -> {:?}", msg);
     writer.write_stun(msg).await?;
     loop {
@@ -165,50 +154,7 @@ async fn transaction<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     }
 }
 
-/// State for an authenticated STUN/TURN session
-pub(super) struct TurnSession {
-    pub(super) nonce: Nonce,
-    pub(super) realm: Realm,
-    pub(super) username: Username,
-    pub(super) password: String,
-}
-
-impl TurnSession {
-    /// Construct a TurnSession from a TurnAuth and a Message
-    fn new(auth: &TurnAuth, message: &Message) -> Result<Self, UdpTunnelError> {
-        let (username, password) = auth.generate_credentials()?;
-        let username = Username::new(ATTR_USERNAME, username);
-        let nonce = Nonce::get_from_as(message, ATTR_NONCE)?;
-        let realm = Realm::get_from_as(message, ATTR_REALM)?;
-        Ok(TurnSession {
-            username,
-            password,
-            realm,
-            nonce,
-        })
-    }
-
-    /// Generate a MessageIntegrity for this session
-    fn message_integrity(&self) -> MessageIntegrity {
-        MessageIntegrity::new_long_term_integrity(
-            self.username.text.clone(),
-            self.realm.text.clone(),
-            self.password.clone(),
-        )
-    }
-}
-
-impl Setter for TurnSession {
-    fn add_to(&self, message: &mut Message) -> Result<(), stun::Error> {
-        self.username.add_to(message)?;
-        self.realm.add_to(message)?;
-        self.nonce.add_to(message)?;
-        self.message_integrity().add_to(message)?;
-        Ok(())
-    }
-}
-
-/// Issue a TURN "allocate" transaction
+/// Issue a TURN "allocate" transaction, optionally with authentication
 ///
 /// This does wait for at least one full round-trip, confirming that the
 /// allocation exists on the server before we allow normal use of the TURN
@@ -226,11 +172,11 @@ impl Setter for TurnSession {
 /// Returns the allocation reply as a `Message`, along with the auth session
 /// if one was necessary.
 ///
-pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
+pub async fn allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     writer: &mut TurnTcpWrite<W>,
     reader: &mut TurnTcpRead<R>,
     auth: &TurnAuth,
-) -> Result<(Message, Option<TurnSession>), UdpTunnelError> {
+) -> Result<(Message, Option<TurnSession>), Error> {
     let proto_udp = RequestedTransport {
         protocol: PROTO_UDP,
     };
@@ -281,10 +227,10 @@ pub(super) async fn turn_allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
 ///
 /// This does not wait for a reply.
 ///
-pub(super) async fn turn_refresh<W: AsyncWrite + Unpin>(
+pub async fn refresh<W: AsyncWrite + Unpin>(
     writer: &mut TurnTcpWrite<W>,
     session: &Option<TurnSession>,
-) -> Result<(), UdpTunnelError> {
+) -> Result<(), Error> {
     let mut message = Message::new();
     message.new_transaction_id()?;
     message.set_type(turn::proto::refresh_request());
@@ -301,12 +247,12 @@ pub(super) async fn turn_refresh<W: AsyncWrite + Unpin>(
 /// This does not wait for a reply. We assume the binding is usable immediately,
 /// since TURN-over-TCP will not experience reordered or dropped messages.
 ///
-pub(super) async fn turn_bind<W: AsyncWrite + Unpin>(
+pub async fn bind<W: AsyncWrite + Unpin>(
     writer: &mut TurnTcpWrite<W>,
     session: &Option<TurnSession>,
     channel: ChannelNumber,
     peer: SocketAddr,
-) -> Result<(), UdpTunnelError> {
+) -> Result<(), Error> {
     let mut message = Message::new();
     let peer = PeerAddress {
         ip: peer.ip(),
@@ -324,9 +270,12 @@ pub(super) async fn turn_bind<W: AsyncWrite + Unpin>(
     Ok(())
 }
 
-/// Return a UdpTunnelError for any unexpected or failed STUN reply Message
+/// Return an [`Error`] for any unexpected or failed STUN reply [`Message`]
 ///
-pub(super) fn unsuccessful_transaction_error(reply: &Message) -> UdpTunnelError {
+/// This is used internally by [`transaction`], and callers may want the
+/// same behavior when processing asynchronous error replies.
+///
+pub fn unsuccessful_transaction_error(reply: &Message) -> Error {
     let mut error_code = ErrorCodeAttribute::default();
     if error_code.get_from(reply).is_ok() {
         log::warn!(
@@ -336,5 +285,5 @@ pub(super) fn unsuccessful_transaction_error(reply: &Message) -> UdpTunnelError 
         );
     }
     log::trace!("Raw reply to unsuccessful transaction: {:?}", reply);
-    UdpTunnelError::UnsuccessfulStunTransaction
+    Error::UnsuccessfulStunTransaction
 }
