@@ -16,8 +16,13 @@ use crate::{
     TunnelScaffolding,
 };
 use arti_client::{config::BoolOrAuto, DataReader, StreamPrefs, TorClient};
+use smoltcp::wire::IpEndpoint;
 use std::{
-    collections::HashMap, hash::Hash, hash::Hasher, net::SocketAddr, sync::Arc, time::Instant,
+    collections::HashMap,
+    hash::{Hash, Hasher},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    sync::Arc,
+    time::Instant,
 };
 use tokio::{
     sync::{mpsc, Notify},
@@ -509,17 +514,34 @@ impl UdpTunnel {
         data: UdpData,
     ) {
         tracing::trace!("Trying to send UDP datagram, {:?}", data);
-
-        let app_id = match scaffolding.isolate(data.source.into(), data.dest.into(), 17) {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::error!(
+        let proto_udp = 17;
+        let app_id = match scaffolding.isolate(data.source.into(), data.dest.into(), proto_udp) {
+            Ok(v) if v != 0 => v,
+            _ => {
+                // Try the search again using an unset destination
+                // TODO: The scaffolding API could better account for un-connected sockets
+                let unspecified = match data.source.ip() {
+                    IpAddr::V4(_) => IpEndpoint::new(Ipv4Addr::UNSPECIFIED.into(), 0),
+                    IpAddr::V6(_) => IpEndpoint::new(Ipv6Addr::UNSPECIFIED.into(), 0),
+                };
+                match scaffolding.isolate(data.source.into(), unspecified.into(), proto_udp) {
+                    Ok(v) => {
+                        if v != 0 {
+                            tracing::warn!("Scaffolding finds UDP isolation from {:?} to {:?} only when retrying search with unspecified destination",
+                                data.source, data.dest);
+                        }
+                        v
+                    }
+                    Err(e) => {
+                        tracing::error!(
                     "Dropping UDP from {:?} to {:?}, unable to determine app isolation ID, {:?}",
                     data.source,
                     data.dest,
                     e
                 );
-                return;
+                        return;
+                    }
+                }
             }
         };
         let country_code = scaffolding.locate(data.source.into(), data.dest.into(), app_id);
