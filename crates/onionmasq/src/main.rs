@@ -1,7 +1,7 @@
 use anyhow::Context;
 use clap::{Arg, Command};
 use log::{info, trace, warn};
-use onion_tunnel::config::{IntoTorAddr, TunnelConfig, TurnAuth, TurnConfig};
+use onion_tunnel::config::{TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
 use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
@@ -207,15 +207,14 @@ async fn main() -> anyhow::Result<()> {
     let mut tunnel_config: TunnelConfig = Default::default();
     tunnel_config.udp_turn = match matches.get_one::<String>("turn-server") {
         None => None,
-        Some(server) => Some(TurnConfig {
-            tor_addr: server
-                .into_tor_addr()
-                .context("TURN server isn't a valid Tor address")?,
-            auth: match matches.get_one::<String>("turn-secret") {
-                None => TurnAuth::None,
-                Some(secret) => TurnAuth::Secret(secret.to_owned()),
-            },
-        }),
+        Some(server) => {
+            let mut config =
+                TurnConfig::new(server).context("TURN server isn't a valid Tor address")?;
+            if let Some(secret) = matches.get_one::<String>("turn-secret") {
+                config.auth = TurnAuth::Secret(secret.to_owned());
+            }
+            Some(config)
+        }
     };
 
     FmtSubscriber::builder().with_env_filter(filter).init();

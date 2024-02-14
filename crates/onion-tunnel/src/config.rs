@@ -23,6 +23,9 @@ use tracing::{debug, trace};
 // Re-export Arti types used in the configuration
 pub use arti_client::{IntoTorAddr, TorAddr, TorAddrError};
 
+// Default port number for TURN servers
+pub const DEFAULT_TURN_PORT: u16 = turn_tcp_client::DEFAULT_PORT;
+
 // Re-export UDP configuration types
 #[cfg(feature = "udp-tunnel")]
 pub use turn_tcp_client::auth::TurnAuth;
@@ -162,4 +165,23 @@ impl TunnelConfig {
 pub struct TurnConfig {
     pub tor_addr: TorAddr,
     pub auth: TurnAuth,
+}
+
+#[cfg(feature = "udp-tunnel")]
+impl TurnConfig {
+    /// Create a new default TURN configuration with the given server string
+    ///
+    /// The address will be converted to a [`TorAddr`], using a default port
+    /// number if none was explicitly given.
+    ///
+    pub fn new(addr: &str) -> Result<Self, TorAddrError> {
+        Ok(Self {
+            tor_addr: match addr.into_tor_addr() {
+                Ok(tor_addr) => tor_addr,
+                Err(TorAddrError::NoPort) => (addr, DEFAULT_TURN_PORT).into_tor_addr()?,
+                Err(e) => return Err(e),
+            },
+            auth: TurnAuth::None,
+        })
+    }
 }

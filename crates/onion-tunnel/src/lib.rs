@@ -135,8 +135,6 @@ where
     global_epoch: u16,
     /// A map of isolation keys to their individual 'app epoch', which works like the global one
     /// except per-app. This is only touched when we actually increment the epoch, to save space.
-    ///
-    /// NOTE(eta): This should be incremented with wrapping logic, to prevent panic on overflow.
     app_epochs: HashMap<u64, u16>,
     /// Optional UDP tunnel
     #[cfg(feature = "udp-tunnel")]
@@ -255,10 +253,16 @@ where
         // Optional UDP tunnel and its incoming datagram path
         #[cfg(feature = "udp-tunnel")]
         let (udp_tunnel, incoming_udp_receiver) = match config.udp_turn {
-            None => (None, None),
+            None => {
+                tracing::info!(
+                    "UDP support is available in this build, but no TURN server was configured"
+                );
+                (None, None)
+            }
             Some(config) => {
                 let (udp_tunnel, incoming_udp_receiver) =
                     UdpTunnel::new(Arc::new(config), poll_notify.clone());
+                tracing::info!("UDP tunneling enabled using TURN");
                 (Some(udp_tunnel), Some(incoming_udp_receiver))
             }
         };
@@ -374,6 +378,10 @@ where
             TunnelCommand::RefreshCircuits => {
                 trace!("Refreshing circuits.");
                 self.global_epoch = self.global_epoch.wrapping_add(1);
+                #[cfg(feature = "udp-tunnel")]
+                if let Some(udp_tunnel) = &mut self.udp_tunnel {
+                    udp_tunnel.remove_all_allocations();
+                }
                 #[allow(clippy::unwrap_used)]
                 for (_, s) in self.socket_set.lock().unwrap().iter_mut() {
                     if let Socket::Tcp(s) = s {
@@ -385,6 +393,10 @@ where
                 trace!("Refreshing circuits for app {isolation_key}.");
                 let entry = self.app_epochs.entry(isolation_key).or_insert(0);
                 *entry = entry.wrapping_add(1);
+                #[cfg(feature = "udp-tunnel")]
+                if let Some(udp_tunnel) = &mut self.udp_tunnel {
+                    udp_tunnel.remove_allocations_for_app_id(isolation_key);
+                }
                 #[allow(clippy::unwrap_used)]
                 for (h, s) in self.socket_set.lock().unwrap().iter_mut() {
                     if let Some(info) = self.proxy_handles.get(&h) {
@@ -447,7 +459,14 @@ where
                     Some(ParseResult::UdpData(udp_data)) => match &mut self.udp_tunnel {
                         None => Some(packet),
                         Some(udp_tunnel) => {
-                            udp_tunnel.try_send(&self.arti, udp_data);
+                            udp_tunnel.try_send(
+                                &self.arti,
+                                &self.scaffolding,
+                                &self.app_epochs,
+                                self.global_epoch,
+                                self.dns_cookies.as_ref().unwrap(),
+                                udp_data,
+                            );
                             // Tunneled UDP packets are omitted from smoltcp's
                             // inputs. It will otherwise send ICMP errors in
                             // response to datagrams without a matching socket.

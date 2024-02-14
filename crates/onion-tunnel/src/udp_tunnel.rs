@@ -7,13 +7,23 @@
 //! receiving tunneled datagrams.
 //!
 
-use crate::config::TurnConfig;
-use arti_client::{DataReader, TorClient};
-use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Instant};
+use crate::{
+    accounting::BandwidthCounter,
+    config::TurnConfig,
+    dns::LockedDnsCookies,
+    isolation::OnionIsolationKey,
+    scaffolding::{ConnectionDetails, FailedConnectionDetails},
+    TunnelScaffolding,
+};
+use arti_client::{config::BoolOrAuto, DataReader, StreamPrefs, TorClient};
+use std::{
+    collections::HashMap, hash::Hash, hash::Hasher, net::SocketAddr, sync::Arc, time::Instant,
+};
 use tokio::{
     sync::{mpsc, Notify},
     task::JoinHandle,
 };
+use tor_geoip::CountryCode;
 use tor_rtcompat::Runtime;
 use turn_tcp_client::{
     allocation::{ChannelBindAction, TurnAllocation, TurnAllocationRead, TurnReaderSignal},
@@ -53,22 +63,45 @@ impl IncomingDatagramSender {
 }
 
 /// Owned UDP datagram, received by the [`UdpTunnel`]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UdpData {
     pub(crate) source: SocketAddr,
     pub(crate) dest: SocketAddr,
     pub(crate) data: Vec<u8>,
 }
 
+/// Hash key for one unique port mapping
+///
+/// Normally there is one port mapping per address, but this must also isolate
+/// the mappings according to country code and circuit isolation key.
+///
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct UdpMappingKey {
+    isolation: OnionIsolationKey,
+    country_code: Option<CountryCode>,
+    mapped_addr: SocketAddr,
+}
+
+impl Hash for UdpMappingKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.isolation.hash(state);
+        match self.country_code {
+            None => "".hash(state),
+            Some(cc) => cc.get().hash(state),
+        };
+        self.mapped_addr.hash(state);
+    }
+}
+
 /// UDP tunnel, transporting datagrams via TURN-over-Tor
 ///
 /// Each tunnel owns zero or more active TURN Allocations, which map
-/// to virtualnsource addresses within the VPN.
+/// to virtual source addresses within the VPN.
 ///
 pub(crate) struct UdpTunnel {
     config: Arc<TurnConfig>,
     incoming_sender: IncomingDatagramSender,
-    mapped_addr_senders: HashMap<SocketAddr, mpsc::Sender<UdpData>>,
+    senders_by_app: HashMap<u64, HashMap<UdpMappingKey, mpsc::Sender<UdpData>>>,
 }
 
 impl UdpTunnel {
@@ -90,7 +123,7 @@ impl UdpTunnel {
             Self {
                 config,
                 incoming_sender,
-                mapped_addr_senders: HashMap::new(),
+                senders_by_app: HashMap::new(),
             },
             udp_receiver,
         )
@@ -101,36 +134,78 @@ impl UdpTunnel {
     /// If the Sender does not exist yet, we immediately create a queue for
     /// this address and asynchronously establish a matching allocation.
     ///
-    fn get_or_create_mapped_addr_sender<R: Runtime>(
+    fn get_or_create_mapped_addr_sender<R: Runtime, S: TunnelScaffolding>(
         &mut self,
         tor: &TorClient<R>,
-        addr: SocketAddr,
+        scaffolding: &Arc<S>,
+        isolation: OnionIsolationKey,
+        country_code: Option<CountryCode>,
+        dns_cookies: &LockedDnsCookies,
+        mapped_addr: &SocketAddr,
+        dest_addr: &SocketAddr,
     ) -> mpsc::Sender<UdpData> {
-        match self.mapped_addr_senders.get(&addr) {
-            Some(sender) => sender.clone(),
-            None => self.create_mapped_addr_sender(tor, addr),
+        match self.senders_by_app.get(&isolation.app_id) {
+            None => (),
+            Some(senders) => match senders.get(&UdpMappingKey {
+                isolation,
+                country_code,
+                mapped_addr: *mapped_addr,
+            }) {
+                None => (),
+                Some(sender) => return sender.to_owned(),
+            },
         }
+        self.create_mapped_addr_sender(
+            tor,
+            scaffolding,
+            isolation,
+            country_code,
+            dns_cookies,
+            *mapped_addr,
+            dest_addr,
+        )
     }
 
     /// Start a new background task to create a Sender for one mapped address
     ///
     /// If there is already any Sender associated with the address, it is replaced.
     ///
-    fn create_mapped_addr_sender<R: Runtime>(
+    fn create_mapped_addr_sender<R: Runtime, S: TunnelScaffolding>(
         &mut self,
         tor: &TorClient<R>,
-        mapped_address: SocketAddr,
+        scaffolding: &Arc<S>,
+        isolation: OnionIsolationKey,
+        country_code: Option<CountryCode>,
+        dns_cookies: &LockedDnsCookies,
+        mapped_addr: SocketAddr,
+        dest_addr: &SocketAddr,
     ) -> mpsc::Sender<UdpData> {
         let (sender, receiver) = mpsc::channel(TX_QUEUE_PER_ALLOCATION);
+        let key = UdpMappingKey {
+            isolation,
+            country_code,
+            mapped_addr,
+        };
         Self::launch_allocation_task(
             tor.clone(),
+            Arc::clone(&scaffolding),
             self.config.clone(),
+            key.clone(),
+            *dest_addr,
+            dns_cookies.clone(),
             self.incoming_sender.clone(),
-            mapped_address,
             receiver,
         );
-        self.mapped_addr_senders
-            .insert(mapped_address, sender.clone());
+        match self.senders_by_app.get_mut(&isolation.app_id) {
+            None => {
+                let mut senders = HashMap::new();
+                senders.insert(key, sender.clone());
+                self.senders_by_app.insert(isolation.app_id, senders);
+            }
+            Some(senders) => {
+                senders.insert(key, sender.clone());
+            }
+        }
         sender
     }
 
@@ -144,37 +219,84 @@ impl UdpTunnel {
     /// a second task for the incoming datagram path before handling the
     /// outgoing datagram path.
     ///
-    fn launch_allocation_task<R: Runtime>(
+    fn launch_allocation_task<R: Runtime, S: TunnelScaffolding>(
         tor: TorClient<R>,
+        scaffolding: Arc<S>,
         config: Arc<TurnConfig>,
+        key: UdpMappingKey,
+        dest_addr: SocketAddr,
+        dns_cookies: LockedDnsCookies,
         incoming_sender: IncomingDatagramSender,
-        mapped_address: SocketAddr,
         mut receiver: mpsc::Receiver<UdpData>,
     ) -> JoinHandle<()> {
         tokio::task::spawn(async move {
             tracing::debug!(
-                "Beginning allocation task for mapped address {:?}",
-                mapped_address
+                "Beginning allocation task for mapping {:?}. Connecting to TURN server {:?}",
+                key,
+                config.tor_addr
             );
 
-            // Establish a Tor connection to the TURN relay server
-            let stream = match tor.connect(config.tor_addr.to_owned()).await {
-                Ok(stream) => {
-                    tracing::debug!(
-                        "Connected to TURN server {:?} (for mapped address {:?})",
-                        config.tor_addr,
-                        mapped_address
-                    );
-                    stream
+            let mut stream_prefs = StreamPrefs::new();
+
+            // Isolate streams using OnionIsolationKey
+            stream_prefs.set_isolation(key.isolation);
+
+            // Connect to the TURN server using the same IP version as the tunneled UDP
+            match key.mapped_addr {
+                SocketAddr::V4(_) => {
+                    stream_prefs.ipv4_preferred();
                 }
+                SocketAddr::V6(_) => {
+                    stream_prefs.ipv6_preferred();
+                }
+            }
+
+            // Restrict country code of the exit we use to connect to the TURN server
+            if let Some(cc) = key.country_code {
+                stream_prefs.exit_country(cc);
+            }
+
+            // The TURN server itself can be an onion address
+            stream_prefs.connect_to_onion_services(BoolOrAuto::Explicit(true));
+
+            let arti_stream = match tor
+                .connect_with_prefs(config.tor_addr.clone(), &stream_prefs)
+                .await
+            {
+                Ok(v) => v,
                 Err(e) => {
-                    tracing::error!("Can't connect to TURN server, {:?}", e);
+                    tracing::error!(
+                        "Arti failure while connecting to TURN relay server, {:?}",
+                        e
+                    );
+                    scaffolding.on_arti_failure(FailedConnectionDetails {
+                        proxy_src: key.mapped_addr.into(),
+                        proxy_dst: dest_addr.into(),
+                        tor_dst: config.tor_addr.clone(),
+                        isolation_key: key.isolation.app_id,
+                        error: e,
+                    });
                     return;
                 }
             };
 
+            tracing::debug!(
+                "Connected to TURN server {:?}, for {:?}",
+                config.tor_addr,
+                key
+            );
+            scaffolding.on_established(ConnectionDetails {
+                proxy_src: key.mapped_addr.into(),
+                proxy_dst: dest_addr.into(),
+                tor_dst: &config.tor_addr,
+                isolation_key: key.isolation.app_id,
+                tor_circuit: arti_stream.circuit(),
+            });
+
+            let counter = scaffolding.get_bandwidth_counter(key.isolation.app_id);
+
             // Complete the "Allocation" handshake, authenticating to the server if requested
-            let (reader, writer) = stream.split();
+            let (reader, writer) = arti_stream.split();
             let mut writer = TurnTcpWrite::new(writer);
             let mut reader = TurnTcpRead::new(reader);
             let mut alloc =
@@ -183,10 +305,10 @@ impl UdpTunnel {
                 {
                     Ok(alloc) => {
                         tracing::debug!(
-                        "UDP allocation for mapped address {:?} complete, relayed address is {:?}",
-                        mapped_address,
-                        alloc.relayed_address()
-                    );
+                            "UDP allocation for {:?} complete, relayed address is {:?}",
+                            key,
+                            alloc.relayed_address()
+                        );
                         alloc
                     }
                     Err(e) => {
@@ -200,14 +322,15 @@ impl UdpTunnel {
             let (signal_sender, mut signal_receiver) = mpsc::channel(MAX_READER_SIGNAL_BACKLOG);
             Self::launch_reader_task(
                 reader,
-                mapped_address,
+                key.mapped_addr,
                 incoming_sender,
                 peer_map_receiver,
                 signal_sender,
+                counter.clone(),
             );
 
             // Now handle incoming UdpData from the caller and signals from the reader task
-            tracing::trace!("Starting write loop for {:?}", mapped_address);
+            tracing::trace!("Starting write loop for {:?}", key);
             loop {
                 tokio::select! {
                     signal = signal_receiver.recv() => {
@@ -234,11 +357,25 @@ impl UdpTunnel {
                                         return;
                                     }
                                     Ok(status) => {
+                                        // Report sent bandwidth
+                                        if let Some(counter) = &counter {
+                                            counter.on_tx(udp_data.data.len() as u64);
+                                        }
                                         if let ChannelBindAction::Created = status.action {
-                                            if let Err(_) = peer_map_sender.send((udp_data.dest, status.info.number)).await {
+                                            // Propagate new channel bindings to our other task
+                                            if peer_map_sender.send((udp_data.dest, status.info.number)).await.is_err() {
                                                 tracing::debug!("Ending TURN allocation because peer map channel closed");
                                                 return;
                                             }
+                                            // Report this to the scaffolding as a new destination address
+                                            // TODO: Can't get tor_circuit from the writer half
+                                            // scaffolding.on_established(ConnectionDetails {
+                                            //     proxy_src: key.mapped_addr.into(),
+                                            //     proxy_dst: udp_data.dest.into(),
+                                            //     tor_dst: &config.tor_addr,
+                                            //     isolation_key: key.isolation.app_id,
+                                            //     tor_circuit: writer.inner().ctrl().circuit(),
+                                            // });
                                         }
                                     }
                                 }
@@ -274,14 +411,15 @@ impl UdpTunnel {
     ///
     fn launch_reader_task(
         mut reader: TurnTcpRead<DataReader>,
-        mapped_address: SocketAddr,
+        mapped_addr: SocketAddr,
         incoming_sender: IncomingDatagramSender,
         mut peer_map_receiver: mpsc::Receiver<(SocketAddr, ChannelNumber)>,
         signal_sender: mpsc::Sender<TurnReaderSignal>,
+        counter: Option<Arc<BandwidthCounter>>,
     ) -> JoinHandle<()> {
         tokio::task::spawn(async move {
             let mut peer_map: HashMap<ChannelNumber, SocketAddr> = HashMap::new();
-            tracing::trace!("Starting read loop for {:?}", mapped_address);
+            tracing::trace!("Starting read loop for {:?}", mapped_addr);
             loop {
                 let read_result = TurnAllocation::read(&mut reader).await;
 
@@ -312,10 +450,13 @@ impl UdpTunnel {
                                 );
                             }
                             Some(peer) => {
+                                if let Some(counter) = &counter {
+                                    counter.on_rx(data.len() as u64);
+                                }
                                 incoming_sender
                                     .send(UdpData {
                                         source: *peer,
-                                        dest: mapped_address,
+                                        dest: mapped_addr,
                                         data,
                                     })
                                     .await;
@@ -327,24 +468,95 @@ impl UdpTunnel {
         })
     }
 
+    /// Remove all active allocations
+    ///
+    /// Removes all references held to active allocations. The corresponding
+    /// background tasks and Tor connections will end asynchronously.
+    ///
+    pub(crate) fn remove_all_allocations(&mut self) {
+        self.senders_by_app.clear();
+    }
+
+    /// Remove allocations for a particular application
+    ///
+    /// This tears down all active UDP allocations. They will be recreated at the
+    /// next outgoing datagram that requires an allocation.
+    ///
+    pub(crate) fn remove_allocations_for_app_id(&mut self, app_id: u64) {
+        self.senders_by_app.remove(&app_id);
+    }
+
     /// Try to dispatch an outgoing UDP datagram, but don't wait for buffer space.
     ///
-    /// This drops the packet if a queue exists and it's full.
+    /// For every outgoing datagram, we synchronously determine the app isolation
+    /// ID by using the source and destination address allocated at the current
+    /// moment. If the app ID cannot be determined, we drop the packet.
+    ///
+    /// This also drops the packet if a queue fills up.
     /// If the queue does not yet exist, it is immediately created
     /// and the underlying allocation is established asynchronously.
     ///
-    /// The supplied TorClient is cloned when a new allocation must be created.
-    /// The new allocation will be mapped to the `data.source` address.
+    /// The supplied TorClient and TunnelScaffolding will be referenced by each
+    /// allocation's background task.
     ///
-    pub(crate) fn try_send<R: Runtime>(&mut self, tor: &TorClient<R>, data: UdpData) {
-        tracing::trace!("Starting to send UDP datagram, {:?}", data);
-        let sender = self.get_or_create_mapped_addr_sender(tor, data.source);
+    pub(crate) fn try_send<R: Runtime, S: TunnelScaffolding>(
+        &mut self,
+        tor: &TorClient<R>,
+        scaffolding: &Arc<S>,
+        app_epochs: &HashMap<u64, u16>,
+        global_epoch: u16,
+        dns_cookies: &LockedDnsCookies,
+        data: UdpData,
+    ) {
+        tracing::trace!("Trying to send UDP datagram, {:?}", data);
+
+        let app_id = match scaffolding.isolate(data.source.into(), data.dest.into(), 17) {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::error!(
+                    "Dropping UDP from {:?} to {:?}, unable to determine app isolation ID, {:?}",
+                    data.source,
+                    data.dest,
+                    e
+                );
+                return;
+            }
+        };
+        let country_code = scaffolding.locate(data.source.into(), data.dest.into(), app_id);
+        let isolation = OnionIsolationKey {
+            app_id,
+            global_epoch,
+            app_epoch: app_epochs.get(&app_id).copied().unwrap_or(0),
+        };
+
+        tracing::trace!(
+            "Starting to send UDP datagram with isolation: {:?} country_code: {:?}",
+            isolation,
+            country_code,
+        );
+        let sender = self.get_or_create_mapped_addr_sender(
+            tor,
+            scaffolding,
+            isolation,
+            country_code,
+            dns_cookies,
+            &data.source,
+            &data.dest,
+        );
         let dropped = match sender.try_send(data) {
             Ok(()) => false,
             Err(mpsc::error::TrySendError::Full(_data)) => true,
             Err(mpsc::error::TrySendError::Closed(data)) => {
                 // The underlying task died and this sender is stale, try once more.
-                let sender = self.create_mapped_addr_sender(tor, data.source);
+                let sender = self.create_mapped_addr_sender(
+                    tor,
+                    scaffolding,
+                    isolation,
+                    country_code,
+                    dns_cookies,
+                    data.source,
+                    &data.dest,
+                );
                 sender.try_send(data).is_err()
             }
         };

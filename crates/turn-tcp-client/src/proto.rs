@@ -39,6 +39,16 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
         Self(inner)
     }
 
+    /// Reference the wrapped item
+    pub fn inner(&self) -> &T {
+        &self.0
+    }
+
+    /// Mutably reference the wrapped item
+    pub fn inner_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+
     /// Send and flush one STUN message
     pub async fn write_stun(&mut self, msg: &Message) -> Result<(), Error> {
         log::trace!("Outgoing STUN message, {:?}", msg);
@@ -86,6 +96,16 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
     ///
     pub fn new(inner: T) -> Self {
         Self(inner)
+    }
+
+    /// Reference the wrapped item
+    pub fn inner(&self) -> &T {
+        &self.0
+    }
+
+    /// Mutably reference the wrapped item
+    pub fn inner_mut(&mut self) -> &mut T {
+        &mut self.0
     }
 
     /// Read the next incoming frame into a `TurnMessageOwned`
