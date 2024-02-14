@@ -24,6 +24,7 @@ use tracing::{debug, trace};
 pub use arti_client::{IntoTorAddr, TorAddr, TorAddrError};
 
 // Default port number for TURN servers
+#[cfg(feature = "udp-tunnel")]
 pub const DEFAULT_TURN_PORT: u16 = turn_tcp_client::DEFAULT_PORT;
 
 // Re-export UDP configuration types

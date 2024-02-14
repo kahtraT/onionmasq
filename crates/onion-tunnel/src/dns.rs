@@ -1,10 +1,16 @@
 //! Implementing a DNS resolver for proxied Tor traffic.
 
 use std::collections::HashMap;
+#[cfg(feature = "udp-tunnel")]
+use std::net::IpAddr;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 
 use crate::errors::TunnelResult;
+use crate::runtime::OnionTunnelArtiRuntime;
+use arti_client::TorClient;
+#[cfg(feature = "udp-tunnel")]
+use arti_client::{IsolationToken, StreamPrefs};
 use bimap::BiMap;
 use bytes::Bytes;
 use dns_message_parser::question::QType;
@@ -18,6 +24,8 @@ use smoltcp::{
     socket::udp::PacketBuffer as UdpSocketBuffer, socket::udp::PacketMetadata as UdpPacketMetadata,
     wire::IpAddress, wire::Ipv4Address, wire::Ipv6Address,
 };
+#[cfg(feature = "udp-tunnel")]
+use tokio::sync::mpsc;
 use tracing::{info, trace, warn};
 
 use crate::socket::UdpSocket;
@@ -25,30 +33,79 @@ use crate::{OnionTunnel, TunnelScaffolding};
 
 pub(crate) type LockedDnsCookies = Arc<Mutex<DnsCookies>>;
 
+#[cfg(feature = "udp-tunnel")]
+type ResolverResult = Result<Vec<IpAddr>, arti_client::Error>;
+
 /// A mapping between dispensed fake IP addresses and hostnames.
+///
 /// This mapping is specific to a given isolation key.
-/// For UDP tunneling we also need a map between fake IPs and real IPs.
-/// This map is generated as
-#[derive(Default)]
+/// Real IPs are optional, and obtained asynchronously.
+/// For UDP tunneling we must convert between real and fake IPs.
+///
 struct IsolatedCookies {
+    #[cfg(feature = "udp-tunnel")]
+    isolation_token: IsolationToken,
     map_v4: BiMap<Ipv4Address, String>,
     map_v6: BiMap<Ipv6Address, String>,
+    #[cfg(feature = "udp-tunnel")]
+    resolver_map: HashMap<String, ResolverResult>,
+    #[cfg(feature = "udp-tunnel")]
+    resolver_send: mpsc::Sender<(String, ResolverResult)>,
+    #[cfg(feature = "udp-tunnel")]
+    resolver_recv: mpsc::Receiver<(String, ResolverResult)>,
 }
 
 impl IsolatedCookies {
     fn new() -> Self {
-        Default::default()
+        // Arbitrary small capacity; could be as low as 1, but larger values
+        // could be a slight optimization.
+        #[cfg(feature = "udp-tunnel")]
+        let (resolver_send, resolver_recv) = mpsc::channel(16);
+        Self {
+            #[cfg(feature = "udp-tunnel")]
+            isolation_token: IsolationToken::new(),
+            map_v4: Default::default(),
+            map_v6: Default::default(),
+            #[cfg(feature = "udp-tunnel")]
+            resolver_map: Default::default(),
+            #[cfg(feature = "udp-tunnel")]
+            resolver_send,
+            #[cfg(feature = "udp-tunnel")]
+            resolver_recv,
+        }
     }
 
-    fn make_for_v4(&mut self, mut hostname: String) -> Ipv4Address {
-        // NOTE(eta): is this necessary still?
+    fn canonicalize_hostname(hostname: &mut String) {
+        // TODO: This is incomplete
         if hostname.ends_with('.') {
             hostname.pop();
         }
+    }
+
+    /// Test whether an IP is in the correct range to possibly be an output from make_for_v4/make_for_v6
+    #[cfg(feature = "udp-tunnel")]
+    fn ip_in_randomized_range(addr: &IpAddress) -> bool {
+        match addr {
+            IpAddress::Ipv4(v4) => v4.0[0] == 10,
+            IpAddress::Ipv6(v6) => v6.0[..2] == [0xfe, 0xc0],
+        }
+    }
+
+    fn make_for_v4<S: TunnelScaffolding>(
+        &mut self,
+        #[allow(unused)] arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
+        mut hostname: String,
+    ) -> Ipv4Address {
+        Self::canonicalize_hostname(&mut hostname);
 
         // Check if we've already generated one.
         if let Some(a) = self.map_v4.get_by_right(&hostname) {
             return *a;
+        }
+
+        #[cfg(feature = "udp-tunnel")]
+        if let Some(arti) = arti {
+            self.begin_resolve(arti.clone(), hostname.clone());
         }
 
         // Make a random IPv4 address in the range 10.0.0.0/8.
@@ -59,15 +116,21 @@ impl IsolatedCookies {
         ret
     }
 
-    fn make_for_v6(&mut self, mut hostname: String) -> Ipv6Address {
-        // NOTE(eta): is this necessary still?
-        if hostname.ends_with('.') {
-            hostname.pop();
-        }
+    fn make_for_v6<S: TunnelScaffolding>(
+        &mut self,
+        #[allow(unused)] arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
+        mut hostname: String,
+    ) -> Ipv6Address {
+        Self::canonicalize_hostname(&mut hostname);
 
         // Check if we've already generated one.
         if let Some(a) = self.map_v6.get_by_right(&hostname) {
             return *a;
+        }
+
+        #[cfg(feature = "udp-tunnel")]
+        if let Some(arti) = arti {
+            self.begin_resolve(arti.clone(), hostname.clone());
         }
 
         // Make a random IPv6 address in the range fec0::/10.
@@ -80,6 +143,46 @@ impl IsolatedCookies {
 
         self.map_v6.insert(ret, hostname);
         ret
+    }
+
+    /// Resolve a hostname to ResolverResult, using a TorClient, without interacting with the cache
+    #[cfg(feature = "udp-tunnel")]
+    async fn uncached_resolve<S: TunnelScaffolding>(
+        arti: &TorClient<OnionTunnelArtiRuntime<S>>,
+        isolation: &IsolationToken,
+        hostname: &str,
+    ) -> ResolverResult {
+        trace!("Asynchronously resolving {:?}", hostname);
+        let mut stream_prefs = StreamPrefs::new();
+        // TODO: Restrict the country code for DNS?
+        stream_prefs.set_isolation(*isolation);
+        let result = arti.resolve_with_prefs(hostname, &stream_prefs).await;
+        trace!("Asynchronously resolved {:?} -> {:?}", hostname, result);
+        result
+    }
+
+    /// Begin asynchronously looking up the real IP addresses for a hostname
+    #[cfg(feature = "udp-tunnel")]
+    fn begin_resolve<S: TunnelScaffolding>(
+        &self,
+        arti: TorClient<OnionTunnelArtiRuntime<S>>,
+        hostname: String,
+    ) {
+        let sender = self.resolver_send.clone();
+        let isolation = self.isolation_token;
+        tokio::spawn(async move {
+            let result = Self::uncached_resolve(&arti, &isolation, &hostname).await;
+            let _ = sender.send((hostname, result)).await;
+        });
+    }
+
+    /// Return the resolver result for a particular hostname, if it has finished
+    #[cfg(feature = "udp-tunnel")]
+    fn resolve_result(&mut self, hostname: &str) -> Option<&ResolverResult> {
+        while let Ok((hostname, result)) = self.resolver_recv.try_recv() {
+            self.resolver_map.insert(hostname, result);
+        }
+        self.resolver_map.get(hostname)
     }
 
     fn lookup_address(&self, addr: &IpAddress) -> Option<String> {
@@ -102,18 +205,28 @@ impl DnsCookies {
         }
     }
 
-    fn make_for_v4(&mut self, isolation_key: Option<u64>, hostname: String) -> Ipv4Address {
+    fn make_for_v4<S: TunnelScaffolding>(
+        &mut self,
+        arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
+        isolation_key: Option<u64>,
+        hostname: String,
+    ) -> Ipv4Address {
         self.cookies
             .entry(isolation_key)
             .or_insert_with(IsolatedCookies::new)
-            .make_for_v4(hostname)
+            .make_for_v4(arti, hostname)
     }
 
-    fn make_for_v6(&mut self, isolation_key: Option<u64>, hostname: String) -> Ipv6Address {
+    fn make_for_v6<S: TunnelScaffolding>(
+        &mut self,
+        arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
+        isolation_key: Option<u64>,
+        hostname: String,
+    ) -> Ipv6Address {
         self.cookies
             .entry(isolation_key)
             .or_insert_with(IsolatedCookies::new)
-            .make_for_v6(hostname)
+            .make_for_v6(arti, hostname)
     }
 
     pub fn get(&self, isolation_key: Option<u64>, addr: &IpAddress) -> Option<String> {
@@ -121,12 +234,122 @@ impl DnsCookies {
             .get(&isolation_key)
             .and_then(|x| x.lookup_address(addr))
     }
+
+    /// Return the resolver result for a particular hostname, if it has finished
+    #[cfg(feature = "udp-tunnel")]
+    fn resolve_result(
+        &mut self,
+        isolation_key: Option<u64>,
+        hostname: &str,
+    ) -> Option<&ResolverResult> {
+        self.cookies
+            .get_mut(&isolation_key)
+            .and_then(|cookies| cookies.resolve_result(hostname))
+    }
+
+    /// Return an appropriate Arti IsolationToken corresponding to a DNS cookie isolation key
+    ///
+    /// Allocates a new token if necessary, remembering the mapping.
+    #[cfg(feature = "udp-tunnel")]
+    fn isolation_token(&mut self, isolation_key: Option<u64>) -> &IsolationToken {
+        &self
+            .cookies
+            .entry(isolation_key)
+            .or_insert_with(IsolatedCookies::new)
+            .isolation_token
+    }
+
+    /// Look up the most recent resolver output for a hostname, or wait for one resolution now
+    ///
+    /// If the resolver has already completed at least once for this hostname and set of isolation
+    /// cookies, we return that cached result. Otherwise a single attempt is performed before
+    /// returning, and the result of that attempt stored if it completes.
+    ///
+    #[cfg(feature = "udp-tunnel")]
+    async fn cached_resolve<S: TunnelScaffolding>(
+        locked: &LockedDnsCookies,
+        arti: &TorClient<OnionTunnelArtiRuntime<S>>,
+        isolation_key: Option<u64>,
+        hostname: &str,
+    ) -> ResolverResult {
+        // Take the lock once to check for a cached result, and get the correct Arti stream isolation token
+        let (cached, isolation_token) = {
+            let mut cookies = locked.lock().expect("dns shared data lock");
+            (
+                cookies.resolve_result(isolation_key, hostname).cloned(),
+                cookies.isolation_token(isolation_key).to_owned(),
+            )
+        };
+        match cached {
+            Some(cached) => cached,
+            None => {
+                // Wait for resolve over Tor
+                let result =
+                    IsolatedCookies::uncached_resolve(arti, &isolation_token, hostname).await;
+                // Lock again to store
+                locked
+                    .lock()
+                    .expect("dns shared data lock")
+                    .cookies
+                    .entry(isolation_key)
+                    .or_insert_with(IsolatedCookies::new)
+                    .resolver_map
+                    .insert(hostname.to_string(), result.clone());
+                result
+            }
+        }
+    }
+
+    /// Find a real IP address corresponding to an address that might be fake (isolated)
+    ///
+    /// If the provided address does not look fake, it's returned unmodified.
+    /// Always returns an address from the same family as the given fake address.
+    ///
+    #[cfg(feature = "udp-tunnel")]
+    pub async fn get_resolved<S: TunnelScaffolding>(
+        locked: &LockedDnsCookies,
+        arti: &TorClient<OnionTunnelArtiRuntime<S>>,
+        isolation_key: Option<u64>,
+        addr: &IpAddress,
+    ) -> Option<IpAddress> {
+        if IsolatedCookies::ip_in_randomized_range(addr) {
+            let hostname = locked
+                .lock()
+                .expect("dns shared data lock")
+                .get(isolation_key, addr);
+            match hostname {
+                None => None,
+                Some(hostname) => {
+                    match Self::cached_resolve(locked, arti, isolation_key, &hostname).await {
+                        Err(_e) => None,
+                        Ok(ip_addrs) => {
+                            for answer in ip_addrs {
+                                match (addr, answer) {
+                                    (IpAddress::Ipv4(_), IpAddr::V4(_)) => {
+                                        return Some(answer.into())
+                                    }
+                                    (IpAddress::Ipv6(_), IpAddr::V6(_)) => {
+                                        return Some(answer.into())
+                                    }
+                                    _ => (),
+                                }
+                            }
+                            None
+                        }
+                    }
+                }
+            }
+        } else {
+            Some(*addr)
+        }
+    }
 }
 
-pub struct DnsManager<S> {
+pub struct DnsManager<S: TunnelScaffolding> {
     listener_udp_v4: UdpSocket,
     listener_udp_v6: UdpSocket,
     cookies: LockedDnsCookies,
+    arti: TorClient<OnionTunnelArtiRuntime<S>>,
     scaffolding: Arc<S>,
 }
 
@@ -148,6 +371,7 @@ where
             listener_udp_v4: Self::new_udp_listener(tunnel, Self::V4_ADDRESS.into())?,
             listener_udp_v6: Self::new_udp_listener(tunnel, Self::V6_ADDRESS.into())?,
             cookies: Arc::new(Mutex::new(DnsCookies::new())),
+            arti: tunnel.arti.isolated_client(),
             scaffolding: tunnel.scaffolding.clone(),
         })
     }
@@ -241,11 +465,8 @@ where
             let rr = match &question.q_type {
                 &QType::A => {
                     #[allow(clippy::expect_used)]
-                    let cookie = self
-                        .cookies
-                        .lock()
-                        .expect("cookie poisoned")
-                        .make_for_v4(isolation_key, name);
+                    let mut cookies = self.cookies.lock().expect("cookie poisoned");
+                    let cookie = cookies.make_for_v4(Some(&self.arti), isolation_key, name);
                     RR::A(dns_message_parser::rr::A {
                         domain_name: question.domain_name.clone(),
                         ttl: 3600,
@@ -254,11 +475,8 @@ where
                 }
                 &QType::AAAA => {
                     #[allow(clippy::expect_used)]
-                    let cookie = self
-                        .cookies
-                        .lock()
-                        .expect("cookie poisoned")
-                        .make_for_v6(isolation_key, name);
+                    let mut cookies = self.cookies.lock().expect("cookie poisoned");
+                    let cookie = cookies.make_for_v6(Some(&self.arti), isolation_key, name);
                     RR::AAAA(dns_message_parser::rr::AAAA {
                         domain_name: question.domain_name.clone(),
                         ttl: 3600,
@@ -353,8 +571,8 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4.clone()));
-        let v6 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6.clone()));
+        let v4 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4.clone()));
+        let v6 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6.clone()));
 
         assert_eq!(cookies.get(Some(0), &v4), Some(hostname_4));
         assert_eq!(cookies.get(Some(0), &v6), Some(hostname_6));
@@ -371,10 +589,10 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4.clone()));
-        let v6 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6.clone()));
-        let same_v4 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4));
-        let same_v6 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6));
+        let v4 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4.clone()));
+        let v6 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6.clone()));
+        let same_v4 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4));
+        let same_v6 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6));
         assert_eq!(v4, same_v4);
         assert_eq!(v6, same_v6);
     }
@@ -386,8 +604,8 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4_0 = IpAddress::Ipv4(cookies.make_for_v4(Some(0), hostname_4.clone()));
-        let v6_0 = IpAddress::Ipv6(cookies.make_for_v6(Some(0), hostname_6.clone()));
+        let v4_0 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4.clone()));
+        let v6_0 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6.clone()));
 
         assert_eq!(cookies.get(Some(0), &v4_0), Some(hostname_4));
         assert_eq!(cookies.get(Some(1), &v4_0), None);
@@ -400,7 +618,11 @@ mod test {
         let mut cookies = DnsCookies::new();
         let addresses = (0..64)
             .map(|x| {
-                IpAddress::Ipv4(cookies.make_for_v4(Some(0), format!("random-hostname{x}.arpa")))
+                IpAddress::Ipv4(cookies.make_for_v4::<()>(
+                    None,
+                    Some(0),
+                    format!("random-hostname{x}.arpa"),
+                ))
             })
             .collect::<Vec<_>>();
 
@@ -419,7 +641,11 @@ mod test {
         let mut cookies = DnsCookies::new();
         let addresses = (0..64)
             .map(|x| {
-                IpAddress::Ipv6(cookies.make_for_v6(Some(0), format!("random-hostname{x}.arpa")))
+                IpAddress::Ipv6(cookies.make_for_v6::<()>(
+                    None,
+                    Some(0),
+                    format!("random-hostname{x}.arpa"),
+                ))
             })
             .collect::<Vec<_>>();
 

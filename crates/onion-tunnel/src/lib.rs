@@ -49,7 +49,7 @@ use crate::parser::ParseResult;
 use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 #[cfg(feature = "udp-tunnel")]
-use crate::udp_tunnel::{UdpData, UdpTunnel};
+use crate::udp_tunnel::UdpTunnel;
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
@@ -69,8 +69,6 @@ pub use smoltcp::wire::IpEndpoint;
 #[cfg(feature = "udp-tunnel")]
 use smoltcp::wire::{IpProtocol, IpRepr, UdpPacket, UdpRepr};
 use tokio::io::{AsyncRead, AsyncWrite};
-#[cfg(feature = "udp-tunnel")]
-use tokio::sync::mpsc;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tor_geoip::HasCountryCode;
@@ -139,9 +137,6 @@ where
     /// Optional UDP tunnel
     #[cfg(feature = "udp-tunnel")]
     udp_tunnel: Option<UdpTunnel>,
-    /// Receive channel for the UDP tunnel
-    #[cfg(feature = "udp-tunnel")]
-    incoming_udp_receiver: Option<mpsc::Receiver<UdpData>>,
 }
 
 impl<S> OnionTunnel<S, AsyncTunTapInterface>
@@ -252,18 +247,16 @@ where
 
         // Optional UDP tunnel and its incoming datagram path
         #[cfg(feature = "udp-tunnel")]
-        let (udp_tunnel, incoming_udp_receiver) = match config.udp_turn {
+        let udp_tunnel = match config.udp_turn {
             None => {
                 tracing::info!(
                     "UDP support is available in this build, but no TURN server was configured"
                 );
-                (None, None)
+                None
             }
             Some(config) => {
-                let (udp_tunnel, incoming_udp_receiver) =
-                    UdpTunnel::new(Arc::new(config), poll_notify.clone());
                 tracing::info!("UDP tunneling enabled using TURN");
-                (Some(udp_tunnel), Some(incoming_udp_receiver))
+                Some(UdpTunnel::new(Arc::new(config), poll_notify.clone()))
             }
         };
 
@@ -280,8 +273,6 @@ where
             dns_join_handle: None,
             global_epoch: 0,
             app_epochs: Default::default(),
-            #[cfg(feature = "udp-tunnel")]
-            incoming_udp_receiver,
             #[cfg(feature = "udp-tunnel")]
             udp_tunnel,
         })
@@ -347,11 +338,14 @@ where
         })
     }
 
-    fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
+    fn dns(&mut self) -> TunnelResult<(JoinHandle<()>, LockedDnsCookies)> {
         // Spawn the DNS manager service.
         let mut dns_manager = DnsManager::new(self)?;
-        self.dns_cookies = Some(dns_manager.cookies());
-        Ok(tokio::spawn(async move { dns_manager.start().await }))
+        let dns_cookies = dns_manager.cookies();
+        Ok((
+            tokio::spawn(async move { dns_manager.start().await }),
+            dns_cookies,
+        ))
     }
 
     fn poll(&mut self) -> bool {
@@ -417,7 +411,9 @@ where
         let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
 
         // Spawn the DNS manager service.
-        self.dns_join_handle = Some(self.dns()?);
+        let (dns_join_handle, dns_cookies) = self.dns()?;
+        self.dns_join_handle = Some(dns_join_handle);
+        self.dns_cookies = Some(dns_cookies.clone());
 
         // Get a command stream, if there is one.
         let mut command_stream = Pin::from(
@@ -464,7 +460,7 @@ where
                                 &self.scaffolding,
                                 &self.app_epochs,
                                 self.global_epoch,
-                                self.dns_cookies.as_ref().unwrap(),
+                                &dns_cookies,
                                 udp_data,
                             );
                             // Tunneled UDP packets are omitted from smoltcp's
@@ -564,8 +560,8 @@ where
 
             // "Transmit" UDP packets that arrived through a UdpTunnel
             #[cfg(feature = "udp-tunnel")]
-            if let Some(incoming_udp_receiver) = &mut self.incoming_udp_receiver {
-                while let Ok(udp_data) = incoming_udp_receiver.try_recv() {
+            if let Some(udp_tunnel) = &mut self.udp_tunnel {
+                while let Ok(udp_data) = udp_tunnel.try_recv() {
                     match self.device.inner().transmit(Instant::now()) {
                         None => {
                             warn!("Dropping UDP, device transmit space exhausted")
