@@ -12,7 +12,9 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ANDROID_NDK_VERSION="25.2.9519653" \
     ANDROID_NDK_SHA256="769ee342ea75f80619d985c2da990c48b3d8eaf45f48783a2d48870d04b46108" \
     ANDROID_CLT_SHA256="8919e8752979db73d8321e9babe2caedcc393750817c1a5f56c128ec442fb540" \
-    ANDROID_NDK_RELNAME="r25c" 
+    ANDROID_NDK_RELNAME="r25c" \
+    GOLANG_VERSION="1.21.1" \
+    GOLANG_SHA256="b3075ae1ce5dab85f89bc7905d1632de23ca196bd8336afd93fa97434cfa55ae"
 
 # Computed NDK paths based on ANDROID_NDK_VERSION
 ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
@@ -72,8 +74,10 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
 
 # Install Go
-RUN wget -nv https://go.dev/dl/go1.21.1.linux-amd64.tar.gz \
-    && tar -C /usr/local -xzf go1.21.1.linux-amd64.tar.gz
+RUN wget -nv https://go.dev/dl/go${GOLANG_VERSION}.linux-amd64.tar.gz \
+    && echo "${GOLANG_SHA256} go${GOLANG_VERSION}.linux-amd64.tar.gz" | sha256sum --strict -c - \
+    && tar -C /usr/local -xzf go${GOLANG_VERSION}.linux-amd64.tar.gz \
+    && rm -f go${GOLANG_VERSION}.linux-amd64.tar.gz
 
 # Install cargo-ndk
 RUN cargo install cargo-ndk --version 2.12.6
