@@ -41,6 +41,10 @@
     <string name="enter_bridge_line">IP:port hash</string>
     <string name="settings">Settings</string>
     <string name="installed_apps">Installed Applications</string>
+    <string name="turn_server">Turn server</string>
+    <string name="enter_turn_server_line">IP:port</string>
+    <string name="turn_server_secret">Shared secret</string>
+    <string name="turn_server_secret_hint">optional</string>
     <string-array translatable="false" name="countries">
         <item>(any)</item>
         <item>DE</item>

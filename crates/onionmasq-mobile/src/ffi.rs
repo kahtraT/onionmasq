@@ -179,3 +179,19 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setInternetConnecti
         }
     })
 }
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setTurnServerConfig(
+    mut env: JNIEnv,
+    _: JClass,
+    host: JString<'_>,
+    port: jlong,
+    auth: JString,
+) {
+    panic_handling::capture_unwind!(env, {
+        let p = port as u64;
+        if let Err(e) = OnionmasqMobile::get().set_turn_server_config(host, p, auth) {
+            errors::throw_java_exception_for(&mut env, e).unwrap();
+        }
+    })
+}

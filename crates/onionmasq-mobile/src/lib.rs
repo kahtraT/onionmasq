@@ -9,7 +9,7 @@ mod scaffolding;
 
 use crate::errors::{CountryCodeError, ProxyStoppedError};
 use crate::scaffolding::AndroidScaffolding;
-use anyhow::{Context, Result};
+use anyhow::{Context, Ok, Result};
 use dashmap::DashMap;
 use ffi_event::TunnelEvent;
 use futures::StreamExt;
@@ -296,6 +296,10 @@ impl OnionmasqMobile {
             warn!("Attempted to send {cmd:?} while the proxy was stopped!");
             return Err(ProxyStoppedError.into());
         }
+        Ok(())
+    }
+
+    fn set_turn_server_config(&self, _host: JString<'_>, _port: u64, _auth: JString) -> Result<()> {
         Ok(())
     }
 
