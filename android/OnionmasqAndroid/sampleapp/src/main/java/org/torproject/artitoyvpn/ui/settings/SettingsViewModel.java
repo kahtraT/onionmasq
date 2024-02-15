@@ -26,7 +26,7 @@ public class SettingsViewModel extends AndroidViewModel {
     public SettingsViewModel(Application application) {
         super(application);
         preferenceHelper = new PreferenceHelper(application);
-        this.turnServerHost = preferenceHelper.getExitNodeCountry();
+        this.turnServerHost = preferenceHelper.getTurnServerHost();
         this.turnServerPort = preferenceHelper.getTurnServerPort();
         this.turnServerAuth = preferenceHelper.getTurnServerAuth();
     }
