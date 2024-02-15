@@ -151,4 +151,8 @@ public class OnionMasq {
     }
 
     public static void setCountryCode(String cc) throws CountryCodeException { OnionMasqJni.setCountryCode(cc); }
+
+    public static void setTurnServerConfig(String host, long port, String auth) {
+        OnionMasqJni.setTurnServerConfig(host, port, auth);
+    }
 }

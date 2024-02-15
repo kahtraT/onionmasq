@@ -59,6 +59,14 @@ public class OnionMasqJni {
      */
     public static native void setCountryCode(String countryCode) throws CountryCodeException;
 
+    /**
+     * Set a turn server config and enable UDP traffic via tor
+     *
+     * @param host turn server Hostname, IP, or Onion-Address
+     * @param port turn server port
+     * @param auth shared secret for authentication
+     */
+    public static native void setTurnServerConfig(String host, long port, String auth);
 
     /**
      * Informs onionmasq whether a working internet connection is available.
@@ -80,6 +88,7 @@ public class OnionMasqJni {
      *
      * @param appId the app ID to get statistics for
      */
+
     public static native long getBytesReceivedForApp(long appId);
 
     /**
