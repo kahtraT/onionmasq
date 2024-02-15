@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.CountryCodeException;
 
@@ -101,6 +102,10 @@ public class SettingsViewModel extends AndroidViewModel {
                 // there's no good built-in IPv6 address validation for pre-Android 10, so we skip
                 // the validation for the host part in older Android versions. That way we don't need
                 // to integrate 3rd party libs as com.github.seancfoley.ipaddress
+                if (params[0].endsWith(".onion") && !Utils.isOnionAddress(params[0])) {
+                    throw new IllegalArgumentException(turnServer + " doesn't contain a valid onion address.");
+                }
+
                 if (!PatternsCompat.DOMAIN_NAME.matcher(params[0]).matches() &&
                         !InetAddresses.isNumericAddress(params[0])) {
                     throw new IllegalArgumentException(turnServer + " doesn't contain a valid host.");

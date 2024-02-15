@@ -11,8 +11,11 @@ import org.torproject.artitoyvpn.R;
 
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.regex.Pattern;
 
 public class Utils {
+    public static Pattern ONION_V2 = Pattern.compile("^[a-z2-7]{16}[.]onion$");
+    public static Pattern ONION_V3 = Pattern.compile("^[a-z2-7]{56}[.]onion$");
 
     public static boolean isRunningOnMainThread() {
         return Looper.getMainLooper().getThread() == Thread.currentThread();
@@ -44,5 +47,9 @@ public class Utils {
                 (android.content.ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
         ClipData clip = ClipData.newPlainText(context.getString(R.string.app_name), text);
         clipboard.setPrimaryClip(clip);
+    }
+
+    public static boolean isOnionAddress(String address) {
+        return ONION_V2.matcher(address).matches() || ONION_V3.matcher(address).matches();
     }
 }
