@@ -6,7 +6,9 @@ use futures::Stream;
 use jni::objects::JValue;
 use jni::sys::{jboolean, jint};
 use onion_tunnel::accounting::BandwidthCounter;
-use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
+use onion_tunnel::scaffolding::{
+    ConnectionDetails, FailedConnectionDetails, TunnelCommand, UdpTunnelChoice, UdpTunnelContext,
+};
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
 use std::collections::HashMap;
@@ -24,6 +26,7 @@ pub struct AndroidScaffolding {
     pub(crate) command_receiver: Mutex<Option<mpsc::UnboundedReceiver<TunnelCommand>>>,
     pub(crate) counters: super::BandwidthCounterMap,
     pub(crate) country_code: Arc<RwLock<Option<CountryCode>>>,
+    pub(crate) udp_config: Arc<RwLock<UdpTunnelChoice>>,
 }
 
 impl AndroidScaffolding {
@@ -191,6 +194,10 @@ impl TunnelScaffolding for AndroidScaffolding {
                 .or_insert_with(|| Arc::new(BandwidthCounter::new()))
                 .clone(),
         )
+    }
+
+    fn udp_tunnel(&self, _context: &UdpTunnelContext) -> UdpTunnelChoice {
+        self.udp_config.read().unwrap().clone()
     }
 }
 

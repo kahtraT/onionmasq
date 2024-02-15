@@ -63,13 +63,6 @@ pub struct TunnelConfig {
     pub bridge_lines: Vec<String>,
     /// A path to write a pcap file to for debugging.
     pub pcap_path: Option<PathBuf>,
-    /// TURN server to use for UDP tunneling
-    ///
-    /// Requires the "udp-tunnel" crate feature.
-    /// UDP tunnels will be created on demand if possible.
-    /// If None, UDP packets will not be tunneled.
-    #[cfg(feature = "udp-tunnel")]
-    pub udp_turn: Option<TurnConfig>,
 }
 
 impl TunnelConfig {

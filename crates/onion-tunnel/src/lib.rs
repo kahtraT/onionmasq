@@ -39,8 +39,8 @@ use std::sync::Mutex;
 use std::{io, sync::Arc};
 use tracing::{debug, error, trace, warn};
 
-use crate::tuntap::AsyncTunTapInterface;
 use crate::{parser::Parser, socket::TcpSocket};
+use crate::{tuntap::AsyncTunTapInterface, udp_tunnel::UdpTrySendResult};
 
 use crate::config::TunnelConfig;
 use crate::errors::{TunnelError, TunnelResult};
@@ -136,7 +136,7 @@ where
     app_epochs: HashMap<u64, u16>,
     /// Optional UDP tunnel
     #[cfg(feature = "udp-tunnel")]
-    udp_tunnel: Option<UdpTunnel>,
+    udp_tunnel: UdpTunnel,
 }
 
 impl<S> OnionTunnel<S, AsyncTunTapInterface>
@@ -245,22 +245,9 @@ where
 
         let poll_notify = Arc::new(Notify::new());
 
-        // Optional UDP tunnel and its incoming datagram path
-        #[cfg(feature = "udp-tunnel")]
-        let udp_tunnel = match config.udp_turn {
-            None => {
-                tracing::info!(
-                    "UDP support is available in this build, but no TURN server was configured"
-                );
-                None
-            }
-            Some(config) => {
-                tracing::info!("UDP tunneling enabled using TURN");
-                Some(UdpTunnel::new(Arc::new(config), poll_notify.clone()))
-            }
-        };
-
         Ok(Self {
+            #[cfg(feature = "udp-tunnel")]
+            udp_tunnel: UdpTunnel::new(poll_notify.clone()),
             interface: iface,
             device,
             socket_set,
@@ -273,8 +260,6 @@ where
             dns_join_handle: None,
             global_epoch: 0,
             app_epochs: Default::default(),
-            #[cfg(feature = "udp-tunnel")]
-            udp_tunnel,
         })
     }
 
@@ -373,9 +358,7 @@ where
                 trace!("Refreshing circuits.");
                 self.global_epoch = self.global_epoch.wrapping_add(1);
                 #[cfg(feature = "udp-tunnel")]
-                if let Some(udp_tunnel) = &mut self.udp_tunnel {
-                    udp_tunnel.remove_all_allocations();
-                }
+                self.udp_tunnel.remove_all_allocations();
                 #[allow(clippy::unwrap_used)]
                 for (_, s) in self.socket_set.lock().unwrap().iter_mut() {
                     if let Socket::Tcp(s) = s {
@@ -388,9 +371,7 @@ where
                 let entry = self.app_epochs.entry(isolation_key).or_insert(0);
                 *entry = entry.wrapping_add(1);
                 #[cfg(feature = "udp-tunnel")]
-                if let Some(udp_tunnel) = &mut self.udp_tunnel {
-                    udp_tunnel.remove_allocations_for_app_id(isolation_key);
-                }
+                self.udp_tunnel.remove_allocations_for_app_id(isolation_key);
                 #[allow(clippy::unwrap_used)]
                 for (h, s) in self.socket_set.lock().unwrap().iter_mut() {
                     if let Some(info) = self.proxy_handles.get(&h) {
@@ -452,23 +433,29 @@ where
                         Some(packet)
                     }
                     #[cfg(feature = "udp-tunnel")]
-                    Some(ParseResult::UdpData(udp_data)) => match &mut self.udp_tunnel {
-                        None => Some(packet),
-                        Some(udp_tunnel) => {
-                            udp_tunnel.try_send(
-                                &self.arti,
-                                &self.scaffolding,
-                                &self.app_epochs,
-                                self.global_epoch,
-                                &dns_cookies,
-                                udp_data,
-                            );
-                            // Tunneled UDP packets are omitted from smoltcp's
-                            // inputs. It will otherwise send ICMP errors in
-                            // response to datagrams without a matching socket.
-                            None
+                    Some(ParseResult::UdpData(udp_data)) => {
+                        match self.udp_tunnel.try_send(
+                            &self.arti,
+                            &self.scaffolding,
+                            &self.app_epochs,
+                            self.global_epoch,
+                            &dns_cookies,
+                            udp_data,
+                        ) {
+                            UdpTrySendResult::Accepted => {
+                                // Hide this packet from smoltcp
+                                None
+                            }
+                            UdpTrySendResult::Dropped => {
+                                tracing::warn!("Dropping UDP");
+                                None
+                            }
+                            UdpTrySendResult::Reject => {
+                                // Let smoltcp send an ICMP reply
+                                Some(packet)
+                            }
                         }
-                    },
+                    }
                 });
 
             // Also, make sure we remove old sockets that are closed.
@@ -560,47 +547,45 @@ where
 
             // "Transmit" UDP packets that arrived through a UdpTunnel
             #[cfg(feature = "udp-tunnel")]
-            if let Some(udp_tunnel) = &mut self.udp_tunnel {
-                while let Ok(udp_data) = udp_tunnel.try_recv() {
-                    match self.device.inner().transmit(Instant::now()) {
-                        None => {
-                            warn!("Dropping UDP, device transmit space exhausted")
-                        }
-                        Some(tx_token) => {
-                            // TODO: We need to transmit a UDP datagram with arbitrary
-                            //    source and destination address and port. There's no
-                            //    good place to hook this up to smoltcp yet. This
-                            //    implementation assembles an IP header but it won't
-                            //    be suitable for Ethernet without additional work.
-                            //    It's also missing IP fragmentation support.
+            while let Ok(udp_data) = self.udp_tunnel.try_recv() {
+                match self.device.inner().transmit(Instant::now()) {
+                    None => {
+                        warn!("Dropping UDP, device transmit space exhausted")
+                    }
+                    Some(tx_token) => {
+                        // TODO: We need to transmit a UDP datagram with arbitrary
+                        //    source and destination address and port. There's no
+                        //    good place to hook this up to smoltcp yet. This
+                        //    implementation assembles an IP header but it won't
+                        //    be suitable for Ethernet without additional work.
+                        //    It's also missing IP fragmentation support.
 
-                            let checksum_caps = ChecksumCapabilities::default();
-                            let hop_limit = 64;
-                            let udp_repr = UdpRepr {
-                                src_port: udp_data.source.port(),
-                                dst_port: udp_data.dest.port(),
-                            };
-                            let ip_repr = IpRepr::new(
-                                udp_data.source.ip().into(),
-                                udp_data.dest.ip().into(),
-                                IpProtocol::Udp,
-                                udp_repr.header_len() + udp_data.data.len(),
-                                hop_limit,
+                        let checksum_caps = ChecksumCapabilities::default();
+                        let hop_limit = 64;
+                        let udp_repr = UdpRepr {
+                            src_port: udp_data.source.port(),
+                            dst_port: udp_data.dest.port(),
+                        };
+                        let ip_repr = IpRepr::new(
+                            udp_data.source.ip().into(),
+                            udp_data.dest.ip().into(),
+                            IpProtocol::Udp,
+                            udp_repr.header_len() + udp_data.data.len(),
+                            hop_limit,
+                        );
+                        tx_token.consume(ip_repr.buffer_len(), |mut buffer| {
+                            ip_repr.emit(&mut buffer, &checksum_caps);
+                            let mut packet =
+                                UdpPacket::new_unchecked(&mut buffer[ip_repr.header_len()..]);
+                            udp_repr.emit(
+                                &mut packet,
+                                &ip_repr.src_addr(),
+                                &ip_repr.dst_addr(),
+                                udp_data.data.len(),
+                                |payload| payload.copy_from_slice(&udp_data.data),
+                                &checksum_caps,
                             );
-                            tx_token.consume(ip_repr.buffer_len(), |mut buffer| {
-                                ip_repr.emit(&mut buffer, &checksum_caps);
-                                let mut packet =
-                                    UdpPacket::new_unchecked(&mut buffer[ip_repr.header_len()..]);
-                                udp_repr.emit(
-                                    &mut packet,
-                                    &ip_repr.src_addr(),
-                                    &ip_repr.dst_addr(),
-                                    udp_data.data.len(),
-                                    |payload| payload.copy_from_slice(&udp_data.data),
-                                    &checksum_caps,
-                                );
-                            });
-                        }
+                        });
                     }
                 }
             }

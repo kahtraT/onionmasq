@@ -1,6 +1,7 @@
 //! Types for integrating the tunnel into end-user applications.
 
 use crate::accounting::BandwidthCounter;
+use crate::config::TurnConfig;
 use crate::errors::ArtiError;
 use crate::CountryCode;
 pub use arti_client::IsolationToken;
@@ -119,6 +120,38 @@ pub enum TunnelCommand {
     RefreshCircuits,
     /// A version of `RefreshCircuits` that only affects connections using one isolation key.
     RefreshCircuitsForApp { isolation_key: u64 },
+}
+
+/// Information about a UDP tunnel we are considering
+///
+/// The application's isolation ID will be known, as well as the arbitrary source address
+/// assigned to this port allocation. We include the original destination address which
+/// prompted this allocation, but applications may use the allocation for other peers.
+///
+#[cfg(feature = "udp-tunnel")]
+#[derive(Debug)]
+pub struct UdpTunnelContext {
+    pub src: IpEndpoint,
+    pub initial_dst: IpEndpoint,
+    pub isolation_key: u64,
+}
+
+/// Types of UDP tunneling
+///
+/// Currently we can either reject a UDP allocation, or use a TURN server via Tor.
+/// Other ways to handle UDP might be added here in the future.
+///
+#[cfg(feature = "udp-tunnel")]
+#[derive(Debug, Clone)]
+pub enum UdpTunnelChoice {
+    Reject,
+    Turn(Arc<TurnConfig>),
+}
+
+impl Default for UdpTunnelChoice {
+    fn default() -> Self {
+        UdpTunnelChoice::Reject
+    }
 }
 
 /// Support functions used to integrate an [`crate::OnionTunnel`] into its environment.
@@ -246,6 +279,20 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     fn get_bandwidth_counter(&self, isolation_key: u64) -> Option<Arc<BandwidthCounter>> {
         let _ = isolation_key;
         None
+    }
+
+    /// Provide configuration for a new UDP tunnel
+    ///
+    /// Requires the "udp-tunnel" crate feature.
+    ///
+    /// UDP tunnels will be created on demand if possible, one per isolated local port.
+    /// The Scaffolding will also see the initial destination that prompted this allocation
+    /// to be made, but applications may use the same allocation for additional destinations
+    /// without warning.
+    ///
+    #[cfg(feature = "udp-tunnel")]
+    fn udp_tunnel(&self, _context: &UdpTunnelContext) -> UdpTunnelChoice {
+        Default::default()
     }
 }
 

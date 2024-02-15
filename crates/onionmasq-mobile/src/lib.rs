@@ -19,8 +19,8 @@ use jni::sys::jboolean;
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
-use onion_tunnel::config::TunnelConfig;
-use onion_tunnel::scaffolding::TunnelCommand;
+use onion_tunnel::config::{IntoTorAddr, TunnelConfig, TurnAuth, TurnConfig};
+use onion_tunnel::scaffolding::{TunnelCommand, UdpTunnelChoice};
 use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
 use std::str::FromStr;
@@ -66,6 +66,8 @@ pub struct OnionmasqMobile {
     bandwidth_counters: BandwidthCounterMap,
     /// Current global country code for traffic (shared with the scaffolding).
     country_code: Arc<RwLock<Option<CountryCode>>>,
+    /// Current global UDP TURN tunnel configuration (shared with the scaffolding).
+    udp_config: Arc<RwLock<UdpTunnelChoice>>,
 }
 
 impl OnionmasqMobile {
@@ -122,6 +124,7 @@ impl OnionmasqMobile {
             command_sender: Mutex::new(None),
             bandwidth_counters: Arc::new(DashMap::new()),
             country_code: Arc::new(RwLock::new(Default::default())),
+            udp_config: Arc::new(RwLock::new(Default::default())),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
             panic!("OnionmasqMobile::new() called concurrently somehow!");
@@ -203,6 +206,7 @@ impl OnionmasqMobile {
 
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
+        let udp_config = self.udp_config.clone();
 
         let ret = self.rt.block_on(async move {
             debug!("creating onion_tunnel...");
@@ -213,6 +217,7 @@ impl OnionmasqMobile {
                     command_receiver: Mutex::new(Some(command_receiver)),
                     counters,
                     country_code,
+                    udp_config,
                 },
                 fd,
                 config,
@@ -299,7 +304,38 @@ impl OnionmasqMobile {
         Ok(())
     }
 
-    fn set_turn_server_config(&self, _host: JString<'_>, _port: u64, _auth: JString) -> Result<()> {
+    /// Set the TURN server configuration for UDP tunneling
+    ///
+    /// Authentication is enabled only if 'auth' is a non-null
+    /// string. If 'host' is null, the TURN server is disabled
+    /// and all outgoing UDP will be rejected.
+    ///
+    fn set_turn_server_config(&self, host: JString<'_>, port: u64, auth: JString) -> Result<()> {
+        let new_udp_config = if host.is_null() {
+            UdpTunnelChoice::Reject
+        } else {
+            let mut local_env = self
+                .jvm
+                .attach_current_thread()
+                .context("failed to attach current thread")?;
+            UdpTunnelChoice::Turn(Arc::new(TurnConfig {
+                tor_addr: {
+                    let java_str = local_env
+                        .get_string(&host)
+                        .context("failed to get turn host string")?;
+                    (java_str.to_string_lossy().to_string(), port.try_into()?).into_tor_addr()?
+                },
+                auth: if auth.is_null() {
+                    TurnAuth::None
+                } else {
+                    let java_str = local_env
+                        .get_string(&auth)
+                        .context("failed to get turn auth string")?;
+                    TurnAuth::Secret(java_str.to_string_lossy().to_string())
+                },
+            }))
+        };
+        *self.udp_config.write().unwrap() = new_udp_config;
         Ok(())
     }
 

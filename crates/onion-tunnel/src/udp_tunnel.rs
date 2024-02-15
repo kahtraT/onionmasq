@@ -13,7 +13,7 @@ use crate::{
     dns::{DnsCookies, LockedDnsCookies},
     isolation::OnionIsolationKey,
     runtime::OnionTunnelArtiRuntime,
-    scaffolding::{ConnectionDetails, FailedConnectionDetails},
+    scaffolding::{ConnectionDetails, FailedConnectionDetails, UdpTunnelChoice, UdpTunnelContext},
     TunnelScaffolding,
 };
 use arti_client::{config::BoolOrAuto, DataReader, StreamPrefs, TorClient};
@@ -101,13 +101,22 @@ impl Hash for UdpMappingKey {
     }
 }
 
+/// Potential results from trying to send one UDP datagram
+pub(crate) enum UdpTrySendResult {
+    /// Datagram was queued successfully
+    Accepted,
+    /// Cannot accept the datagram, but a rejection should not be sent
+    Dropped,
+    /// Do not accept; the caller may send an ICMP rejection immediately
+    Reject,
+}
+
 /// UDP tunnel, transporting datagrams via TURN-over-Tor
 ///
 /// Each tunnel owns zero or more active TURN Allocations, which map
 /// to virtual source addresses within the VPN.
 ///
 pub(crate) struct UdpTunnel {
-    config: Arc<TurnConfig>,
     recv_notify: Arc<Notify>,
     incoming_sender: mpsc::Sender<UdpData>,
     incoming_receiver: mpsc::Receiver<UdpData>,
@@ -115,15 +124,14 @@ pub(crate) struct UdpTunnel {
 }
 
 impl UdpTunnel {
-    /// Create the UDP tunnel subsystem, with a configuration and a notifier
+    /// Create the UDP tunnel subsystem
     ///
     /// Receivable datagrams are internally queued prior to a wakeup on recv_notify.
     /// Upon waking up, call try_recv() to get the next available datagram.
     ///
-    pub(crate) fn new(config: Arc<TurnConfig>, recv_notify: Arc<Notify>) -> Self {
+    pub(crate) fn new(recv_notify: Arc<Notify>) -> Self {
         let (incoming_sender, incoming_receiver) = mpsc::channel(RX_QUEUE_PER_TUNNEL);
         Self {
-            config,
             recv_notify,
             incoming_sender,
             incoming_receiver,
@@ -150,7 +158,7 @@ impl UdpTunnel {
         dns_cookies: &LockedDnsCookies,
         mapped_addr: &SocketAddr,
         dest_addr: &SocketAddr,
-    ) -> mpsc::Sender<UdpData> {
+    ) -> Result<mpsc::Sender<UdpData>, UdpTrySendResult> {
         match self.senders_by_app.get(&isolation.app_id) {
             None => (),
             Some(senders) => match senders.get(&UdpMappingKey {
@@ -159,7 +167,7 @@ impl UdpTunnel {
                 mapped_addr: *mapped_addr,
             }) {
                 None => (),
-                Some(sender) => return sender.to_owned(),
+                Some(sender) => return Ok(sender.to_owned()),
             },
         }
         self.create_mapped_addr_sender(
@@ -175,6 +183,10 @@ impl UdpTunnel {
 
     /// Start a new background task to create a Sender for one mapped address
     ///
+    /// The scaffolding will be consulted to configure the new tunnel.
+    /// It may reject tunneling, in which case we return a UdpTrySendResult
+    /// without starting a background task.
+    ///
     /// If there is already any Sender associated with the address, it is replaced.
     ///
     fn create_mapped_addr_sender<S: TunnelScaffolding>(
@@ -186,17 +198,25 @@ impl UdpTunnel {
         dns_cookies: &LockedDnsCookies,
         mapped_addr: SocketAddr,
         dest_addr: &SocketAddr,
-    ) -> mpsc::Sender<UdpData> {
+    ) -> Result<mpsc::Sender<UdpData>, UdpTrySendResult> {
         let (sender, receiver) = mpsc::channel(TX_QUEUE_PER_ALLOCATION);
         let key = UdpMappingKey {
             isolation,
             country_code,
             mapped_addr,
         };
+        let config = match scaffolding.udp_tunnel(&UdpTunnelContext {
+            src: mapped_addr.into(),
+            initial_dst: (*dest_addr).into(),
+            isolation_key: isolation.app_id,
+        }) {
+            UdpTunnelChoice::Reject => return Err(UdpTrySendResult::Reject),
+            UdpTunnelChoice::Turn(config) => config,
+        };
         Self::launch_allocation_task(
             arti.clone(),
             Arc::clone(scaffolding),
-            self.config.clone(),
+            config,
             key.clone(),
             *dest_addr,
             dns_cookies.clone(),
@@ -214,7 +234,7 @@ impl UdpTunnel {
                 senders.insert(key, sender.clone());
             }
         }
-        sender
+        Ok(sender)
     }
 
     /// Start a background task for managing one TURN allocation
@@ -442,8 +462,7 @@ impl UdpTunnel {
     /// an outgoing channel for "signals" that the TURN client must transport
     /// from its read half back to its write half, to manage nonce rotation.
     ///
-    ///
-    /// ` will live until the underlying TCP connection closes for any
+    /// The task will live until the underlying TCP connection closes for any
     /// reason or the mapping expires. If additional datagrams are sent to its
     /// mapped address after the task has ended, it will be restarted.
     ///
@@ -532,7 +551,8 @@ impl UdpTunnel {
     ///
     /// For every outgoing datagram, we synchronously determine the app isolation
     /// ID by using the source and destination address allocated at the current
-    /// moment. If the app ID cannot be determined, we drop the packet.
+    /// moment. If the app ID cannot be determined, we reject the packet.
+    /// If the TunnelScaffolding cannot assign Turn parameters, we reject the packet.
     ///
     /// This also drops the packet if a queue fills up.
     /// If the queue does not yet exist, it is immediately created
@@ -549,7 +569,7 @@ impl UdpTunnel {
         global_epoch: u16,
         dns_cookies: &LockedDnsCookies,
         data: UdpData,
-    ) {
+    ) -> UdpTrySendResult {
         tracing::trace!("Trying to send UDP datagram, {:?}", data);
         let proto_udp = 17;
         let app_id = match scaffolding.isolate(data.source.into(), data.dest.into(), proto_udp) {
@@ -576,7 +596,7 @@ impl UdpTunnel {
                     data.dest,
                     e
                 );
-                        return;
+                        return UdpTrySendResult::Reject;
                     }
                 }
             }
@@ -593,7 +613,7 @@ impl UdpTunnel {
             isolation,
             country_code,
         );
-        let sender = self.get_or_create_mapped_addr_sender(
+        let sender = match self.get_or_create_mapped_addr_sender(
             arti,
             scaffolding,
             isolation,
@@ -601,13 +621,16 @@ impl UdpTunnel {
             dns_cookies,
             &data.source,
             &data.dest,
-        );
-        let dropped = match sender.try_send(data) {
-            Ok(()) => false,
-            Err(mpsc::error::TrySendError::Full(_data)) => true,
+        ) {
+            Ok(sender) => sender,
+            Err(result) => return result,
+        };
+        match sender.try_send(data) {
+            Ok(()) => UdpTrySendResult::Accepted,
+            Err(mpsc::error::TrySendError::Full(_data)) => UdpTrySendResult::Dropped,
             Err(mpsc::error::TrySendError::Closed(data)) => {
                 // The underlying task died and this sender is stale, try once more.
-                let sender = self.create_mapped_addr_sender(
+                match self.create_mapped_addr_sender(
                     arti,
                     scaffolding,
                     isolation,
@@ -615,12 +638,14 @@ impl UdpTunnel {
                     dns_cookies,
                     data.source,
                     &data.dest,
-                );
-                sender.try_send(data).is_err()
+                ) {
+                    Err(result) => result,
+                    Ok(sender) => match sender.try_send(data) {
+                        Ok(()) => UdpTrySendResult::Accepted,
+                        Err(_) => UdpTrySendResult::Dropped,
+                    },
+                }
             }
-        };
-        if dropped {
-            tracing::warn!("Dropping UDP, tunnel outgoing buffer exhausted");
         }
     }
 }

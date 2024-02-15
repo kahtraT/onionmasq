@@ -1,8 +1,10 @@
 use anyhow::Context;
 use clap::{Arg, Command};
 use log::{info, trace, warn};
-use onion_tunnel::config::{TunnelConfig, TurnAuth, TurnConfig};
-use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
+use onion_tunnel::config::{TurnAuth, TurnConfig};
+use onion_tunnel::scaffolding::{
+    ConnectionDetails, FailedConnectionDetails, UdpTunnelChoice, UdpTunnelContext,
+};
 use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
 use std::ffi::c_void;
@@ -12,6 +14,7 @@ use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::os::fd::RawFd;
 use std::str::FromStr;
+use std::sync::Arc;
 use tokio::net::TcpSocket;
 use tracing_subscriber::FmtSubscriber;
 
@@ -19,6 +22,7 @@ struct LinuxScaffolding {
     cc: Option<CountryCode>,
     can_mark: bool,
     log_connections: bool,
+    udp_config: UdpTunnelChoice,
 }
 
 impl LinuxScaffolding {
@@ -127,6 +131,11 @@ impl TunnelScaffolding for LinuxScaffolding {
         warn!("no isolation found for {src} -> {dst} proto {ip_proto}");
         Ok(0)
     }
+
+    fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
+        info!("requesting new UDP tunnel for {:?}", context);
+        self.udp_config.clone()
+    }
 }
 
 const ENV_FILTER_VERBOSE: &str =
@@ -204,16 +213,15 @@ async fn main() -> anyhow::Result<()> {
 
     let tun_device: &String = matches.get_one("tun-device").unwrap();
 
-    let mut tunnel_config: TunnelConfig = Default::default();
-    tunnel_config.udp_turn = match matches.get_one::<String>("turn-server") {
-        None => None,
+    let udp_config = match matches.get_one::<String>("turn-server") {
+        None => Default::default(),
         Some(server) => {
             let mut config =
                 TurnConfig::new(server).context("TURN server isn't a valid Tor address")?;
             if let Some(secret) = matches.get_one::<String>("turn-secret") {
                 config.auth = TurnAuth::Secret(secret.to_owned());
             }
-            Some(config)
+            UdpTunnelChoice::Turn(Arc::new(config))
         }
     };
 
@@ -253,10 +261,11 @@ async fn main() -> anyhow::Result<()> {
         can_mark,
         cc: country_code,
         log_connections,
+        udp_config,
     };
 
     #[cfg(target_os = "linux")]
-    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", tunnel_config).await?;
+    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", Default::default()).await?;
 
     info!("Connecting to Tor...");
 
