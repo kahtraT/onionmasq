@@ -1,16 +1,18 @@
 package org.torproject.artitoyvpn.ui.settings;
 
 import android.app.Application;
+import android.net.InetAddresses;
+import android.os.Build;
 import android.text.TextUtils;
 import android.widget.Toast;
 
+import androidx.core.util.PatternsCompat;
 import androidx.lifecycle.AndroidViewModel;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.CountryCodeException;
-import org.torproject.onionmasq.logging.LogObservable;
 
 public class SettingsViewModel extends AndroidViewModel {
 
@@ -77,27 +79,47 @@ public class SettingsViewModel extends AndroidViewModel {
     }
 
     public String getTurnServer() {
-        return turnServerHost + turnServerPort;
+        if (TextUtils.isEmpty(turnServerHost)) {
+            return null;
+        }
+        return turnServerHost + ":" + turnServerPort;
     }
 
-    public void onTurnServerChanged(String turnServer) {
+    public void onTurnServerChanged(String turnServer) throws IllegalArgumentException {
         if (TextUtils.isEmpty(turnServer)) {
+            // reset turn server settings
             turnServerPort = 0;
             turnServerHost = null;
         } else {
+            //rough input validation
             String[] params = turnServer.split(":");
             if (params.length != 2) {
-                LogObservable.getInstance().addLog("Turn server config "+ turnServer + " has wrong formatting and is ignored. Expected <host:port>");
-                return;
+                throw new IllegalArgumentException(turnServer + " has wrong formatting. Expected <host:port>");
             }
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // there's no good built-in IPv6 address validation for pre-Android 10, so we skip
+                // the validation for the host part in older Android versions. That way we don't need
+                // to integrate 3rd party libs as com.github.seancfoley.ipaddress
+                if (!PatternsCompat.DOMAIN_NAME.matcher(params[0]).matches() &&
+                        !InetAddresses.isNumericAddress(params[0])) {
+                    throw new IllegalArgumentException(turnServer + " doesn't contain a valid host.");
+                }
+            }
+
+            long port = 0;
             try {
-                turnServerPort = Long.parseLong(params[1]);
-                turnServerHost = params[0];
+                port = Long.parseLong(params[1]);
             } catch (NumberFormatException nfe) {
                 nfe.printStackTrace();
-                return;
+                throw new IllegalArgumentException(turnServer + " doesn't contain a valid port.");
             }
+            if (port < 0 || port > 65535) {
+                throw new IllegalArgumentException(turnServer + " doesn't contain a valid port.");
+            }
+
+            turnServerPort = port;
+            turnServerHost = params[0];
         }
 
         preferenceHelper.setTurnServerHost(turnServerHost);

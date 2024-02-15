@@ -99,11 +99,23 @@
         android:maxLines="5"
         android:hint="@string/enter_turn_server_line"
         android:inputType="textMultiLine"
-
-        android:paddingBottom="24dp"
+        android:paddingBottom="8dp"
         android:paddingHorizontal="8dp"
         android:layout_marginHorizontal="16dp"
         android:autofillHints="" />
+    <TextView
+        android:id="@+id/text_turn_server_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:paddingHorizontal="8dp"
+        android:textAlignment="viewStart"
+        android:textSize="12sp"
+        android:textColor="@android:color/holo_red_light"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/edit_turn_server_line"
+        />
 
     <TextView
         android:id="@+id/text_shared_secret"
@@ -116,7 +128,7 @@
         android:textSize="18sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/edit_turn_server_line"
+        app:layout_constraintTop_toBottomOf="@id/text_turn_server_hint"
         android:text="@string/turn_server_secret"
         />
 
@@ -128,7 +140,7 @@
         android:maxLines="5"
         android:hint="@string/turn_server_secret_hint"
         android:inputType="textPassword"
-        android:paddingBottom="24dp"
+        android:paddingBottom="8dp"
         android:paddingHorizontal="8dp"
         android:layout_marginHorizontal="16dp"
         android:autofillHints=""

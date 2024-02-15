@@ -53,7 +53,13 @@ public class SettingsFragment extends Fragment {
         binding.editTurnServerLine.addTextChangedListener(new SettingsTextWatcher() {
             @Override
             public void afterTextChanged(Editable s) {
-                settingsViewModel.onTurnServerChanged(s.toString());
+                try {
+                    settingsViewModel.onTurnServerChanged(s.toString());
+                    binding.textTurnServerHint.setVisibility(View.GONE);
+                } catch (IllegalArgumentException e) {
+                    binding.textTurnServerHint.setText(e.getLocalizedMessage());
+                    binding.textTurnServerHint.setVisibility(View.VISIBLE);
+                }
             }
         });
 
