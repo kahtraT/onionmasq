@@ -21,7 +21,9 @@ use stun::{
     message::{Getter, Message, CLASS_ERROR_RESPONSE, CLASS_SUCCESS_RESPONSE},
     textattrs::{Nonce, TextAttribute},
 };
-use turn::proto::{channum::ChannelNumber, relayaddr::RelayedAddress};
+use turn::proto::{
+    channum::ChannelNumber, relayaddr::RelayedAddress, reqfamily::RequestedAddressFamily,
+};
 
 /// Results from [`TurnAllocation::read`]
 ///
@@ -89,11 +91,12 @@ impl TurnAllocation {
         writer: &mut TurnTcpWrite<W>,
         reader: &mut TurnTcpRead<R>,
         auth: &TurnAuth,
+        addr_family: RequestedAddressFamily,
         now: Instant,
     ) -> Result<Self, Error> {
         // Do the authenticated allocation transaction.
         // This requires one or two round trips to the TURN server.
-        let (reply, session) = proto::allocate(writer, reader, auth).await?;
+        let (reply, session) = proto::allocate(writer, reader, auth, addr_family).await?;
         if reply.typ.class != CLASS_SUCCESS_RESPONSE {
             return Err(proto::unsuccessful_transaction_error(&reply));
         }

@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
+use turn_tcp_client::proto::REQUESTED_FAMILY_IPV4;
 use turn_tcp_client::{
     allocation::{TurnAllocation, TurnAllocationRead},
     auth::TurnAuth,
@@ -37,9 +38,15 @@ async fn main() {
     let mut reader = TurnTcpRead::new(reader);
 
     println!("Allocating...");
-    let mut alloc = TurnAllocation::new(&mut writer, &mut reader, &turn_auth, Instant::now())
-        .await
-        .unwrap();
+    let mut alloc = TurnAllocation::new(
+        &mut writer,
+        &mut reader,
+        &turn_auth,
+        REQUESTED_FAMILY_IPV4,
+        Instant::now(),
+    )
+    .await
+    .unwrap();
     println!(
         "Allocation complete, relayed address is {:?}",
         alloc.relayed_address()

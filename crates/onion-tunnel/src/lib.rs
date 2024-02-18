@@ -39,17 +39,16 @@ use std::sync::Mutex;
 use std::{io, sync::Arc};
 use tracing::{debug, error, trace, warn};
 
-use crate::{parser::Parser, socket::TcpSocket};
-use crate::{tuntap::AsyncTunTapInterface, udp_tunnel::UdpTrySendResult};
-
 use crate::config::TunnelConfig;
 use crate::errors::{TunnelError, TunnelResult};
 use crate::isolation::OnionIsolationKey;
 use crate::parser::ParseResult;
 use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
+use crate::tuntap::AsyncTunTapInterface;
 #[cfg(feature = "udp-tunnel")]
-use crate::udp_tunnel::UdpTunnel;
+use crate::udp_tunnel::{UdpTrySendResult, UdpTunnel};
+use crate::{parser::Parser, socket::TcpSocket};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;

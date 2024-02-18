@@ -274,6 +274,7 @@ impl DnsCookies {
     ) -> ResolverResult {
         // Take the lock once to check for a cached result, and get the correct Arti stream isolation token
         let (cached, isolation_token) = {
+            #[allow(clippy::expect_used)]
             let mut cookies = locked.lock().expect("dns shared data lock");
             (
                 cookies.resolve_result(isolation_key, hostname).cloned(),
@@ -287,6 +288,7 @@ impl DnsCookies {
                 let result =
                     IsolatedCookies::uncached_resolve(arti, &isolation_token, hostname).await;
                 // Lock again to store
+                #[allow(clippy::expect_used)]
                 locked
                     .lock()
                     .expect("dns shared data lock")
@@ -313,6 +315,7 @@ impl DnsCookies {
         addr: &IpAddress,
     ) -> Option<IpAddress> {
         if IsolatedCookies::ip_in_randomized_range(addr) {
+            #[allow(clippy::expect_used)]
             let hostname = locked
                 .lock()
                 .expect("dns shared data lock")

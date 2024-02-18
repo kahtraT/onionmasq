@@ -1,6 +1,7 @@
 //! Types for integrating the tunnel into end-user applications.
 
 use crate::accounting::BandwidthCounter;
+#[cfg(feature = "udp-tunnel")]
 use crate::config::TurnConfig;
 use crate::errors::ArtiError;
 use crate::CountryCode;
@@ -142,16 +143,11 @@ pub struct UdpTunnelContext {
 /// Other ways to handle UDP might be added here in the future.
 ///
 #[cfg(feature = "udp-tunnel")]
-#[derive(Debug, Clone)]
+#[derive(Debug, Default, Clone)]
 pub enum UdpTunnelChoice {
+    #[default]
     Reject,
     Turn(Arc<TurnConfig>),
-}
-
-impl Default for UdpTunnelChoice {
-    fn default() -> Self {
-        UdpTunnelChoice::Reject
-    }
 }
 
 /// Support functions used to integrate an [`crate::OnionTunnel`] into its environment.

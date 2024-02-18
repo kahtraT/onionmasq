@@ -36,7 +36,7 @@ use tor_geoip::CountryCode;
 use turn_tcp_client::{
     allocation::{ChannelBindAction, TurnAllocation, TurnAllocationRead, TurnReaderSignal},
     channel::ChannelNumber,
-    proto::{TurnTcpRead, TurnTcpWrite},
+    proto::{TurnTcpRead, TurnTcpWrite, REQUESTED_FAMILY_IPV4, REQUESTED_FAMILY_IPV6},
 };
 
 /// Maximum number of outgoing datagrams to queue per [`TurnAllocation`]
@@ -149,6 +149,7 @@ impl UdpTunnel {
     /// If the Sender does not exist yet, we immediately create a queue for
     /// this address and asynchronously establish a matching allocation.
     ///
+    #[allow(clippy::too_many_arguments)]
     fn get_or_create_mapped_addr_sender<S: TunnelScaffolding>(
         &mut self,
         arti: &TorClient<OnionTunnelArtiRuntime<S>>,
@@ -189,6 +190,7 @@ impl UdpTunnel {
     ///
     /// If there is already any Sender associated with the address, it is replaced.
     ///
+    #[allow(clippy::too_many_arguments)]
     fn create_mapped_addr_sender<S: TunnelScaffolding>(
         &mut self,
         arti: &TorClient<OnionTunnelArtiRuntime<S>>,
@@ -252,6 +254,7 @@ impl UdpTunnel {
     /// used within the tunnel and the external IP addresses we must use with
     /// the TURN relay.
     ///
+    #[allow(clippy::too_many_arguments)]
     fn launch_allocation_task<S: TunnelScaffolding>(
         arti: TorClient<OnionTunnelArtiRuntime<S>>,
         scaffolding: Arc<S>,
@@ -333,23 +336,32 @@ impl UdpTunnel {
             let (reader, writer) = arti_stream.split();
             let mut writer = TurnTcpWrite::new(writer);
             let mut reader = TurnTcpRead::new(reader);
-            let mut alloc =
-                match TurnAllocation::new(&mut writer, &mut reader, &config.auth, Instant::now())
-                    .await
-                {
-                    Ok(alloc) => {
-                        tracing::debug!(
-                            "UDP allocation for {:?} complete, relayed address is {:?}",
-                            key,
-                            alloc.relayed_address()
-                        );
-                        alloc
-                    }
-                    Err(e) => {
-                        tracing::error!("Can't establish a TURN allocation, {:?}", e);
-                        return;
-                    }
-                };
+            let addr_family = match dest_addr {
+                SocketAddr::V4(_) => REQUESTED_FAMILY_IPV4,
+                SocketAddr::V6(_) => REQUESTED_FAMILY_IPV6,
+            };
+            let mut alloc = match TurnAllocation::new(
+                &mut writer,
+                &mut reader,
+                &config.auth,
+                addr_family,
+                Instant::now(),
+            )
+            .await
+            {
+                Ok(alloc) => {
+                    tracing::debug!(
+                        "UDP allocation for {:?} complete, relayed address is {:?}",
+                        key,
+                        alloc.relayed_address()
+                    );
+                    alloc
+                }
+                Err(e) => {
+                    tracing::error!("Can't establish a TURN allocation, {:?}", e);
+                    return;
+                }
+            };
 
             // Start the reader task, which consumes peer mappings and produces `TurnReaderSignal`s.
             // The peer mappings account for the TURN client's channel bindings as well as the fake IP addresses

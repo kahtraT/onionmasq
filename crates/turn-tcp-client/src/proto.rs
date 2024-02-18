@@ -16,6 +16,11 @@ use turn::proto::peeraddr::PeerAddress;
 use turn::proto::reqtrans::RequestedTransport;
 use turn::proto::PROTO_UDP;
 
+// Re-export of RequestedAddressFamily definitions (RFC 6156 Section 4.1.1, via the `turn` crate)
+pub use turn::proto::reqfamily::{
+    RequestedAddressFamily, REQUESTED_FAMILY_IPV4, REQUESTED_FAMILY_IPV6,
+};
+
 /// Owned message type, either a STUN Message or a TURN ChannelData.
 ///
 /// Messages are stored as a single raw Vec, to match the underlying type used
@@ -196,6 +201,7 @@ pub async fn allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     writer: &mut TurnTcpWrite<W>,
     reader: &mut TurnTcpRead<R>,
     auth: &TurnAuth,
+    addr_family: RequestedAddressFamily,
 ) -> Result<(Message, Option<TurnSession>), Error> {
     let proto_udp = RequestedTransport {
         protocol: PROTO_UDP,
@@ -208,6 +214,7 @@ pub async fn allocate<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     message.set_type(turn::proto::allocate_request());
     message.write_header();
     proto_udp.add_to(&mut message)?;
+    addr_family.add_to(&mut message)?;
 
     let reply = transaction(writer, reader, &message).await?;
 
