@@ -196,8 +196,15 @@ impl TunnelScaffolding for AndroidScaffolding {
         )
     }
 
-    fn udp_tunnel(&self, _context: &UdpTunnelContext) -> UdpTunnelChoice {
-        self.udp_config.read().unwrap().clone()
+    fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
+        let choice = self.udp_config.read().unwrap().clone();
+        if let UdpTunnelChoice::Reject = &choice {
+            warn!(
+                "Rejecting UDP traffic, no tunnel is configured. {:?}",
+                context
+            );
+        }
+        choice
     }
 }
 

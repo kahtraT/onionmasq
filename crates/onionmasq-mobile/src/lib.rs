@@ -335,6 +335,13 @@ impl OnionmasqMobile {
                 },
             }))
         };
+        debug!(
+            "updating UDP configuration to {:?}",
+            match &new_udp_config {
+                UdpTunnelChoice::Reject => None,
+                UdpTunnelChoice::Turn(config) => Some(&config.tor_addr),
+            }
+        );
         *self.udp_config.write().unwrap() = new_udp_config;
         Ok(())
     }
