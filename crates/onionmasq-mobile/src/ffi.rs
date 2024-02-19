@@ -1,5 +1,8 @@
 //! Handling the JNI foreign-function interface.
 
+// For capture_unwind! sites below
+#![allow(clippy::blocks_in_conditions)]
+
 use crate::{errors, panic_handling, OnionmasqMobile};
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jlong};
