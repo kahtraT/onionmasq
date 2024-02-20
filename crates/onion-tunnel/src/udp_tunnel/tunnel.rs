@@ -331,6 +331,8 @@ impl UdpTunnel {
 
     /// Try to dispatch an outgoing UDP datagram, but don't wait for buffer space.
     ///
+    /// Maintains any related pre-built allocations.
+    ///
     /// For every outgoing datagram, we synchronously determine the app isolation
     /// ID by using the source and destination address allocated at the current
     /// moment. If the app ID cannot be determined, we reject the packet.
@@ -359,11 +361,25 @@ impl UdpTunnel {
             .scaffolding
             .locate(data.source.into(), data.dest.into(), app_id);
         let mapped_addr = data.source;
+        let address_family = match &mapped_addr {
+            SocketAddr::V4(_) => REQUESTED_FAMILY_IPV4,
+            SocketAddr::V6(_) => REQUESTED_FAMILY_IPV6,
+        };
         tracing::trace!(
             "Starting to send UDP datagram with app_id: {:?} country_code: {:?} mapped_addr: {:?}",
             app_id,
             country_code,
             mapped_addr,
+        );
+
+        // Maintain related pre-built allocations, without indirection through the queue
+        self.maintain_udp_prebuild(
+            context,
+            &UdpPrebuildRequest {
+                isolation_key: app_id,
+                country_code,
+                address_family: RequestedAddressFamily(address_family.0),
+            },
         );
 
         // Is there already a cached sender?
@@ -398,10 +414,6 @@ impl UdpTunnel {
         let config = match context.scaffolding.udp_tunnel(&tunnel_context) {
             UdpTunnelChoice::Reject => return UdpTrySendResult::Reject,
             UdpTunnelChoice::Turn(config) => config,
-        };
-        let address_family = match &mapped_addr {
-            SocketAddr::V4(_) => REQUESTED_FAMILY_IPV4,
-            SocketAddr::V6(_) => REQUESTED_FAMILY_IPV6,
         };
         let instigator = TunnelInstigator {
             proxy_src: data.source.into(),
