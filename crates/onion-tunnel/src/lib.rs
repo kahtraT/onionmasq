@@ -47,7 +47,7 @@ use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 use crate::tuntap::AsyncTunTapInterface;
 #[cfg(feature = "udp-tunnel")]
-use crate::udp_tunnel::{UdpSendContext, UdpTrySendResult, UdpTunnel};
+use crate::udp_tunnel::{send::UdpSendContext, send::UdpTrySendResult, tunnel::UdpTunnel};
 use crate::{parser::Parser, socket::TcpSocket};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
@@ -298,6 +298,7 @@ where
                 scaffolding: &self.scaffolding,
                 app_epochs: &self.app_epochs,
                 global_epoch: self.global_epoch,
+                #[allow(clippy::unwrap_used)]
                 dns_cookies: &self.dns_cookies.clone().unwrap(),
             },
             isolation.app_id,
