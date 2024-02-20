@@ -7,6 +7,7 @@ use onion_tunnel::scaffolding::{
 };
 use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io;
 use std::mem::size_of;
@@ -135,6 +136,18 @@ impl TunnelScaffolding for LinuxScaffolding {
     fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
         info!("requesting new UDP tunnel for {:?}", context);
         self.udp_config.clone()
+    }
+
+    fn udp_prebuild(&self, isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
+        const NUM_EXTRA_TUNNELS: usize = 2;
+        info!(
+            "maintaining pre-built UDP tunnels, request {:?} for isolation {:?}",
+            NUM_EXTRA_TUNNELS, isolation_key
+        );
+        let choice = self.udp_config.clone();
+        let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
+        result.insert(choice, NUM_EXTRA_TUNNELS);
+        result
     }
 }
 

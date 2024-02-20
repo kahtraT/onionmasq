@@ -88,13 +88,13 @@ async fn main() {
         (Box::new(reader), Box::new(writer))
     };
 
-    let mut writer = TurnTcpWrite::new(writer);
     let mut reader = TurnTcpRead::new(reader);
+    let mut writer = TurnTcpWrite::new(writer);
 
     println!("Allocating...");
     let mut alloc = TurnAllocation::new(
-        &mut writer,
         &mut reader,
+        &mut writer,
         &turn_auth,
         REQUESTED_FAMILY_IPV4,
         Instant::now(),

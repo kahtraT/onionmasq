@@ -11,7 +11,7 @@ use stun::{
 };
 
 /// TURN authentication methods
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TurnAuth {
     /// No authentication supported
     ///

@@ -88,8 +88,8 @@ impl TurnAllocation {
     /// has acknowledged the allocation.
     ///
     pub async fn new<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
-        writer: &mut TurnTcpWrite<W>,
         reader: &mut TurnTcpRead<R>,
+        writer: &mut TurnTcpWrite<W>,
         auth: &TurnAuth,
         addr_family: RequestedAddressFamily,
         now: Instant,
@@ -201,6 +201,11 @@ impl TurnAllocation {
             Err(_) => None,
             Ok(()) => Some(SocketAddr::new(attr.ip, attr.port)),
         }
+    }
+
+    /// Return the Timers associated with this allocation
+    pub fn timers(&self) -> &Timers {
+        &self.timers
     }
 
     /// Refresh the allocation if necessary

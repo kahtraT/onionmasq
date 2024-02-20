@@ -10,6 +10,8 @@ use arti_client::TorClientConfig;
 use onionmasq_pt_wrapper::TransportKind;
 #[cfg(feature = "pluggable-transports")]
 use std::fs;
+#[cfg(feature = "udp-tunnel")]
+use std::hash::{Hash, Hasher};
 #[cfg(feature = "pluggable-transports")]
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
@@ -155,7 +157,7 @@ impl TunnelConfig {
 
 /// TURN server configuration, for UDP tunneling.
 #[cfg(feature = "udp-tunnel")]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnConfig {
     pub tor_addr: TorAddr,
     pub auth: TurnAuth,
@@ -177,5 +179,13 @@ impl TurnConfig {
             },
             auth: TurnAuth::None,
         })
+    }
+}
+
+#[cfg(feature = "udp-tunnel")]
+impl Hash for TurnConfig {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.tor_addr.to_string().hash(state);
+        self.auth.hash(state);
     }
 }

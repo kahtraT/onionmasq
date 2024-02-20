@@ -143,7 +143,7 @@ pub struct UdpTunnelContext {
 /// Other ways to handle UDP might be added here in the future.
 ///
 #[cfg(feature = "udp-tunnel")]
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq)]
 pub enum UdpTunnelChoice {
     #[default]
     Reject,
@@ -288,6 +288,22 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     ///
     #[cfg(feature = "udp-tunnel")]
     fn udp_tunnel(&self, _context: &UdpTunnelContext) -> UdpTunnelChoice {
+        Default::default()
+    }
+
+    /// Potentially request pre-built UDP tunnels
+    ///
+    /// This will be called opportunistically, when the VPN is already seeing some
+    /// other indication of activity for the indicated isolation key. Returns the number
+    /// of pre-built tunnels for each desired configuration.
+    ///
+    /// UdpTunnelChoice::Reject has no effect if it's included in the results.
+    ///
+    /// Pre-built tunnels will be used any time udp_tunnel() returns an equivalent
+    /// UdpTunnelChoice.
+    ///
+    #[cfg(feature = "udp-tunnel")]
+    fn udp_prebuild(&self, _isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
         Default::default()
     }
 }

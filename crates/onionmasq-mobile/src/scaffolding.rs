@@ -206,6 +206,14 @@ impl TunnelScaffolding for AndroidScaffolding {
         }
         choice
     }
+
+    fn udp_prebuild(&self, _isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
+        let choice = self.udp_config.read().unwrap().clone();
+        const NUM_EXTRA_TUNNELS: usize = 2;
+        let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
+        result.insert(choice, NUM_EXTRA_TUNNELS);
+        result
+    }
 }
 
 pub fn get_connection_owner_uid(

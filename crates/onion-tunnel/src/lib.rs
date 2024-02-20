@@ -14,7 +14,7 @@ pub mod scaffolding;
 mod socket;
 mod tuntap;
 #[cfg(feature = "udp-tunnel")]
-mod udp_tunnel;
+pub(crate) mod udp_tunnel;
 
 use arti_client::status::BootstrapEvents;
 pub use arti_client::status::BootstrapStatus;
@@ -47,7 +47,7 @@ use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 use crate::tuntap::AsyncTunTapInterface;
 #[cfg(feature = "udp-tunnel")]
-use crate::udp_tunnel::{UdpTrySendResult, UdpTunnel};
+use crate::udp_tunnel::{UdpSendContext, UdpTrySendResult, UdpTunnel};
 use crate::{parser::Parser, socket::TcpSocket};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
@@ -290,6 +290,23 @@ where
             isolation,
             country_code
         );
+        // When new TCP connections start, use this as one opportunity to maintain pre-built UDP tunnels
+        #[cfg(feature = "udp-tunnel")]
+        self.udp_tunnel.maintain_udp_prebuild(
+            &UdpSendContext {
+                arti: &self.arti,
+                scaffolding: &self.scaffolding,
+                app_epochs: &self.app_epochs,
+                global_epoch: self.global_epoch,
+                dns_cookies: &self.dns_cookies.clone().unwrap(),
+            },
+            isolation.app_id,
+            country_code,
+            match dest.addr {
+                IpAddress::Ipv4(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV4,
+                IpAddress::Ipv6(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV6,
+            },
+        );
         let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy {
@@ -434,11 +451,13 @@ where
                     #[cfg(feature = "udp-tunnel")]
                     Some(ParseResult::UdpData(udp_data)) => {
                         match self.udp_tunnel.try_send(
-                            &self.arti,
-                            &self.scaffolding,
-                            &self.app_epochs,
-                            self.global_epoch,
-                            &dns_cookies,
+                            &UdpSendContext {
+                                arti: &self.arti,
+                                scaffolding: &self.scaffolding,
+                                app_epochs: &self.app_epochs,
+                                global_epoch: self.global_epoch,
+                                dns_cookies: &dns_cookies,
+                            },
                             udp_data,
                         ) {
                             UdpTrySendResult::Accepted => {

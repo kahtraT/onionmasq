@@ -63,12 +63,12 @@ impl Timers {
     }
 
     /// Does this allocation or binding need to be refreshed yet?
-    pub(crate) fn needs_refresh(&self, now: Instant) -> bool {
+    pub fn needs_refresh(&self, now: Instant) -> bool {
         now >= self.refresh_at
     }
 
     /// Has this allocation or binding expired?
-    pub(crate) fn is_expired(&self, now: Instant) -> bool {
+    pub fn is_expired(&self, now: Instant) -> bool {
         now >= self.expire_at
     }
 
