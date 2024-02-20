@@ -47,7 +47,9 @@ use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 use crate::tuntap::AsyncTunTapInterface;
 #[cfg(feature = "udp-tunnel")]
-use crate::udp_tunnel::{send::UdpSendContext, send::UdpTrySendResult, tunnel::UdpTunnel};
+use crate::udp_tunnel::{
+    send::UdpSendContext, send::UdpTrySendResult, tunnel::UdpPrebuildRequest, tunnel::UdpTunnel,
+};
 use crate::{parser::Parser, socket::TcpSocket};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
@@ -292,22 +294,17 @@ where
         );
         // When new TCP connections start, use this as one opportunity to maintain pre-built UDP tunnels
         #[cfg(feature = "udp-tunnel")]
-        self.udp_tunnel.maintain_udp_prebuild(
-            &UdpSendContext {
-                arti: &self.arti,
-                scaffolding: &self.scaffolding,
-                app_epochs: &self.app_epochs,
-                global_epoch: self.global_epoch,
-                #[allow(clippy::unwrap_used)]
-                dns_cookies: &self.dns_cookies.clone().unwrap(),
-            },
-            isolation.app_id,
-            country_code,
-            match dest.addr {
-                IpAddress::Ipv4(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV4,
-                IpAddress::Ipv6(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV6,
-            },
-        );
+        let _ = self
+            .udp_tunnel
+            .prebuild_sender()
+            .try_send(UdpPrebuildRequest {
+                isolation_key: isolation.app_id,
+                country_code,
+                address_family: match dest.addr {
+                    IpAddress::Ipv4(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV4,
+                    IpAddress::Ipv6(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV6,
+                },
+            });
         let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy {
@@ -419,6 +416,15 @@ where
                 .command_stream()
                 .unwrap_or_else(|| Box::new(futures::stream::pending())),
         );
+        self.udp_tunnel
+            .maintain_udp_prebuild_from_queue(&UdpSendContext {
+                arti: &self.arti,
+                scaffolding: &self.scaffolding,
+                app_epochs: &self.app_epochs,
+                global_epoch: self.global_epoch,
+                #[allow(clippy::unwrap_used)]
+                dns_cookies: &self.dns_cookies.clone().unwrap(),
+            });
 
         // reusable buffer
         let mut sockets = vec![];
@@ -541,6 +547,20 @@ where
                         );
                     }
                 }
+            }
+
+            // Maintain pre-built UDP tunnels, if necessary
+            #[cfg(feature = "udp-tunnel")]
+            if let Some(dns_cookies) = &self.dns_cookies {
+                self.udp_tunnel
+                    .maintain_udp_prebuild_from_queue(&UdpSendContext {
+                        arti: &self.arti,
+                        scaffolding: &self.scaffolding,
+                        app_epochs: &self.app_epochs,
+                        global_epoch: self.global_epoch,
+                        #[allow(clippy::unwrap_used)]
+                        dns_cookies,
+                    });
             }
 
             // Now we've registered the sockets, we can let smoltcp have the packets we just

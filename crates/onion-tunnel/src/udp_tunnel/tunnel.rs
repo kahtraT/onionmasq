@@ -27,6 +27,9 @@ const TX_QUEUE_PER_ALLOCATION: usize = 32;
 /// Maximum number of incoming datagrams to queue per [`UdpTunnel`]
 const RX_QUEUE_PER_TUNNEL: usize = 32;
 
+/// Maximum number of unprocessed requests for tunnel pre-building to keep
+const PREBUILD_REQUEST_BACKLOG: usize = 32;
+
 /// Hash key for one pre-built allocation
 ///
 /// Pre-built allocations are made before the actual mapped address or instigator
@@ -65,6 +68,14 @@ impl Hash for SenderHashKey {
         self.country_code.as_ref().map(|cc| cc.get()).hash(state);
         self.mapped_addr.hash(state);
     }
+}
+
+/// Context for requesting the ahead-of-time construction of related UDP tunnels
+#[derive(Debug)]
+pub(crate) struct UdpPrebuildRequest {
+    pub(crate) isolation_key: u64,
+    pub(crate) country_code: Option<CountryCode>,
+    pub(crate) address_family: RequestedAddressFamily,
 }
 
 /// Holds a ready-to-use prebuilt allocation or a slot where one is being prepared
@@ -192,6 +203,8 @@ pub(crate) struct UdpTunnel {
     incoming_receiver: mpsc::Receiver<UdpData>,
     senders_by_app: HashMap<u64, HashMap<SenderHashKey, mpsc::Sender<UdpData>>>,
     prebuilt_by_app: HashMap<u64, HashMap<PrebuiltAllocationHashKey, Vec<PrebuiltAllocationSlot>>>,
+    prebuild_sender: mpsc::Sender<UdpPrebuildRequest>,
+    prebuild_receiver: mpsc::Receiver<UdpPrebuildRequest>,
 }
 
 impl UdpTunnel {
@@ -202,18 +215,36 @@ impl UdpTunnel {
     ///
     pub(crate) fn new(recv_notify: Arc<Notify>) -> Self {
         let (incoming_sender, incoming_receiver) = mpsc::channel(RX_QUEUE_PER_TUNNEL);
+        let (prebuild_sender, prebuild_receiver) = mpsc::channel(PREBUILD_REQUEST_BACKLOG);
         Self {
             recv_notify,
             incoming_sender,
             incoming_receiver,
             senders_by_app: HashMap::new(),
             prebuilt_by_app: HashMap::new(),
+            prebuild_sender,
+            prebuild_receiver,
         }
     }
 
     /// Receive the next incoming UDP datagram if possible, without blocking
     pub(crate) fn try_recv(&mut self) -> Result<UdpData, mpsc::error::TryRecvError> {
         self.incoming_receiver.try_recv()
+    }
+
+    /// Return a sender that can be used to submit UdpPrebuildRequests from anywhere
+    pub(crate) fn prebuild_sender(&self) -> &mpsc::Sender<UdpPrebuildRequest> {
+        &self.prebuild_sender
+    }
+
+    /// Maintain pre-built tunnels, draining queued requests from the prebuild sender
+    pub(crate) fn maintain_udp_prebuild_from_queue<S: TunnelScaffolding>(
+        &mut self,
+        context: &UdpSendContext<'_, '_, '_, '_, S>,
+    ) {
+        while let Ok(request) = self.prebuild_receiver.try_recv() {
+            self.maintain_udp_prebuild(context, &request);
+        }
     }
 
     /// Maintain our set of pre-built tunnels, creating or refreshing them as necessary
@@ -224,15 +255,13 @@ impl UdpTunnel {
     /// We synchronously remove tunnels that need work, and asynchronously
     /// handle new and refreshed prebuilt allocations in disposable background tasks.
     ///
-    pub(crate) fn maintain_udp_prebuild<S: TunnelScaffolding>(
+    fn maintain_udp_prebuild<S: TunnelScaffolding>(
         &mut self,
         context: &UdpSendContext<'_, '_, '_, '_, S>,
-        isolation_key: u64,
-        country_code: Option<CountryCode>,
-        address_family: RequestedAddressFamily,
+        request: &UdpPrebuildRequest,
     ) {
-        let configurations = context.scaffolding.udp_prebuild(isolation_key);
-        let unspecified_address = if address_family == REQUESTED_FAMILY_IPV6 {
+        let configurations = context.scaffolding.udp_prebuild(request.isolation_key);
+        let unspecified_address = if request.address_family == REQUESTED_FAMILY_IPV6 {
             IpEndpoint::new(Ipv6Addr::UNSPECIFIED.into(), 0)
         } else {
             IpEndpoint::new(Ipv4Addr::UNSPECIFIED.into(), 0)
@@ -250,12 +279,12 @@ impl UdpTunnel {
                     // Visit the list of prebuilt allocations matching this configuration
                     let prebuilt = self
                         .prebuilt_by_app
-                        .entry(isolation_key)
+                        .entry(request.isolation_key)
                         .or_default()
                         .entry(PrebuiltAllocationHashKey {
                             config: config.clone(),
-                            country_code,
-                            address_family: RequestedAddressFamily(address_family.0),
+                            country_code: request.country_code,
+                            address_family: RequestedAddressFamily(request.address_family.0),
                         })
                         .or_default();
 
@@ -264,15 +293,14 @@ impl UdpTunnel {
 
                     // Add more allocations if needed to reach the requested number
                     while number_of_allocations_needed > prebuilt.len() {
-                        tracing::debug!("Starting to pre-build a UDP allocation for app_id {:?}, cc {:?}, address family {:?}",
-                            isolation_key, country_code, address_family);
+                        tracing::debug!("Starting to pre-build a UDP allocation for {:?}", request);
                         prebuilt.push(PrebuiltAllocationSlot::new(NewAllocationContext {
                             arti: context.arti.clone(),
                             scaffolding: context.scaffolding.clone(),
                             config: config.clone(),
-                            isolation: context.onion_isolation_key(isolation_key),
-                            country_code,
-                            address_family: RequestedAddressFamily(address_family.0),
+                            isolation: context.onion_isolation_key(request.isolation_key),
+                            country_code: request.country_code,
+                            address_family: RequestedAddressFamily(request.address_family.0),
                             instigator: instigator.clone(),
                         }));
                     }

@@ -51,7 +51,7 @@ pub(super) struct NewAllocationContext<S: TunnelScaffolding> {
 }
 
 impl<S: TunnelScaffolding> NewAllocationContext<S> {
-    /// Start a background task for managingerror! one TURN allocation
+    /// Start a background task for managing one TURN allocation
     ///
     /// Uses the provided existing allocation, or creates a new one if None.
     ///
@@ -216,6 +216,8 @@ impl<S: TunnelScaffolding> NewAllocationContext<S> {
         })
     }
 
+    /// Start a background task for the reader half of one active allocation
+    ///
     /// This task's main job is to read incoming datagrams from a `TurnTcpRead`
     /// and direct them to the `IncomingDatagramSender`. Doing this requires
     /// that we maintain a mapping from TURN channel number back to peer address.

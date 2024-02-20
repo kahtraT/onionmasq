@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::errors::TunnelResult;
 use crate::runtime::OnionTunnelArtiRuntime;
+#[cfg(feature = "udp-tunnel")]
+use crate::udp_tunnel::tunnel::UdpPrebuildRequest;
 use arti_client::TorClient;
 #[cfg(feature = "udp-tunnel")]
 use arti_client::{IsolationToken, StreamPrefs};
@@ -354,6 +356,8 @@ pub struct DnsManager<S: TunnelScaffolding> {
     cookies: LockedDnsCookies,
     arti: TorClient<OnionTunnelArtiRuntime<S>>,
     scaffolding: Arc<S>,
+    #[cfg(feature = "udp-tunnel")]
+    udp_prebuild: mpsc::Sender<UdpPrebuildRequest>,
 }
 
 impl<S> DnsManager<S>
@@ -376,6 +380,8 @@ where
             cookies: Arc::new(Mutex::new(DnsCookies::new())),
             arti: tunnel.arti.isolated_client(),
             scaffolding: tunnel.scaffolding.clone(),
+            #[cfg(feature = "udp-tunnel")]
+            udp_prebuild: tunnel.udp_tunnel.prebuild_sender().clone(),
         })
     }
 
@@ -461,6 +467,10 @@ where
             }
         };
 
+        // For UDP tunnel pre-building, look up what the associated country code would be
+        #[cfg(feature = "udp-tunnel")]
+        let country_code = isolation_key.and_then(|key| self.scaffolding.locate(from, dest, key));
+
         let mut answers = vec![];
 
         for question in query.questions.iter() {
@@ -470,6 +480,14 @@ where
                     #[allow(clippy::expect_used)]
                     let mut cookies = self.cookies.lock().expect("cookie poisoned");
                     let cookie = cookies.make_for_v4(Some(&self.arti), isolation_key, name);
+                    #[cfg(feature = "udp-tunnel")]
+                    if let Some(isolation_key) = isolation_key {
+                        let _ = self.udp_prebuild.try_send(UdpPrebuildRequest {
+                            isolation_key,
+                            country_code,
+                            address_family: turn_tcp_client::proto::REQUESTED_FAMILY_IPV4,
+                        });
+                    }
                     RR::A(dns_message_parser::rr::A {
                         domain_name: question.domain_name.clone(),
                         ttl: 3600,
@@ -480,6 +498,14 @@ where
                     #[allow(clippy::expect_used)]
                     let mut cookies = self.cookies.lock().expect("cookie poisoned");
                     let cookie = cookies.make_for_v6(Some(&self.arti), isolation_key, name);
+                    #[cfg(feature = "udp-tunnel")]
+                    if let Some(isolation_key) = isolation_key {
+                        let _ = self.udp_prebuild.try_send(UdpPrebuildRequest {
+                            isolation_key,
+                            country_code,
+                            address_family: turn_tcp_client::proto::REQUESTED_FAMILY_IPV6,
+                        });
+                    }
                     RR::AAAA(dns_message_parser::rr::AAAA {
                         domain_name: question.domain_name.clone(),
                         ttl: 3600,
