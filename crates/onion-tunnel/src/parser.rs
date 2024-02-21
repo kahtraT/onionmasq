@@ -116,42 +116,40 @@ impl Parser {
                     dst_addr,
                     udp_packet.dst_port(),
                 );
-                #[cfg(feature = "udp-tunnel")]
-                {
-                    // This could use std::net::IpAddr::is_global once that
-                    // is stable. We mostly want to filter out link-local and
-                    // multicast, which will include our DNS server address.
-                    let dst_is_global = match &dst_addr {
-                        IpAddress::Ipv4(v4) => {
-                            !(v4.is_link_local()
-                                || v4.is_broadcast()
-                                || v4.is_loopback()
-                                || v4.is_multicast()
-                                || v4.is_unspecified())
-                        }
-                        IpAddress::Ipv6(v6) => {
-                            !(v6.is_link_local()
-                                || v6.is_loopback()
-                                || v6.is_multicast()
-                                || v6.is_unspecified())
-                        }
-                    };
 
-                    if dst_is_global && udp_packet.src_port() != 0 && udp_packet.dst_port() != 0 {
-                        // Convert smoltcp to std data types here
-                        let source = SocketAddr::new(src_addr.into(), udp_packet.src_port());
-                        let dest = SocketAddr::new(dst_addr.into(), udp_packet.dst_port());
-
-                        // The UDP tunnel needs an owned Vec for the data,
-                        // which it will internally queue for some time. Without
-                        // a reference counted input buffer, this is the point
-                        // where we get stuck making a copy of the datagram.
-                        return Some(ParseResult::UdpData(crate::udp_tunnel::UdpData {
-                            source,
-                            dest,
-                            data: udp_packet.payload().to_vec(),
-                        }));
+                // This could use std::net::IpAddr::is_global once that
+                // is stable. We mostly want to filter out link-local and
+                // multicast, which will include our DNS server address.
+                let dst_is_global = match &dst_addr {
+                    IpAddress::Ipv4(v4) => {
+                        !(v4.is_link_local()
+                            || v4.is_broadcast()
+                            || v4.is_loopback()
+                            || v4.is_multicast()
+                            || v4.is_unspecified())
                     }
+                    IpAddress::Ipv6(v6) => {
+                        !(v6.is_link_local()
+                            || v6.is_loopback()
+                            || v6.is_multicast()
+                            || v6.is_unspecified())
+                    }
+                };
+
+                if dst_is_global && udp_packet.src_port() != 0 && udp_packet.dst_port() != 0 {
+                    // Convert smoltcp to std data types here
+                    let source = SocketAddr::new(src_addr.into(), udp_packet.src_port());
+                    let dest = SocketAddr::new(dst_addr.into(), udp_packet.dst_port());
+
+                    // The UDP tunnel needs an owned Vec for the data,
+                    // which it will internally queue for some time. Without
+                    // a reference counted input buffer, this is the point
+                    // where we get stuck making a copy of the datagram.
+                    return Some(ParseResult::UdpData(crate::udp_tunnel::UdpData {
+                        source,
+                        dest,
+                        data: udp_packet.payload().to_vec(),
+                    }));
                 }
             }
             Err(err) => {
