@@ -586,46 +586,43 @@ where
 
             // "Transmit" UDP packets that arrived through a UdpTunnel
             #[cfg(feature = "udp-tunnel")]
-            while let Ok(udp_data) = self.udp_tunnel.try_recv() {
-                match self.device.inner().transmit(Instant::now()) {
-                    None => {
-                        warn!("Dropping UDP, device transmit space exhausted")
-                    }
-                    Some(tx_token) => {
-                        // TODO: We need to transmit a UDP datagram with arbitrary
-                        //    source and destination address and port. There's no
-                        //    good place to hook this up to smoltcp yet. This
-                        //    implementation assembles an IP header but it won't
-                        //    be suitable for Ethernet without additional work.
-                        //    It's also missing IP fragmentation support.
+            while let Some(tx_token) = self.device.inner().transmit(Instant::now()) {
+                if let Ok(udp_data) = self.udp_tunnel.try_recv() {
+                    // TODO: We need to transmit a UDP datagram with arbitrary
+                    //    source and destination address and port. There's no
+                    //    good place to hook this up to smoltcp yet. This
+                    //    implementation assembles an IP header but it won't
+                    //    be suitable for Ethernet without additional work.
+                    //    It's also missing IP fragmentation support.
 
-                        let checksum_caps = ChecksumCapabilities::default();
-                        let hop_limit = 64;
-                        let udp_repr = UdpRepr {
-                            src_port: udp_data.source.port(),
-                            dst_port: udp_data.dest.port(),
-                        };
-                        let ip_repr = IpRepr::new(
-                            udp_data.source.ip().into(),
-                            udp_data.dest.ip().into(),
-                            IpProtocol::Udp,
-                            udp_repr.header_len() + udp_data.data.len(),
-                            hop_limit,
+                    let checksum_caps = ChecksumCapabilities::default();
+                    let hop_limit = 64;
+                    let udp_repr = UdpRepr {
+                        src_port: udp_data.source.port(),
+                        dst_port: udp_data.dest.port(),
+                    };
+                    let ip_repr = IpRepr::new(
+                        udp_data.source.ip().into(),
+                        udp_data.dest.ip().into(),
+                        IpProtocol::Udp,
+                        udp_repr.header_len() + udp_data.data.len(),
+                        hop_limit,
+                    );
+                    tx_token.consume(ip_repr.buffer_len(), |mut buffer| {
+                        ip_repr.emit(&mut buffer, &checksum_caps);
+                        let mut packet =
+                            UdpPacket::new_unchecked(&mut buffer[ip_repr.header_len()..]);
+                        udp_repr.emit(
+                            &mut packet,
+                            &ip_repr.src_addr(),
+                            &ip_repr.dst_addr(),
+                            udp_data.data.len(),
+                            |payload| payload.copy_from_slice(&udp_data.data),
+                            &checksum_caps,
                         );
-                        tx_token.consume(ip_repr.buffer_len(), |mut buffer| {
-                            ip_repr.emit(&mut buffer, &checksum_caps);
-                            let mut packet =
-                                UdpPacket::new_unchecked(&mut buffer[ip_repr.header_len()..]);
-                            udp_repr.emit(
-                                &mut packet,
-                                &ip_repr.src_addr(),
-                                &ip_repr.dst_addr(),
-                                udp_data.data.len(),
-                                |payload| payload.copy_from_slice(&udp_data.data),
-                                &checksum_caps,
-                            );
-                        });
-                    }
+                    });
+                } else {
+                    break;
                 }
             }
 
