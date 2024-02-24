@@ -140,9 +140,10 @@ impl TunnelScaffolding for LinuxScaffolding {
 
     fn udp_prebuild(&self, isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
         const NUM_EXTRA_TUNNELS: usize = 2;
-        info!(
+        trace!(
             "maintaining pre-built UDP tunnels, request {:?} for isolation {:?}",
-            NUM_EXTRA_TUNNELS, isolation_key
+            NUM_EXTRA_TUNNELS,
+            isolation_key
         );
         let choice = self.udp_config.clone();
         let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
