@@ -128,9 +128,10 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
 
         if channel_num.valid() {
             // This is TURN ChannelData
-            let padded_length_field =
-                (length_field + CHANNEL_DATA_ALIGN - 1) & !(CHANNEL_DATA_ALIGN - 1);
+            let padded_length_field = length_field.next_multiple_of(CHANNEL_DATA_ALIGN);
+            // Prefer to avoid https://rust-lang.github.io/rust-clippy/master/index.html#/read_zero_byte_vec
             if padded_length_field > 0 {
+                // Note that this allocates at most 64kB
                 buffer.resize(padded_length_field, 0);
                 self.0.read_exact(&mut buffer).await?;
             }
@@ -140,6 +141,7 @@ impl<T: AsyncRead + Unpin> TurnTcpRead<T> {
             // This is a STUN Message
             const STUN_HEADER_LEN: usize = 20;
             let total_length = length_field + STUN_HEADER_LEN;
+            // Note that this allocates at most slightly over 64kB
             buffer.resize(total_length, 0);
             buffer[..header.len()].copy_from_slice(&header);
             self.0.read_exact(&mut buffer[header.len()..]).await?;
