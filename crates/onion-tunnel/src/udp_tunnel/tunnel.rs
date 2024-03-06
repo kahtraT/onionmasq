@@ -1,3 +1,10 @@
+//! Implementation for the UDP tunnel subsystem
+//!
+//! Using TURN allocations that each handle a single port and a single isolation
+//! domain, we provide a unified interface for sending and receiving UDP datagrams
+//! with correctly mapped addresses.
+//!
+
 use crate::{
     config::TurnConfig,
     scaffolding::{UdpTunnelChoice, UdpTunnelContext},

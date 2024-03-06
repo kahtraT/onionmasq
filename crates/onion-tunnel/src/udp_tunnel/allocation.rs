@@ -1,3 +1,5 @@
+//! Implementation for per-allocation tasks used within the UDP tunnel
+
 use crate::{
     accounting::BandwidthCounter,
     config::TurnConfig,

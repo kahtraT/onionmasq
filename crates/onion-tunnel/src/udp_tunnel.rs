@@ -7,11 +7,16 @@
 //! receiving tunneled datagrams.
 //!
 
-pub(crate) mod allocation;
-pub(crate) mod send;
-pub(crate) mod tunnel;
+mod allocation;
+mod device;
+mod send;
+mod tunnel;
 
 use std::net::SocketAddr;
+
+pub(crate) use device::forward_tunnel_to_device;
+pub(crate) use send::{UdpSendContext, UdpTrySendResult};
+pub(crate) use tunnel::{UdpPrebuildRequest, UdpTunnel};
 
 /// Owned UDP datagram, received by the [`tunnel::UdpTunnel`]
 #[derive(Debug, Clone, PartialEq, Eq)]

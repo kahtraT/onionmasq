@@ -1,3 +1,5 @@
+//! Utilities that relate to dispatching individual UDP datagrams
+
 use crate::{
     dns::LockedDnsCookies, isolation::OnionIsolationKey, runtime::OnionTunnelArtiRuntime,
     udp_tunnel::UdpData, TunnelScaffolding,

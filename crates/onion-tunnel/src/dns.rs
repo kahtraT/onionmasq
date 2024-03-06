@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use crate::errors::TunnelResult;
 use crate::runtime::OnionTunnelArtiRuntime;
 #[cfg(feature = "udp-tunnel")]
-use crate::udp_tunnel::tunnel::UdpPrebuildRequest;
+use crate::udp_tunnel::UdpPrebuildRequest;
 use arti_client::TorClient;
 #[cfg(feature = "udp-tunnel")]
 use arti_client::{IsolationToken, StreamPrefs};
