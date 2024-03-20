@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
-pluggable-transports = ["onionmasq-pt-wrapper", "tor-ptmgr", "tor-socksproto"]
+pluggable-transports = ["onionmasq-pt-wrapper"]
 very-verbose = []
 
 [dependencies]
@@ -27,8 +27,6 @@ tor-dirmgr = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "ma
 tor-proto = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", features = ["experimental-api"] }
 tor-llcrypto = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
 tor-geoip = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
-tor-ptmgr = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", optional = true }
-tor-socksproto = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", optional = true }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
