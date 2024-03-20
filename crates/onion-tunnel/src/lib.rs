@@ -14,9 +14,9 @@ pub mod scaffolding;
 mod socket;
 mod tuntap;
 
-use arti_client::status::BootstrapEvents;
 #[cfg(feature = "pluggable-transports")]
 use arti_client::config::pt::TransportConfigBuilder;
+use arti_client::status::BootstrapEvents;
 pub use arti_client::status::BootstrapStatus;
 pub use arti_client::CountryCode;
 use arti_client::TorClient;
@@ -245,22 +245,22 @@ where
                 .map_err(TunnelError::PtSetupGo)?;
 
             let mut pt_builder = TransportConfigBuilder::default();
-            pt_builder.protocols(vec!["obfs4".parse().unwrap()])
+            pt_builder
+                .protocols(vec!["obfs4".parse().unwrap()])
                 .proxy_addr(socket_addr);
 
-            arti_config_builder.bridges()
-                .transports()
-                .push(pt_builder);
+            arti_config_builder.bridges().transports().push(pt_builder);
 
             trace!("Registered obfs4 at {socket_addr}");
         }
 
-        let arti_config = arti_config_builder.build().map_err(TunnelError::ArtiConfig)?;
+        let arti_config = arti_config_builder
+            .build()
+            .map_err(TunnelError::ArtiConfig)?;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder
             .create_unbootstrapped()
             .map_err(TunnelError::ArtiSetup)?;
-
 
         let mut device = VirtualDevice::new(adev);
 
