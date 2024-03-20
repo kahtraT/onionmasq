@@ -19,16 +19,16 @@ simple_logger = "4"
 smoltcp = { git = "https://gitlab.torproject.org/eta/smoltcp", branch = "pause-synack", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
-arti-client = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client"] }
-tor-rtcompat = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft" }
-tor-linkspec = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft" }
-tor-netdir = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft" }
-tor-dirmgr = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft" }
-tor-proto = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft", features = ["experimental-api"] }
-tor-llcrypto = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft" }
-tor-geoip = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft" }
-tor-ptmgr = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft", optional = true }
-tor-socksproto = { git = "https://gitlab.torproject.org/trinity-1686a/arti", branch = "unmanaged-pts-draft", optional = true }
+arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client"] }
+tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
+tor-linkspec = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
+tor-netdir = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
+tor-dirmgr = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
+tor-proto = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", features = ["experimental-api"] }
+tor-llcrypto = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
+tor-geoip = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main" }
+tor-ptmgr = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", optional = true }
+tor-socksproto = { git = "https://gitlab.torproject.org/tpo/core/arti", branch = "main", optional = true }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"

@@ -2,7 +2,6 @@
 
 use crate::errors::{TunnelError, TunnelResult};
 use arti_client::config::{BoolOrAuto, BridgeConfigBuilder, CfgPath, TorClientConfigBuilder};
-use arti_client::TorClientConfig;
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -42,7 +41,7 @@ pub struct TunnelConfig {
 
 impl TunnelConfig {
     /// Make an Arti `TorClientConfig` using the values in this `TunnelConfig`.
-    pub(crate) fn arti_config(&self) -> TunnelResult<TorClientConfig> {
+    pub(crate) fn arti_config(&self) -> TunnelResult<TorClientConfigBuilder> {
         let mut builder = TorClientConfigBuilder::default();
 
         if let Some(ref state_dir) = self.state_dir {
@@ -67,6 +66,6 @@ impl TunnelConfig {
             builder.bridges().enabled(BoolOrAuto::Explicit(true));
         }
 
-        builder.build().map_err(TunnelError::ArtiConfig)
+        Ok(builder)
     }
 }

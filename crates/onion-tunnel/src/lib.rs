@@ -15,6 +15,8 @@ mod socket;
 mod tuntap;
 
 use arti_client::status::BootstrapEvents;
+#[cfg(feature = "pluggable-transports")]
+use arti_client::config::pt::TransportConfigBuilder;
 pub use arti_client::status::BootstrapStatus;
 pub use arti_client::CountryCode;
 use arti_client::TorClient;
@@ -70,10 +72,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tor_geoip::HasCountryCode;
-#[cfg(feature = "pluggable-transports")]
-use tor_ptmgr::ipc::PtClientMethod;
-#[cfg(feature = "pluggable-transports")]
-use tor_socksproto::SocksVersion;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
@@ -200,12 +198,8 @@ where
         let scaffolding = Arc::new(scaffolding);
 
         let rt = runtime::make_runtime(Arc::clone(&scaffolding)).await;
-        let arti_config = config.arti_config()?;
-        let arti_builder = TorClient::with_runtime(rt).config(arti_config);
-        let arti = arti_builder
-            .create_unbootstrapped()
-            .map_err(TunnelError::ArtiSetup)?;
-
+        #[allow(unused_mut)]
+        let mut arti_config_builder = config.arti_config()?;
         #[cfg(feature = "pluggable-transports")]
         {
             trace!("Attempting to enable pluggable transports.");
@@ -250,14 +244,23 @@ where
             onionmasq_pt_wrapper::start_transport(TransportKind::Obfs4, socket_addr, &pt_dir)
                 .map_err(TunnelError::PtSetupGo)?;
 
-            #[allow(clippy::unwrap_used)]
-            arti.ptmgr().add_unmanaged(
-                "obfs4".parse().unwrap(),
-                PtClientMethod::new(SocksVersion::V5, socket_addr),
-            );
+            let mut pt_builder = TransportConfigBuilder::default();
+            pt_builder.protocols(vec!["obfs4".parse().unwrap()])
+                .proxy_addr(socket_addr);
+
+            arti_config_builder.bridges()
+                .transports()
+                .push(pt_builder);
 
             trace!("Registered obfs4 at {socket_addr}");
         }
+
+        let arti_config = arti_config_builder.build().map_err(TunnelError::ArtiConfig)?;
+        let arti_builder = TorClient::with_runtime(rt).config(arti_config);
+        let arti = arti_builder
+            .create_unbootstrapped()
+            .map_err(TunnelError::ArtiSetup)?;
+
 
         let mut device = VirtualDevice::new(adev);
 
