@@ -1,10 +1,24 @@
 //! Configuring the tunnel.
 
 use crate::errors::{TunnelError, TunnelResult};
+use crate::TunnelScaffolding;
+#[cfg(feature = "pluggable-transports")]
+use arti_client::config::pt::TransportConfigBuilder;
 use arti_client::config::{BoolOrAuto, BridgeConfigBuilder, CfgPath, TorClientConfigBuilder};
 use arti_client::TorClientConfig;
+#[cfg(feature = "pluggable-transports")]
+use onionmasq_pt_wrapper::TransportKind;
+#[cfg(feature = "pluggable-transports")]
+use std::fs;
+#[cfg(feature = "pluggable-transports")]
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::sync::Arc;
+#[cfg(feature = "pluggable-transports")]
+use tor_linkspec::PtTransportName;
+#[cfg(feature = "pluggable-transports")]
+use tracing::{debug, trace};
 
 /// Configuration for an `OnionTunnel`.
 ///
@@ -42,7 +56,10 @@ pub struct TunnelConfig {
 
 impl TunnelConfig {
     /// Make an Arti `TorClientConfig` using the values in this `TunnelConfig`.
-    pub(crate) fn arti_config(&self) -> TunnelResult<TorClientConfig> {
+    pub(crate) fn arti_config(
+        &self,
+        _scaffolding: Arc<impl TunnelScaffolding>,
+    ) -> TunnelResult<TorClientConfig> {
         let mut builder = TorClientConfigBuilder::default();
 
         if let Some(ref state_dir) = self.state_dir {
@@ -65,6 +82,60 @@ impl TunnelConfig {
                 builder.bridges().bridges().push(bcb);
             }
             builder.bridges().enabled(BoolOrAuto::Explicit(true));
+        }
+
+        #[cfg(feature = "pluggable-transports")]
+        {
+            trace!("Attempting to enable pluggable transports.");
+
+            let pt_scaff = _scaffolding.clone();
+            onionmasq_pt_wrapper::set_protect_callback(move |fd| {
+                debug!("PT protect() for {fd}");
+                // FIXME(eta): either provide the actual address here, or just change the interface.
+                //             I don't think this is actually used any more now that we have the
+                //             whole fwmark solution thing.
+                let fake = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
+                pt_scaff.protect(fd, &fake)
+            });
+
+            let pt_dir = match self.pt_dir {
+                Some(ref v) => v.clone(),
+                None => {
+                    if let Some(ref state_dir) = self.state_dir {
+                        state_dir.join("pt_state")
+                    } else {
+                        // Attempt to figure out the Arti state directory.
+                        let state_dir = CfgPath::new("${ARTI_LOCAL_DATA}".into())
+                            .path()
+                            .map_err(TunnelError::ArtiDefaultState)?;
+                        state_dir.join("pt_state")
+                    }
+                }
+            };
+            fs::create_dir_all(&pt_dir).map_err(|e| TunnelError::Directory {
+                dir: pt_dir.clone(),
+                err: e,
+            })?;
+            let pt_dir = pt_dir.to_string_lossy();
+
+            // HACK(eta): Find a free port by binding a TCP listener, getting the port, and then
+            //            immediately dropping it and passing that address to the PT.
+            //            This is very racy, but we don't have a way to get the bound port out of
+            //            the PT yet.
+            let listener = TcpListener::bind("127.0.0.1:0").map_err(TunnelError::PtSetup)?;
+            let socket_addr = listener.local_addr().map_err(TunnelError::PtSetup)?;
+            drop(listener);
+            onionmasq_pt_wrapper::start_transport(TransportKind::Obfs4, socket_addr, &pt_dir)
+                .map_err(TunnelError::PtSetupGo)?;
+
+            let mut tcb = TransportConfigBuilder::default();
+
+            #[allow(clippy::unwrap_used)]
+            tcb.protocols(vec![PtTransportName::from_str("obfs4").unwrap()])
+                .proxy_addr(socket_addr);
+
+            builder.bridges().transports().push(tcb);
+            trace!("Registered obfs4 at {socket_addr}");
         }
 
         builder.build().map_err(TunnelError::ArtiConfig)

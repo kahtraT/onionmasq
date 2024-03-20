@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
-pluggable-transports = ["onionmasq-pt-wrapper", "tor-ptmgr", "tor-socksproto"]
+pluggable-transports = ["onionmasq-pt-wrapper"]
 very-verbose = []
 
 [dependencies]
@@ -15,20 +15,17 @@ dns-message-parser = "0.7"
 futures = "0.3"
 libc = "0.2"
 onionmasq-device-testing = { path = "../onionmasq-device-testing" }
-simple_logger = "4"
 smoltcp = { git = "https://gitlab.torproject.org/eta/smoltcp", branch = "pause-synack", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
-arti-client = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client"] }
-tor-rtcompat = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
-tor-linkspec = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
-tor-netdir = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
-tor-dirmgr = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
-tor-proto = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft", features = ["experimental-api"] }
-tor-llcrypto = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
-tor-geoip = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft" }
-tor-ptmgr = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft", optional = true }
-tor-socksproto = { git = "https://gitlab.torproject.org/eta/arti", branch = "unmanaged-pts-draft", optional = true }
+arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client"] }
+tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti" }
+tor-linkspec = { git = "https://gitlab.torproject.org/tpo/core/arti" }
+tor-netdir = { git = "https://gitlab.torproject.org/tpo/core/arti" }
+tor-dirmgr = { git = "https://gitlab.torproject.org/tpo/core/arti" }
+tor-proto = { git = "https://gitlab.torproject.org/tpo/core/arti", features = ["experimental-api"] }
+tor-llcrypto = { git = "https://gitlab.torproject.org/tpo/core/arti" }
+tor-geoip = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
