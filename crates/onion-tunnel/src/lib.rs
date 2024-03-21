@@ -31,11 +31,7 @@ use smoltcp::{
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
 use std::collections::HashMap;
-#[cfg(feature = "pluggable-transports")]
-use std::fs;
 use std::fs::File;
-#[cfg(feature = "pluggable-transports")]
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Mutex;
 use std::{io, sync::Arc};
@@ -51,12 +47,8 @@ use crate::parser::ParseResult;
 use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
 pub use arti_client::config as tor_config;
-#[cfg(feature = "pluggable-transports")]
-use arti_client::config::CfgPath;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
-#[cfg(feature = "pluggable-transports")]
-use onionmasq_pt_wrapper::TransportKind;
 use rand::RngCore;
 use smoltcp::iface::{SocketHandle, SocketSet};
 use smoltcp::phy::{PcapMode, PcapWriter};
@@ -64,16 +56,10 @@ use smoltcp::socket::tcp::State as TcpState;
 use smoltcp::socket::Socket;
 use smoltcp::time::{Duration, Instant};
 pub use smoltcp::wire::IpEndpoint;
-#[cfg(feature = "pluggable-transports")]
-use std::net::TcpListener;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tor_geoip::HasCountryCode;
-#[cfg(feature = "pluggable-transports")]
-use tor_ptmgr::ipc::PtClientMethod;
-#[cfg(feature = "pluggable-transports")]
-use tor_socksproto::SocksVersion;
 
 const ASYNC_DEVICE_BUFFER_SIZE: usize = 1500 * 4;
 
@@ -200,65 +186,11 @@ where
         let scaffolding = Arc::new(scaffolding);
 
         let rt = runtime::make_runtime(Arc::clone(&scaffolding)).await;
-        let arti_config = config.arti_config()?;
+        let arti_config = config.arti_config(Arc::clone(&scaffolding))?;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder
             .create_unbootstrapped()
             .map_err(TunnelError::ArtiSetup)?;
-
-        #[cfg(feature = "pluggable-transports")]
-        {
-            trace!("Attempting to enable pluggable transports.");
-
-            let pt_scaff = scaffolding.clone();
-            onionmasq_pt_wrapper::set_protect_callback(move |fd| {
-                debug!("PT protect() for {fd}");
-                // FIXME(eta): either provide the actual address here, or just change the interface.
-                //             I don't think this is actually used any more now that we have the
-                //             whole fwmark solution thing.
-                let fake = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
-                pt_scaff.protect(fd, &fake)
-            });
-
-            let pt_dir = match config.pt_dir {
-                Some(v) => v,
-                None => {
-                    if let Some(state_dir) = config.state_dir {
-                        state_dir.join("pt_state")
-                    } else {
-                        // Attempt to figure out the Arti state directory.
-                        let state_dir = CfgPath::new("${ARTI_LOCAL_DATA}".into())
-                            .path()
-                            .map_err(TunnelError::ArtiDefaultState)?;
-                        state_dir.join("pt_state")
-                    }
-                }
-            };
-            fs::create_dir_all(&pt_dir).map_err(|e| TunnelError::Directory {
-                dir: pt_dir.clone(),
-                err: e,
-            })?;
-            let pt_dir = pt_dir.to_string_lossy();
-
-            // HACK(eta): Find a free port by binding a TCP listener, getting the port, and then
-            //            immediately dropping it and passing that address to the PT.
-            //            This is very racy, but we don't have a way to get the bound port out of
-            //            the PT yet.
-            let listener = TcpListener::bind("127.0.0.1:0").map_err(TunnelError::PtSetup)?;
-            let socket_addr = listener.local_addr().map_err(TunnelError::PtSetup)?;
-            drop(listener);
-            onionmasq_pt_wrapper::start_transport(TransportKind::Obfs4, socket_addr, &pt_dir)
-                .map_err(TunnelError::PtSetupGo)?;
-
-            #[allow(clippy::unwrap_used)]
-            arti.ptmgr().add_unmanaged(
-                "obfs4".parse().unwrap(),
-                PtClientMethod::new(SocksVersion::V5, socket_addr),
-            );
-
-            trace!("Registered obfs4 at {socket_addr}");
-        }
-
         let mut device = VirtualDevice::new(adev);
 
         let mut iface_config = smoltcp::iface::Config::new(smoltcp::wire::HardwareAddress::Ip);
