@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-smoltcp = { git = "https://gitlab.torproject.org/eta/smoltcp", branch = "pause-synack", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
+smoltcp = { git = "https://gitlab.torproject.org/tpo/core/smoltcp", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1.35", features = ["full"] }
 tracing = "0.1.40"
 bbqueue = "0.5"
