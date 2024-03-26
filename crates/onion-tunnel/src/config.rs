@@ -123,19 +123,33 @@ impl TunnelConfig {
             //            This is very racy, but we don't have a way to get the bound port out of
             //            the PT yet.
             let listener = TcpListener::bind("127.0.0.1:0").map_err(TunnelError::PtSetup)?;
-            let socket_addr = listener.local_addr().map_err(TunnelError::PtSetup)?;
+            let socket_addr_obfs4 = listener.local_addr().map_err(TunnelError::PtSetup)?;
             drop(listener);
-            onionmasq_pt_wrapper::start_transport(TransportKind::Obfs4, socket_addr, &pt_dir)
+            onionmasq_pt_wrapper::start_transport(TransportKind::Obfs4, socket_addr_obfs4, &pt_dir)
                 .map_err(TunnelError::PtSetupGo)?;
+
+            let listener = TcpListener::bind("127.0.0.1:0").map_err(TunnelError::PtSetup)?;
+            let socket_addr_snowflake = listener.local_addr().map_err(TunnelError::PtSetup)?;
+            drop(listener);
+            onionmasq_pt_wrapper::start_transport(
+                TransportKind::Snowflake,
+                socket_addr_snowflake,
+                &pt_dir,
+            )
+            .map_err(TunnelError::PtSetupGo)?;
 
             let mut tcb = TransportConfigBuilder::default();
 
             #[allow(clippy::unwrap_used)]
             tcb.protocols(vec![PtTransportName::from_str("obfs4").unwrap()])
-                .proxy_addr(socket_addr);
+                .proxy_addr(socket_addr_obfs4);
+            #[allow(clippy::unwrap_used)]
+            tcb.protocols(vec![PtTransportName::from_str("snowflake").unwrap()])
+                .proxy_addr(socket_addr_snowflake);
 
             builder.bridges().transports().push(tcb);
-            trace!("Registered obfs4 at {socket_addr}");
+            trace!("Registered obfs4 at {socket_addr_obfs4}");
+            trace!("Registered snowflake at {socket_addr_snowflake}");
         }
 
         builder.build().map_err(TunnelError::ArtiConfig)

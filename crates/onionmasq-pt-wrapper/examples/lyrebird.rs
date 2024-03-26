@@ -8,7 +8,7 @@ fn main() {
         .init();
 
     start_transport(
-        TransportKind::Obfs4,
+        TransportKind::Snowflake,
         "127.0.0.1:4000".parse().unwrap(),
         "/tmp/lyrebird/",
     )

@@ -99,6 +99,7 @@ pub enum TransportKind {
     Obfs3,
     Obfs4,
     ScrambleSuit,
+    Snowflake,
 }
 
 impl Display for TransportKind {
@@ -109,6 +110,7 @@ impl Display for TransportKind {
             TransportKind::Obfs3 => write!(f, "obfs3"),
             TransportKind::Obfs4 => write!(f, "obfs4"),
             TransportKind::ScrambleSuit => write!(f, "scramblesuit"),
+            TransportKind::Snowflake => write!(f, "snowflake"),
         }
     }
 }

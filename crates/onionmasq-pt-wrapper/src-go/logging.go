@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"sync"
 	"unsafe"
 )
 
@@ -40,6 +41,35 @@ func Log(level uint8, message string, a ...any) {
 	logStrC := C.CString(logStr)
 	defer C.free(unsafe.Pointer(logStrC))
 	C.log_helper(loggingCallback, C.uchar(level), logStrC)
+}
+
+type LogForwarder struct {
+	mu     sync.Mutex
+	buffer []byte
+}
+
+func (lf *LogForwarder) Write(p []byte) (n int, err error) {
+	lf.mu.Lock()
+	defer lf.mu.Unlock()
+
+	ret := len(p)
+
+	/*
+		lf.buffer = append(lf.buffer, p...)
+
+		for {
+			if idx := slices.IndexFunc(lf.buffer, func(c byte) bool { return c == '\n' }); idx > -1 {
+				Log(levelInfo, string(lf.buffer[:idx]))
+				lf.buffer = lf.buffer[(idx + 1):]
+			} else {
+				break
+			}
+		}*
+	*/
+
+	Log(levelDebug, "fwd: %s", string(p))
+
+	return ret, nil
 }
 
 // The stuff below here is copied from lyrebird's logging functions and does
