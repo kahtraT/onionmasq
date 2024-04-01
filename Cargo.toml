@@ -9,6 +9,7 @@ members = [
     "crates/onion-tunnel",
     "crates/onionmasq-mobile",
     "crates/onionmasq-apple",
+    "crates/turn-tcp-client",
 ]
 
 [profile.release]

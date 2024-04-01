@@ -1,3 +1,5 @@
+#[cfg(feature = "udp-tunnel")]
+use smoltcp::wire::UdpPacket;
 use smoltcp::wire::{
     IpAddress, IpEndpoint, Ipv6ExtHeader, Ipv6ExtHeaderRepr, Ipv6HopByHopHeader, Ipv6HopByHopRepr,
     Ipv6OptionFailureType, Ipv6OptionRepr, Ipv6Packet,
@@ -7,14 +9,20 @@ use smoltcp::{
     socket::tcp::SocketBuffer as TcpSocketBuffer,
     wire::{IpProtocol, Ipv4Packet, TcpPacket},
 };
+#[cfg(feature = "udp-tunnel")]
+use std::net::SocketAddr;
 use tracing::{debug, trace, warn};
 
 use crate::device::Packet;
 
-pub struct ParseResult {
-    pub source: IpEndpoint,
-    pub dest: IpEndpoint,
-    pub socket: TcpSocket<'static>,
+pub enum ParseResult {
+    NewTcpSocket {
+        source: IpEndpoint,
+        dest: IpEndpoint,
+        socket: TcpSocket<'static>,
+    },
+    #[cfg(feature = "udp-tunnel")]
+    UdpData(crate::udp_tunnel::UdpData),
 }
 
 pub struct Parser {}
@@ -40,7 +48,7 @@ impl Parser {
             Ok(tcp_packet) => {
                 #[cfg(feature = "very-verbose")]
                 trace!(
-                    "pkt {}:{} -> {}:{}{}{}{}{}{}{}",
+                    "pkt tcp {}:{} -> {}:{}{}{}{}{}{}{}",
                     src_addr,
                     tcp_packet.src_port(),
                     dst_addr,
@@ -72,7 +80,7 @@ impl Parser {
                         // it's not a serious problem.
                         warn!("Failed to create listening socket: {e:?}");
                     }
-                    return Some(ParseResult {
+                    return Some(ParseResult::NewTcpSocket {
                         source: IpEndpoint {
                             addr: src_addr,
                             port: src_port,
@@ -86,7 +94,66 @@ impl Parser {
                 }
             }
             Err(err) => {
-                warn!("Unable to create TCP packet: {}", err);
+                warn!("Unable to parse TCP packet: {}", err);
+            }
+        }
+        None
+    }
+
+    #[cfg(feature = "udp-tunnel")]
+    fn handle_udp_packet(
+        src_addr: IpAddress,
+        dst_addr: IpAddress,
+        payload: &[u8],
+    ) -> Option<ParseResult> {
+        match UdpPacket::new_checked(payload) {
+            Ok(udp_packet) => {
+                #[cfg(feature = "very-verbose")]
+                trace!(
+                    "pkt udp {}:{} -> {}:{}",
+                    src_addr,
+                    udp_packet.src_port(),
+                    dst_addr,
+                    udp_packet.dst_port(),
+                );
+
+                // This could use std::net::IpAddr::is_global once that
+                // is stable. We mostly want to filter out link-local and
+                // multicast, which will include our DNS server address.
+                let dst_is_global = match &dst_addr {
+                    IpAddress::Ipv4(v4) => {
+                        !(v4.is_link_local()
+                            || v4.is_broadcast()
+                            || v4.is_loopback()
+                            || v4.is_multicast()
+                            || v4.is_unspecified())
+                    }
+                    IpAddress::Ipv6(v6) => {
+                        !(v6.is_link_local()
+                            || v6.is_loopback()
+                            || v6.is_multicast()
+                            || v6.is_unspecified())
+                    }
+                };
+
+                if dst_is_global && udp_packet.src_port() != 0 && udp_packet.dst_port() != 0 {
+                    // Convert smoltcp to std data types here
+                    let source = SocketAddr::new(src_addr.into(), udp_packet.src_port());
+                    let dest = SocketAddr::new(dst_addr.into(), udp_packet.dst_port());
+
+                    // The UDP tunnel needs an owned Vec for the data,
+                    // which it will internally queue for some time. Without
+                    // a reference counted input buffer, this is the point
+                    // where we get stuck making a copy of the datagram.
+                    return Some(ParseResult::UdpData(crate::udp_tunnel::UdpData {
+                        source,
+                        dest,
+                        data: udp_packet.payload().to_vec(),
+                    }));
+                }
+            }
+            Err(err) => {
+                warn!("Unable to parse UDP packet: {}", err);
             }
         }
         None
@@ -198,9 +265,12 @@ impl Parser {
             }
         };
         if let IpProtocol::Tcp = protocol {
-            Self::handle_tcp_packet(src, dst, payload)
-        } else {
-            None
+            return Self::handle_tcp_packet(src, dst, payload);
         }
+        #[cfg(feature = "udp-tunnel")]
+        if let IpProtocol::Udp = protocol {
+            return Self::handle_udp_packet(src, dst, payload);
+        }
+        None
     }
 }

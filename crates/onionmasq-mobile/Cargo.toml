@@ -15,7 +15,7 @@ pluggable-transports = ["onion-tunnel/pluggable-transports"]
 anyhow = "1.0"
 backtrace = "0.3.69"
 lazy_static = "1.4.0"
-onion-tunnel = { path = "../onion-tunnel", version = "0.1.0" }
+onion-tunnel = { path = "../onion-tunnel", version = "0.1.0", features = ["udp-tunnel"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }

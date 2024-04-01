@@ -235,11 +235,9 @@ where
             InteractiveCopier::new(arti_r, self.socket.clone(), false, counter.clone());
         let tun_to_arti = InteractiveCopier::new(self.socket.clone(), arti_w, true, counter);
 
-        loop {
-            tokio::select! {
-                result = arti_to_tun => break result,
-                result = tun_to_arti => break result,
-            }
+        tokio::select! {
+            result = arti_to_tun => result,
+            result = tun_to_arti => result,
         }
     }
 }

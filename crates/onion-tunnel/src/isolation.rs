@@ -3,7 +3,7 @@
 use arti_client::isolation::IsolationHelper;
 
 /// A reimplementation of the arti `IsolationToken`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct OnionIsolationKey {
     /// The app ID returned from the scaffolding.
     pub app_id: u64,

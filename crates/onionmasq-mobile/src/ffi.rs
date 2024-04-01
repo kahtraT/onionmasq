@@ -1,5 +1,8 @@
 //! Handling the JNI foreign-function interface.
 
+// For capture_unwind! sites below
+#![allow(clippy::blocks_in_conditions)]
+
 use crate::{errors, panic_handling, OnionmasqMobile};
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jlong};
@@ -175,6 +178,22 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setInternetConnecti
 ) {
     panic_handling::capture_unwind!(env, {
         if let Err(e) = OnionmasqMobile::get().set_internet_connectivity(available) {
+            errors::throw_java_exception_for(&mut env, e).unwrap();
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setTurnServerConfig(
+    mut env: JNIEnv,
+    _: JClass,
+    host: JString<'_>,
+    port: jlong,
+    auth: JString,
+) {
+    panic_handling::capture_unwind!(env, {
+        let p = port as u64;
+        if let Err(e) = OnionmasqMobile::get().set_turn_server_config(host, p, auth) {
             errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })

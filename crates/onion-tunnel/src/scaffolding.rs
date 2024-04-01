@@ -1,6 +1,8 @@
 //! Types for integrating the tunnel into end-user applications.
 
 use crate::accounting::BandwidthCounter;
+#[cfg(feature = "udp-tunnel")]
+use crate::config::TurnConfig;
 use crate::errors::ArtiError;
 use crate::CountryCode;
 pub use arti_client::IsolationToken;
@@ -121,7 +123,34 @@ pub enum TunnelCommand {
     RefreshCircuitsForApp { isolation_key: u64 },
 }
 
-/// Support functions used to integrate an [`OnionTunnel`] into its environment.
+/// Information about a UDP tunnel we are considering
+///
+/// The application's isolation ID will be known, as well as the arbitrary source address
+/// assigned to this port allocation. We include the original destination address which
+/// prompted this allocation, but applications may use the allocation for other peers.
+///
+#[cfg(feature = "udp-tunnel")]
+#[derive(Debug)]
+pub struct UdpTunnelContext {
+    pub src: IpEndpoint,
+    pub initial_dst: IpEndpoint,
+    pub isolation_key: u64,
+}
+
+/// Types of UDP tunneling
+///
+/// Currently we can either reject a UDP allocation, or use a TURN server via Tor.
+/// Other ways to handle UDP might be added here in the future.
+///
+#[cfg(feature = "udp-tunnel")]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq)]
+pub enum UdpTunnelChoice {
+    #[default]
+    Reject,
+    Turn(Arc<TurnConfig>),
+}
+
+/// Support functions used to integrate an [`crate::OnionTunnel`] into its environment.
 ///
 /// An `OnionTunnel` can be parameterized on a type implementing this trait in
 /// order to extend the tunnel's functionality.
@@ -246,6 +275,36 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
     fn get_bandwidth_counter(&self, isolation_key: u64) -> Option<Arc<BandwidthCounter>> {
         let _ = isolation_key;
         None
+    }
+
+    /// Provide configuration for a new UDP tunnel
+    ///
+    /// Requires the "udp-tunnel" crate feature.
+    ///
+    /// UDP tunnels will be created on demand if possible, one per isolated local port.
+    /// The Scaffolding will also see the initial destination that prompted this allocation
+    /// to be made, but applications may use the same allocation for additional destinations
+    /// without warning.
+    ///
+    #[cfg(feature = "udp-tunnel")]
+    fn udp_tunnel(&self, _context: &UdpTunnelContext) -> UdpTunnelChoice {
+        Default::default()
+    }
+
+    /// Potentially request pre-built UDP tunnels
+    ///
+    /// This will be called opportunistically, when the VPN is already seeing some
+    /// other indication of activity for the indicated isolation key. Returns the number
+    /// of pre-built tunnels for each desired configuration.
+    ///
+    /// UdpTunnelChoice::Reject has no effect if it's included in the results.
+    ///
+    /// Pre-built tunnels will be used any time udp_tunnel() returns an equivalent
+    /// UdpTunnelChoice.
+    ///
+    #[cfg(feature = "udp-tunnel")]
+    fn udp_prebuild(&self, _isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
+        Default::default()
     }
 }
 

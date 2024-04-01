@@ -6,7 +6,9 @@ use futures::Stream;
 use jni::objects::JValue;
 use jni::sys::{jboolean, jint};
 use onion_tunnel::accounting::BandwidthCounter;
-use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails, TunnelCommand};
+use onion_tunnel::scaffolding::{
+    ConnectionDetails, FailedConnectionDetails, TunnelCommand, UdpTunnelChoice, UdpTunnelContext,
+};
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
 use std::collections::HashMap;
@@ -24,6 +26,7 @@ pub struct AndroidScaffolding {
     pub(crate) command_receiver: Mutex<Option<mpsc::UnboundedReceiver<TunnelCommand>>>,
     pub(crate) counters: super::BandwidthCounterMap,
     pub(crate) country_code: Arc<RwLock<Option<CountryCode>>>,
+    pub(crate) udp_config: Arc<RwLock<UdpTunnelChoice>>,
 }
 
 impl AndroidScaffolding {
@@ -191,6 +194,25 @@ impl TunnelScaffolding for AndroidScaffolding {
                 .or_insert_with(|| Arc::new(BandwidthCounter::new()))
                 .clone(),
         )
+    }
+
+    fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
+        let choice = self.udp_config.read().unwrap().clone();
+        if let UdpTunnelChoice::Reject = &choice {
+            warn!(
+                "Rejecting UDP traffic, no tunnel is configured. {:?}",
+                context
+            );
+        }
+        choice
+    }
+
+    fn udp_prebuild(&self, _isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
+        let choice = self.udp_config.read().unwrap().clone();
+        const NUM_EXTRA_TUNNELS: usize = 2;
+        let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
+        result.insert(choice, NUM_EXTRA_TUNNELS);
+        result
     }
 }
 

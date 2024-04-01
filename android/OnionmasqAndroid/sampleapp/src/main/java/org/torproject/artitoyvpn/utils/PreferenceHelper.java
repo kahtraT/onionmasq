@@ -11,6 +11,9 @@ public class PreferenceHelper {
     private final String showLogTimestamps = "showLogTimestamps";
     private final String exitNodeCountry = "exitNodeCountry";
     private final String bridgeLines = "bridgeLines";
+    private final String turnServerHost = "turnServerHost";
+    private final String turnServerPort = "turnServerPort";
+    private final String turnServerAuth = "turnServerAuth";
 
     SharedPreferences sharedPreferences;
 
@@ -55,4 +58,27 @@ public class PreferenceHelper {
         return sharedPreferences.getString(bridgeLines, null);
     }
 
+    public String getTurnServerHost() {
+        return sharedPreferences.getString(turnServerHost, null);
+    }
+
+    public void setTurnServerHost(String host) {
+        sharedPreferences.edit().putString(turnServerHost, host).apply();
+    }
+
+    public long getTurnServerPort() {
+        return sharedPreferences.getLong(turnServerPort, 0);
+    }
+
+    public void setTurnServerPort(long host) {
+        sharedPreferences.edit().putLong(turnServerPort, host).apply();
+    }
+
+    public String getTurnServerAuth() {
+        return sharedPreferences.getString(turnServerAuth, null);
+    }
+
+    public void setTurnServerAuth(String host) {
+        sharedPreferences.edit().putString(turnServerAuth, host).apply();
+    }
 }

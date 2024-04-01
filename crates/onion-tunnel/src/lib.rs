@@ -13,6 +13,8 @@ mod runtime;
 pub mod scaffolding;
 mod socket;
 mod tuntap;
+#[cfg(feature = "udp-tunnel")]
+pub(crate) mod udp_tunnel;
 
 use arti_client::status::BootstrapEvents;
 pub use arti_client::status::BootstrapStatus;
@@ -37,15 +39,14 @@ use std::sync::Mutex;
 use std::{io, sync::Arc};
 use tracing::{debug, error, trace, warn};
 
-use crate::tuntap::AsyncTunTapInterface;
-use crate::{parser::Parser, socket::TcpSocket};
-
 use crate::config::TunnelConfig;
 use crate::errors::{TunnelError, TunnelResult};
 use crate::isolation::OnionIsolationKey;
 use crate::parser::ParseResult;
 use crate::scaffolding::TunnelCommand;
 pub use crate::scaffolding::TunnelScaffolding;
+use crate::tuntap::AsyncTunTapInterface;
+use crate::{parser::Parser, socket::TcpSocket};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
@@ -121,9 +122,10 @@ where
     global_epoch: u16,
     /// A map of isolation keys to their individual 'app epoch', which works like the global one
     /// except per-app. This is only touched when we actually increment the epoch, to save space.
-    ///
-    /// NOTE(eta): This should be incremented with wrapping logic, to prevent panic on overflow.
     app_epochs: HashMap<u64, u16>,
+    /// Optional UDP tunnel
+    #[cfg(feature = "udp-tunnel")]
+    udp_tunnel: udp_tunnel::UdpTunnel,
 }
 
 impl<S> OnionTunnel<S, AsyncTunTapInterface>
@@ -230,7 +232,11 @@ where
             None => TunnelDeviceWrapper::Raw(device),
         };
 
+        let poll_notify = Arc::new(Notify::new());
+
         Ok(Self {
+            #[cfg(feature = "udp-tunnel")]
+            udp_tunnel: udp_tunnel::UdpTunnel::new(poll_notify.clone()),
             interface: iface,
             device,
             socket_set,
@@ -238,7 +244,7 @@ where
             pollable_adev,
             dns_cookies: None,
             scaffolding,
-            poll_notify: Arc::new(Notify::new()),
+            poll_notify,
             proxy_handles: HashMap::new(),
             dns_join_handle: None,
             global_epoch: 0,
@@ -274,6 +280,19 @@ where
             isolation,
             country_code
         );
+        // When new TCP connections start, use this as one opportunity to maintain pre-built UDP tunnels
+        #[cfg(feature = "udp-tunnel")]
+        let _ = self
+            .udp_tunnel
+            .prebuild_sender()
+            .try_send(udp_tunnel::UdpPrebuildRequest {
+                isolation_key: isolation.app_id,
+                country_code,
+                address_family: match dest.addr {
+                    IpAddress::Ipv4(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV4,
+                    IpAddress::Ipv6(_) => turn_tcp_client::proto::REQUESTED_FAMILY_IPV6,
+                },
+            });
         let scaff = Arc::clone(&self.scaffolding);
         #[allow(clippy::unwrap_used)]
         let mut proxy = ArtiProxy {
@@ -306,11 +325,14 @@ where
         })
     }
 
-    fn dns(&mut self) -> TunnelResult<JoinHandle<()>> {
+    fn dns(&mut self) -> TunnelResult<(JoinHandle<()>, LockedDnsCookies)> {
         // Spawn the DNS manager service.
         let mut dns_manager = DnsManager::new(self)?;
-        self.dns_cookies = Some(dns_manager.cookies());
-        Ok(tokio::spawn(async move { dns_manager.start().await }))
+        let dns_cookies = dns_manager.cookies();
+        Ok((
+            tokio::spawn(async move { dns_manager.start().await }),
+            dns_cookies,
+        ))
     }
 
     fn poll(&mut self) -> bool {
@@ -337,6 +359,8 @@ where
             TunnelCommand::RefreshCircuits => {
                 trace!("Refreshing circuits.");
                 self.global_epoch = self.global_epoch.wrapping_add(1);
+                #[cfg(feature = "udp-tunnel")]
+                self.udp_tunnel.remove_all_allocations();
                 #[allow(clippy::unwrap_used)]
                 for (_, s) in self.socket_set.lock().unwrap().iter_mut() {
                     if let Socket::Tcp(s) = s {
@@ -348,6 +372,8 @@ where
                 trace!("Refreshing circuits for app {isolation_key}.");
                 let entry = self.app_epochs.entry(isolation_key).or_insert(0);
                 *entry = entry.wrapping_add(1);
+                #[cfg(feature = "udp-tunnel")]
+                self.udp_tunnel.remove_allocations_for_app_id(isolation_key);
                 #[allow(clippy::unwrap_used)]
                 for (h, s) in self.socket_set.lock().unwrap().iter_mut() {
                     if let Some(info) = self.proxy_handles.get(&h) {
@@ -368,7 +394,9 @@ where
         let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
 
         // Spawn the DNS manager service.
-        self.dns_join_handle = Some(self.dns()?);
+        let (dns_join_handle, dns_cookies) = self.dns()?;
+        self.dns_join_handle = Some(dns_join_handle);
+        self.dns_cookies = Some(dns_cookies.clone());
 
         // Get a command stream, if there is one.
         let mut command_stream = Pin::from(
@@ -384,13 +412,55 @@ where
             // Do one poll to make sure we enqueue packets in the `VirtualDevice`'s queue.
             self.poll();
 
-            // Get all the enqueued packets, extract things that look like TCP SYN, and
-            // make `TcpSocket`s for those packets.
-            self.device.inner().inspect_packets(|packet| {
-                if let Some(tcp_socket) = Parser::parse(packet) {
-                    sockets.push(tcp_socket);
-                }
-            });
+            // Inspect packets at the IP payload layer, prior to smoltcp's socket
+            // implemenation. This is where we notice TCP SYN flags and allocate
+            // new sockets, and this is where all non-socket-based UDP traffic exits
+            // through UdpTunnel if configured.
+            //
+            // New sockets are queued for processing below. Other UDP datagrams
+            // are sent to UdpTunnel's send queues. Note that we never allow a
+            // backlog of outgoing UDP datagrams to block the device. We prefer
+            // to drop UDP rather than stalling the TCP connections as well.
+            //
+            self.device
+                .inner()
+                .inspect_packets(|packet| match Parser::parse(&packet) {
+                    None => Some(packet),
+                    Some(ParseResult::NewTcpSocket {
+                        source,
+                        dest,
+                        socket,
+                    }) => {
+                        sockets.push((source, dest, socket));
+                        Some(packet)
+                    }
+                    #[cfg(feature = "udp-tunnel")]
+                    Some(ParseResult::UdpData(udp_data)) => {
+                        match self.udp_tunnel.try_send(
+                            &udp_tunnel::UdpSendContext {
+                                arti: &self.arti,
+                                scaffolding: &self.scaffolding,
+                                app_epochs: &self.app_epochs,
+                                global_epoch: self.global_epoch,
+                                dns_cookies: &dns_cookies,
+                            },
+                            udp_data,
+                        ) {
+                            udp_tunnel::UdpTrySendResult::Accepted => {
+                                // Hide this packet from smoltcp
+                                None
+                            }
+                            udp_tunnel::UdpTrySendResult::Dropped => {
+                                tracing::warn!("Dropping UDP");
+                                None
+                            }
+                            udp_tunnel::UdpTrySendResult::Reject => {
+                                // Let smoltcp send an ICMP reply
+                                Some(packet)
+                            }
+                        }
+                    }
+                });
 
             // Also, make sure we remove old sockets that are closed.
             {
@@ -430,12 +500,7 @@ where
 
             // Start proxying all the sockets we made. This registers them with `smoltcp`, ensuring
             // there's a corresponding listening socket for every TCP SYN we observed.`
-            for ParseResult {
-                source,
-                dest,
-                mut socket,
-            } in sockets.drain(..)
-            {
+            for (source, dest, mut socket) in sockets.drain(..) {
                 socket.pause_synack(true);
                 let socket = TcpSocket::new(self, socket);
                 let handle = socket.handle();
@@ -463,6 +528,19 @@ where
                 }
             }
 
+            // Maintain pre-built UDP tunnels, if necessary
+            #[cfg(feature = "udp-tunnel")]
+            if let Some(dns_cookies) = &self.dns_cookies {
+                self.udp_tunnel
+                    .maintain_udp_prebuild_from_queue(&udp_tunnel::UdpSendContext {
+                        arti: &self.arti,
+                        scaffolding: &self.scaffolding,
+                        app_epochs: &self.app_epochs,
+                        global_epoch: self.global_epoch,
+                        dns_cookies,
+                    });
+            }
+
             // Now we've registered the sockets, we can let smoltcp have the packets we just
             // looked at.
             self.device.inner().done_inspecting();
@@ -483,6 +561,10 @@ where
                     .map(|x| Either::Left(tokio::time::sleep(std::time::Duration::from(x))))
                     .unwrap_or_else(|| Either::Right(futures::future::pending::<()>()))
             };
+
+            // "Transmit" UDP packets that arrived through a UdpTunnel
+            #[cfg(feature = "udp-tunnel")]
+            udp_tunnel::forward_tunnel_to_device(&mut self.udp_tunnel, self.device.inner());
 
             tokio::select! {
                 _ = poll_delay => {

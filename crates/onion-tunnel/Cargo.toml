@@ -5,6 +5,7 @@ edition = "2021"
 
 [features]
 pluggable-transports = ["onionmasq-pt-wrapper"]
+udp-tunnel = ["turn-tcp-client"]
 very-verbose = []
 
 [dependencies]
@@ -29,6 +30,7 @@ tor-geoip = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"
+turn-tcp-client = { path = "../turn-tcp-client", optional = true }
 onionmasq-pt-wrapper = { path = "../onionmasq-pt-wrapper", optional = true }
 # Avoid having to link liblzma.
 lzma-sys = { version = "0.1", features = ["static"] }

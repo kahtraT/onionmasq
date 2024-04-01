@@ -1,9 +1,13 @@
 use anyhow::Context;
 use clap::{Arg, Command};
 use log::{info, trace, warn};
-use onion_tunnel::scaffolding::{ConnectionDetails, FailedConnectionDetails};
+use onion_tunnel::config::{TurnAuth, TurnConfig};
+use onion_tunnel::scaffolding::{
+    ConnectionDetails, FailedConnectionDetails, UdpTunnelChoice, UdpTunnelContext,
+};
 use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io;
 use std::mem::size_of;
@@ -11,6 +15,7 @@ use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::os::fd::RawFd;
 use std::str::FromStr;
+use std::sync::Arc;
 use tokio::net::TcpSocket;
 use tracing_subscriber::FmtSubscriber;
 
@@ -18,6 +23,7 @@ struct LinuxScaffolding {
     cc: Option<CountryCode>,
     can_mark: bool,
     log_connections: bool,
+    udp_config: UdpTunnelChoice,
 }
 
 impl LinuxScaffolding {
@@ -126,6 +132,24 @@ impl TunnelScaffolding for LinuxScaffolding {
         warn!("no isolation found for {src} -> {dst} proto {ip_proto}");
         Ok(0)
     }
+
+    fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
+        info!("requesting new UDP tunnel for {:?}", context);
+        self.udp_config.clone()
+    }
+
+    fn udp_prebuild(&self, isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
+        const NUM_EXTRA_TUNNELS: usize = 2;
+        trace!(
+            "maintaining pre-built UDP tunnels, request {:?} for isolation {:?}",
+            NUM_EXTRA_TUNNELS,
+            isolation_key
+        );
+        let choice = self.udp_config.clone();
+        let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
+        result.insert(choice, NUM_EXTRA_TUNNELS);
+        result
+    }
 }
 
 const ENV_FILTER_VERBOSE: &str =
@@ -163,6 +187,18 @@ async fn main() -> anyhow::Result<()> {
             .action(clap::ArgAction::SetTrue)
         )
          */
+        .arg(
+            Arg::new("turn-server")
+            .long("turn-server")
+            .value_name("HOST:PORT")
+            .help("TURN relay server to contact through Tor, for tunneling UDP traffic")
+        )
+        .arg(
+            Arg::new("turn-secret")
+            .long("turn-secret")
+            .value_name("STRING")
+            .help("Shared secret for TURN server authorization")
+        )
         .arg(Arg::new("debug")
             .long("debug")
             .help("Enable detailed debug logging. Off by default.")
@@ -190,6 +226,18 @@ async fn main() -> anyhow::Result<()> {
         .context("invalid country code provided")?;
 
     let tun_device: &String = matches.get_one("tun-device").unwrap();
+
+    let udp_config = match matches.get_one::<String>("turn-server") {
+        None => Default::default(),
+        Some(server) => {
+            let mut config =
+                TurnConfig::new(server).context("TURN server isn't a valid Tor address")?;
+            if let Some(secret) = matches.get_one::<String>("turn-secret") {
+                config.auth = TurnAuth::Secret(secret.to_owned());
+            }
+            UdpTunnelChoice::Turn(Arc::new(config))
+        }
+    };
 
     FmtSubscriber::builder().with_env_filter(filter).init();
 
@@ -227,6 +275,7 @@ async fn main() -> anyhow::Result<()> {
         can_mark,
         cc: country_code,
         log_connections,
+        udp_config,
     };
 
     #[cfg(target_os = "linux")]

@@ -22,6 +22,7 @@ import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.OnionmasqException;
+import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;
@@ -87,6 +88,12 @@ public class ArtiVpnService extends VpnService {
         mainHandler = new Handler(getMainLooper());
         timer = new Timer();
         preferenceHelper = new PreferenceHelper(this);
+        OnionMasq.setTurnServerConfig(preferenceHelper.getTurnServerHost(), preferenceHelper.getTurnServerPort(), preferenceHelper.getTurnServerAuth());
+        try {
+            OnionMasq.setCountryCode(preferenceHelper.getExitNodeCountry());
+        } catch (CountryCodeException e) {
+            throw new RuntimeException(e);
+        }
         connectivityHandler = new ConnectivityHandler(this);
         connectivityHandler.register();
     }
