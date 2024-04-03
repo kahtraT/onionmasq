@@ -11,6 +11,8 @@ import android.os.IBinder;
 
 import androidx.lifecycle.MutableLiveData;
 
+import org.torproject.onionmasq.circuit.Circuit;
+import org.torproject.onionmasq.circuit.CircuitCountryCodes;
 import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
@@ -20,6 +22,7 @@ import org.torproject.onionmasq.logging.LogObservable;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 
 public class OnionMasq {
 
@@ -29,6 +32,7 @@ public class OnionMasq {
     private final Context appContext;
     private ISocketProtect serviceBinder;
     private final OnionmasqEventObservable eventObservable;
+    private final CircuitStore circuitStore;
 
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -66,6 +70,7 @@ public class OnionMasq {
         this.appContext = context.getApplicationContext();
         this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         this.eventObservable = new OnionmasqEventObservable();
+        this.circuitStore = new CircuitStore();
         OnionMasqJni.init();
     }
 
@@ -108,14 +113,17 @@ public class OnionMasq {
     public static void stop() {
         OnionMasqJni.closeProxy();
         OnionMasqJni.resetCounters();
+        getInstance().circuitStore.reset();
     }
 
     public static void refreshCircuits() throws ProxyStoppedException {
         OnionMasqJni.refreshCircuits();
+        getInstance().circuitStore.reset();
     }
 
     public static void refreshCircuitsForApp(long appId) throws ProxyStoppedException {
         OnionMasqJni.refreshCircuitsForApp(appId);
+        getInstance().circuitStore.removeCircuitCountryCodes((int)appId);
     }
 
     static boolean protect(int socket)  {
@@ -131,9 +139,11 @@ public class OnionMasq {
         return getInstance().eventObservable.getEvent();
     }
 
-    static void updateEventObservable(OnionmasqEvent event) {
+    static void handleEvent(OnionmasqEvent event) {
+        getInstance().circuitStore.handleEvent(event);
         getInstance().eventObservable.update(event);
     }
+
     public static long getBytesReceived() {
         return OnionMasqJni.getBytesReceived();
     }
@@ -154,5 +164,13 @@ public class OnionMasq {
 
     public static void setTurnServerConfig(String host, long port, String auth) {
         OnionMasqJni.setTurnServerConfig(host, port, auth);
+    }
+
+    public static ArrayList<Circuit> getCircuitsForAppUid(int appId) {
+        return getInstance().circuitStore.getCircuitsForAppUid(appId);
+    }
+
+    public static ArrayList<CircuitCountryCodes> getCircuitCountryCodesForAppUid(int appId) {
+        return getInstance().circuitStore.getCircuitCountryCodesForAppUid(appId);
     }
 }

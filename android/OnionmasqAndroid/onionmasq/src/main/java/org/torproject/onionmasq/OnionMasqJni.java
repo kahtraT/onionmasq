@@ -177,7 +177,7 @@ public class OnionMasqJni {
         // NOTE(eta): we cannot log the `update` directly, since it might contain sensitive
         //            connection information!
         // Log.d(TAG, "postEvent: " + update);
-        OnionMasq.updateEventObservable(OnionmasqEvent.fromJson(update));
+        OnionMasq.handleEvent(OnionmasqEvent.fromJson(update));
     }
 
     static {

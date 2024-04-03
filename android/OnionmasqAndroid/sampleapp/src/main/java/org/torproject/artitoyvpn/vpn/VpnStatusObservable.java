@@ -2,17 +2,11 @@ package org.torproject.artitoyvpn.vpn;
 
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
-import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.artitoyvpn.utils.Utils;
-import org.torproject.onionmasq.circuit.Circuit;
-import org.torproject.onionmasq.circuit.CircuitStore;
-import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.logging.LogObservable;
-
-import java.util.ArrayList;
 
 public class VpnStatusObservable {
     public enum Status {
@@ -26,15 +20,11 @@ public class VpnStatusObservable {
     private final MutableLiveData<DataUsage> dataUsage;
 
     private final MutableLiveData<VpnStatusObservable.Status> statusLiveData;
-
-    private final CircuitStore circuitStore;
-
     private static VpnStatusObservable instance;
 
     private VpnStatusObservable() {
         statusLiveData = new MutableLiveData<>(STOPPED);
         dataUsage = new MutableLiveData<>(new DataUsage());
-        circuitStore = new CircuitStore();
     }
 
     public static VpnStatusObservable getInstance() {
@@ -74,7 +64,6 @@ public class VpnStatusObservable {
         } else {
             instance.dataUsage.postValue(new DataUsage());
         }
-        instance.circuitStore.reset();
     }
 
     public static LiveData<DataUsage> getDataUsage() {
@@ -83,14 +72,6 @@ public class VpnStatusObservable {
 
     public static LiveData<Status> getStatus() {
         return instance.statusLiveData;
-    }
-
-    public static void handleConnectionEvent(OnionmasqEvent event) {
-        instance.circuitStore.handleEvent(event);
-    }
-
-    public static @NonNull ArrayList<Circuit> getCircuitListForUid(int appUID) {
-        return instance.circuitStore.getCircuitsForAppUid(appUID);
     }
 
 }
