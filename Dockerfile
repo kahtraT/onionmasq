@@ -2,7 +2,7 @@
 # The output of this build ends up at "registry.0xacab.org/leap/tor/onionmasq".
 # This does not build the onionmasq project itself.
 
-FROM containers.torproject.org/tpo/tpa/base-images:bookworm@sha256:62c52cd27ce5142a7cf5b0000686c8405fc9e7cb5a0ee8cf8cbf129c020845e2
+FROM containers.torproject.org/tpo/tpa/base-images:bookworm@sha256:591512c655a29e1cc278f8ba914c5c4b7b96799f00d8592865a62e874ef374e4
 
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ANDROID_HOME="${PWD}/android-home" \
