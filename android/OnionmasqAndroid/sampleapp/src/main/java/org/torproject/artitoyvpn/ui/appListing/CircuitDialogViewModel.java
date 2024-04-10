@@ -5,9 +5,10 @@ import android.app.Application;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 
-import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
-import org.torproject.onionmasq.events.RelayDetails;
+import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.circuit.Circuit;
+import org.torproject.onionmasq.circuit.CircuitCountryCodes;
+import org.torproject.onionmasq.events.RelayDetails;
 
 import java.util.ArrayList;
 
@@ -22,12 +23,28 @@ public class CircuitDialogViewModel extends AndroidViewModel {
     }
 
     public void init() {
-        ArrayList<Circuit> circuits = VpnStatusObservable.getCircuitListForUid(appUID);
+        ArrayList<Circuit> circuits = OnionMasq.getCircuitsForAppUid(appUID);
+        ArrayList<CircuitCountryCodes> circuitCountryCodes = OnionMasq.getCircuitCountryCodesForAppUid(appUID);
         StringBuilder details = new StringBuilder();
+
+        // print country codes
+        details.append("~~~~~ CIRCUITS appUID ").append(appUID).append("~~~~~\n");
+        int a = 0;
+        for (CircuitCountryCodes circuitCountryCode : circuitCountryCodes) {
+            int b = 0;
+            a++;
+            details.append("--- circuit ").append(a).append("\n");
+            for (String countryCode : circuitCountryCode.getCountryCodes()) {
+                b++;
+                details.append("     hop ").append(b).append(": ").append(countryCode).append("\n");
+            }
+        }
+
+        // print socket details
         int i = 0;
         for (Circuit circuit : circuits) {
             i++;
-            details.append("~~~~~ CIRCUIT ").append(i).append("~~~~~\n");
+            details.append("~~~~~ SOCKET CONNECTION ").append(i).append("~~~~~\n");
             details.append("    ").append(circuit.getDestinationDomain()).append("\n");
             int k = 0;
             for (RelayDetails relay : circuit.getRelayDetails()) {
