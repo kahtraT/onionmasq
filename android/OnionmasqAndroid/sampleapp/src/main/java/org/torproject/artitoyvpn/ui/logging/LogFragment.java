@@ -82,6 +82,8 @@ public class LogFragment extends Fragment {
             recyclerViewAdapter.setShowTimeStamps(showTimestamps);
             item.setTitle(showTimestamps ? R.string.hide_timestamps : R.string.show_timestamps);
             preferenceHelper.showLogTimestamps(showTimestamps);
+        } else if (id == R.id.action_clear) {
+            LogObservable.getInstance().clearLogs();
         }
         return super.onOptionsItemSelected(item);
     }

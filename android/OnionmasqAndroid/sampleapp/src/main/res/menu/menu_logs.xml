@@ -12,4 +12,8 @@
         android:orderInCategory="99"
         android:title="@string/show_timestamps"
         app:showAsAction="never" />
+    <item android:id="@+id/action_clear"
+        android:orderInCategory="99"
+        android:title="@string/clear"
+        app:showAsAction="never" />
 </menu>
