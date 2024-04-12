@@ -50,4 +50,8 @@ public class LogObservable extends ViewModel {
         return logListData;
     }
 
+    public void clearLogs() {
+        logListData.postValue(new LinkedList<>());
+    }
+
 }
