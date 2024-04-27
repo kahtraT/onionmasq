@@ -46,7 +46,6 @@ public class ArtiVpnService extends VpnService {
     static final String TAG = ArtiVpnService.class.getSimpleName();
     public static final String ACTION_START_VPN = TAG + ".start";
     public static final String ACTION_STOP_VPN = TAG + ".stop";
-    ParcelFileDescriptor fd;
     Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
@@ -135,20 +134,10 @@ public class ArtiVpnService extends VpnService {
         mainHandler.post(() -> OnionMasq.getEventObservable().removeObserver(observer));
         timer.cancel();
         VpnStatusObservable.resetData();
-        closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
         OnionMasq.unbindVPNService();
         stopSelf();
-    }
-
-    private void closeFd() {
-        try {
-            if (fd != null)
-                fd.close();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
     }
 
     private Builder prepareVpnProfile() {
