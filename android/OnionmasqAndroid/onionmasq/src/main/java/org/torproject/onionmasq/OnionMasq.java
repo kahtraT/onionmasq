@@ -34,6 +34,7 @@ public class OnionMasq {
     private final OnionmasqEventObservable eventObservable;
     private final CircuitStore circuitStore;
 
+    private volatile boolean isRunning;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -98,16 +99,25 @@ public class OnionMasq {
         getInstance().appContext.unbindService(getInstance().connection);
     }
 
-    public static void start(int fileDescriptor) throws OnionmasqException {
+    public static synchronized void start(int fileDescriptor) throws OnionmasqException {
         start(fileDescriptor, null);
     }
 
-    public static void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
-        OnionMasqJni.runProxy(
-                fileDescriptor,
-                getInstance().appContext.getCacheDir().getAbsolutePath(),
-                getInstance().appContext.getFilesDir().getAbsolutePath(),
-                bridgeLines);
+    public static synchronized void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
+            getInstance().isRunning = true;
+            try {
+                OnionMasqJni.runProxy(
+                        fileDescriptor,
+                        getInstance().appContext.getCacheDir().getAbsolutePath(),
+                        getInstance().appContext.getFilesDir().getAbsolutePath(),
+                        bridgeLines);
+            } finally {
+                getInstance().isRunning = false;
+            }
+    }
+
+    public static boolean isRunning() {
+        return getInstance().isRunning;
     }
 
     public static void stop() {

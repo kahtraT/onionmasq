@@ -7,7 +7,7 @@ import java.util.Set;
 
 public class PreferenceHelper {
     private final String preferenceName = "ArtyToyVPNPRref";
-    private final String selectedAppSetName = "selectedAppSet";
+    public static final String selectedAppSetName = "selectedAppSet";
     private final String showLogTimestamps = "showLogTimestamps";
     private final String exitNodeCountry = "exitNodeCountry";
     private final String bridgeLines = "bridgeLines";
@@ -21,6 +21,14 @@ public class PreferenceHelper {
         sharedPreferences = context.getApplicationContext().getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
     }
 
+    public void registerPreferenceChangeListener(SharedPreferences.OnSharedPreferenceChangeListener listener ) {
+        sharedPreferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    public void removePreferenceChangeListener(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        sharedPreferences.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
     /**
      *
      * @return A Set of strings if selection is done(all selected, some selected or none selected), null otherwise().
@@ -31,7 +39,7 @@ public class PreferenceHelper {
 
     //apply is important, otherwise this may freeze the main thread for few millis.
     public void setSelectedApps(Set<String> selectedApps) {
-        sharedPreferences.edit().putStringSet(selectedAppSetName, selectedApps).apply();
+        sharedPreferences.edit().putStringSet(selectedAppSetName, selectedApps.isEmpty() ? null : selectedApps).apply();
     }
 
     public void showLogTimestamps(Boolean show) {

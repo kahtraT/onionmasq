@@ -1,5 +1,6 @@
 package org.torproject.artitoyvpn.ui.appListing;
 
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Pair;
 import android.view.LayoutInflater;
@@ -17,12 +18,17 @@ import com.google.android.material.snackbar.Snackbar;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.AppListingFragmentBinding;
+import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
+import org.torproject.onionmasq.OnionMasq;
 
-public class AppListingFragment extends Fragment {
+public class AppListingFragment extends Fragment implements SharedPreferences.OnSharedPreferenceChangeListener {
     private AppListingViewModel mViewModel;
     private AppListingFragmentBinding mBinding;
     private AppListAdapter appListAdapter;
+    private PreferenceHelper preferenceHelper;
+
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -52,6 +58,19 @@ public class AppListingFragment extends Fragment {
         return mBinding.getRoot();
     }
 
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        preferenceHelper = new PreferenceHelper(getContext());
+        preferenceHelper.registerPreferenceChangeListener(this);
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        preferenceHelper.removePreferenceChangeListener(this);
+    }
+
     private void toggleProgressBar(boolean isLoading) {
         mBinding.progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
     }
@@ -76,6 +95,17 @@ public class AppListingFragment extends Fragment {
     }
 
     private void showVpnRestartSnack() {
-        Snackbar.make(mBinding.appListingRoot, "Restart VPN to make new selection effective", Snackbar.LENGTH_LONG).show();
+        if (OnionMasq.isRunning()) {
+            Snackbar.make(mBinding.appListingRoot, "Reloading VPN", Snackbar.LENGTH_LONG).show();
+        } else {
+            Snackbar.make(mBinding.appListingRoot, "Start VPN to make new selection effective", Snackbar.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, @Nullable String key) {
+        if (PreferenceHelper.selectedAppSetName.equals(key) && OnionMasq.isRunning()) {
+            VpnServiceCommand.startVpn(getContext());
+        }
     }
 }

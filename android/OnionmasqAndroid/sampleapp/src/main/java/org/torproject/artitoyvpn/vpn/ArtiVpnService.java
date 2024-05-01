@@ -5,6 +5,7 @@ import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
 import android.app.Notification;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Binder;
@@ -21,8 +22,8 @@ import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.OnionMasq;
-import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.errors.CountryCodeException;
+import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;
@@ -34,9 +35,7 @@ import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.utils.ConnectivityHandler;
 
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,7 +46,6 @@ public class ArtiVpnService extends VpnService {
     static final String TAG = ArtiVpnService.class.getSimpleName();
     public static final String ACTION_START_VPN = TAG + ".start";
     public static final String ACTION_STOP_VPN = TAG + ".stop";
-    ParcelFileDescriptor fd;
     Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
@@ -136,20 +134,10 @@ public class ArtiVpnService extends VpnService {
         mainHandler.post(() -> OnionMasq.getEventObservable().removeObserver(observer));
         timer.cancel();
         VpnStatusObservable.resetData();
-        closeFd();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         stopForeground(true);
         OnionMasq.unbindVPNService();
         stopSelf();
-    }
-
-    private void closeFd() {
-        try {
-            if (fd != null)
-                fd.close();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
     }
 
     private Builder prepareVpnProfile() {
@@ -174,11 +162,80 @@ public class ArtiVpnService extends VpnService {
     }
 
     private void establishVpn() {
+        LogObservable.getInstance().addLog("establishing VPN");
         try {
             Builder builder = prepareVpnProfile();
-            ParcelFileDescriptor fd = builder.establish();
+            if (OnionMasq.isRunning()) {
+                LogObservable.getInstance().addLog("onionmasq is running...  stopping");
+                OnionMasq.stop();
+            } else {
+                LogObservable.getInstance().addLog("onionmasq not running...  setting up observers");
+                logHelper.readLog();
+                observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
+                    if (onionmasqEvent instanceof BootstrapEvent) {
+                        BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
+                        if (event.isReadyForTraffic) {
+                            VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+                        }
+                        LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, event.bootstrapStatus));
+                    }
+                    else if (onionmasqEvent instanceof NewConnectionEvent) {
+                        NewConnectionEvent event = (NewConnectionEvent) onionmasqEvent;
+                        LogObservable.getInstance().addLog(getString(R.string.new_connection, event.proxySrc, event.proxyDst, event.torDst, event.appId));
+                        int i = 0;
+                        for (RelayDetails relay : event.circuit) {
+                            String identity = "unknown";
+                            String address = "unknown";
+                            String country = "??";
+                            if (relay.ed_identity != null) {
+                                identity = relay.ed_identity;
+                            }
+                            if (relay.rsa_identity != null) {
+                                identity = relay.rsa_identity;
+                            }
+                            if (relay.country_code != null) {
+                                country = relay.country_code;
+                            }
+                            if (relay.addresses.size() > 0) {
+                                address = relay.addresses.get(0);
+                            }
+                            LogObservable.getInstance().addLog(getString(R.string.new_connection_hop, event.proxySrc, event.proxyDst, i, address, country, identity));
+                            i++;
+                        }
+                    }
+                    else if (onionmasqEvent instanceof FailedConnectionEvent) {
+                        FailedConnectionEvent event = (FailedConnectionEvent) onionmasqEvent;
+                        LogObservable.getInstance().addLog(getString(R.string.failed_connection, event.proxySrc, event.proxyDst, event.torDst, event.error, event.appId));
+                    }
+                    else if (onionmasqEvent instanceof ClosedConnectionEvent) {
+                        ClosedConnectionEvent event = (ClosedConnectionEvent) onionmasqEvent;
+                        if (event.error != null) {
+                            LogObservable.getInstance().addLog(getString(R.string.failed_connection_closed, event.proxySrc, event.proxyDst, event.error));
+                        }
+                        else {
+                            LogObservable.getInstance().addLog(getString(R.string.closed_connection, event.proxySrc, event.proxyDst));
+                        }
+                    }
+                    else if (onionmasqEvent instanceof NewDirectoryEvent) {
+                        LogObservable.getInstance().addLog("New directory received.");
 
-            logHelper.readLog();
+                        NewDirectoryEvent event = ((NewDirectoryEvent) onionmasqEvent);
+                        List<Map.Entry<String, Long>> relaysByCountry = new ArrayList(event.relaysByCountry.entrySet());
+                        relaysByCountry.sort((x, y) -> x.getValue().compareTo(y.getValue()));
+                        for (Map.Entry<String, Long> entry : relaysByCountry) {
+                            LogObservable.getInstance().addLog(getString(R.string.relay_country_count, entry.getKey(), entry.getValue()));
+                        }
+                    }
+                };
+                mainHandler.post(() -> OnionMasq.getEventObservable().observeForever(observer));
+                timer.schedule(new TimerTask() {
+                    @Override
+                    public void run() {
+                        VpnStatusObservable.updateDataUsage(OnionMasq.getBytesReceived(), OnionMasq.getBytesSent());
+                    }
+                }, 1, 1000);
+            }
+            ParcelFileDescriptor fd = builder.establish();
             onionThread = new Thread(() -> {
                 try {
                     OnionMasq.start(fd.detachFd(), preferenceHelper.getBridgeLines());
@@ -189,70 +246,7 @@ public class ArtiVpnService extends VpnService {
                     stopSelf();
                 }
             });
-            observer = (Observer<OnionmasqEvent>) onionmasqEvent -> {
-                if (onionmasqEvent instanceof BootstrapEvent) {
-                    BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
-                    if (event.isReadyForTraffic) {
-                        VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
-                    }
-                    LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, event.bootstrapStatus));
-                }
-                else if (onionmasqEvent instanceof NewConnectionEvent) {
-                    NewConnectionEvent event = (NewConnectionEvent) onionmasqEvent;
-                    LogObservable.getInstance().addLog(getString(R.string.new_connection, event.proxySrc, event.proxyDst, event.torDst, event.appId));
-                    int i = 0;
-                    for (RelayDetails relay : event.circuit) {
-                        String identity = "unknown";
-                        String address = "unknown";
-                        String country = "??";
-                        if (relay.ed_identity != null) {
-                            identity = relay.ed_identity;
-                        }
-                        if (relay.rsa_identity != null) {
-                            identity = relay.rsa_identity;
-                        }
-                        if (relay.country_code != null) {
-                            country = relay.country_code;
-                        }
-                        if (relay.addresses.size() > 0) {
-                            address = relay.addresses.get(0);
-                        }
-                        LogObservable.getInstance().addLog(getString(R.string.new_connection_hop, event.proxySrc, event.proxyDst, i, address, country, identity));
-                        i++;
-                    }
-                }
-                else if (onionmasqEvent instanceof FailedConnectionEvent) {
-                    FailedConnectionEvent event = (FailedConnectionEvent) onionmasqEvent;
-                    LogObservable.getInstance().addLog(getString(R.string.failed_connection, event.proxySrc, event.proxyDst, event.torDst, event.error, event.appId));
-                }
-                else if (onionmasqEvent instanceof ClosedConnectionEvent) {
-                    ClosedConnectionEvent event = (ClosedConnectionEvent) onionmasqEvent;
-                    if (event.error != null) {
-                        LogObservable.getInstance().addLog(getString(R.string.failed_connection_closed, event.proxySrc, event.proxyDst, event.error));
-                    }
-                    else {
-                        LogObservable.getInstance().addLog(getString(R.string.closed_connection, event.proxySrc, event.proxyDst));
-                    }
-                }
-                else if (onionmasqEvent instanceof NewDirectoryEvent) {
-                    LogObservable.getInstance().addLog("New directory received.");
-
-                    NewDirectoryEvent event = ((NewDirectoryEvent) onionmasqEvent);
-                    List<Map.Entry<String, Long>> relaysByCountry = new ArrayList(event.relaysByCountry.entrySet());
-                    relaysByCountry.sort((x, y) -> x.getValue().compareTo(y.getValue()));
-                    for (Map.Entry<String, Long> entry : relaysByCountry) {
-                        LogObservable.getInstance().addLog(getString(R.string.relay_country_count, entry.getKey(), entry.getValue()));
-                    }
-                }
-            };
-            mainHandler.post(() -> OnionMasq.getEventObservable().observeForever(observer));
             onionThread.start();
-            timer.schedule(new TimerTask() {
-                @Override
-                public void run() {
-                    VpnStatusObservable.updateDataUsage(OnionMasq.getBytesReceived(), OnionMasq.getBytesSent());
-                }
-            }, 0, 1000);
         } catch (Exception e) {
             // Catch any exception
             OnionMasq.stop();
@@ -270,13 +264,20 @@ public class ArtiVpnService extends VpnService {
      */
     private void applyAppFilter(Builder builder){
         Set<String> selectedApps = preferenceHelper.getSelectedApps();
-
-        if (selectedApps == null){
-            //No selection done, so we allow all apps.
+        PackageManager packageManager = getPackageManager();
+        if (selectedApps == null) {
+            List<ApplicationInfo> allApps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA);
+            //No selection done, so we allow no apps.
+            for (ApplicationInfo appPackageInfo: allApps) {
+                try {
+                    builder.addDisallowedApplication(appPackageInfo.packageName);
+                } catch (PackageManager.NameNotFoundException e) {
+                    // The app is selected but isn't installed anymore.
+                }
+            }
             return;
         }
 
-        PackageManager packageManager = getPackageManager();
         for (String appPackage: selectedApps){
             try {
                 packageManager.getPackageInfo(appPackage, 0);
