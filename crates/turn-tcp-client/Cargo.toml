@@ -9,7 +9,7 @@ log = "0.4"
 rand = "0.8"
 stun = "0.5"
 thiserror = "1.0"
-turn = "0.7"
+turn = "0.8"
 
 [dev-dependencies]
 arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti" }
