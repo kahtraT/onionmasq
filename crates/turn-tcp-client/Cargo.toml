@@ -7,7 +7,7 @@ edition = "2021"
 futures = "0.3"
 log = "0.4"
 rand = "0.8"
-stun = "0.5"
+stun = "0.6"
 thiserror = "1.0"
 turn = "0.7"
 
