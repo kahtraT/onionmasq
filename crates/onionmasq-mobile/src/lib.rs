@@ -180,7 +180,7 @@ impl OnionmasqMobile {
         debug!("Onionmasq_runProxy on Android API {}", api_version);
 
         let (command_sender, command_receiver) = mpsc::unbounded_channel();
-        let (bootstrap_done_sender, mut bootstrap_done_receiver) = mpsc::unbounded_channel();
+        let (bootstrap_done_sender, _bootstrap_done_receiver) = mpsc::unbounded_channel();
 
         *self.command_sender.lock().unwrap() = Some(command_sender);
 

@@ -132,7 +132,7 @@ impl OnionmasqApple {
         writer: WriterCallback,
     ) -> Result<()> {
         let (command_sender, command_receiver) = mpsc::unbounded_channel();
-        let (bootstrap_done_sender, mut bootstrap_done_receiver) = mpsc::unbounded_channel();
+        let (bootstrap_done_sender, _bootstrap_done_receiver) = mpsc::unbounded_channel();
 
         *self.command_sender.lock().unwrap() = Some(command_sender);
 
@@ -172,29 +172,11 @@ impl OnionmasqApple {
             let mut events = onion_tunnel.get_bootstrap_events();
             tokio::spawn(async move {
                 debug!("starting bootstrap event listening ...");
-                loop {
-                    tokio::select! {
-                        event_result = events.next() => {
-                            match event_result {
-                                Some(bootstrap_status) => {
-                                    let mobile = OnionmasqApple::get();
-                                    let event = TunnelEvent::bootstrap(bootstrap_status);
-                                    if let Err(e) = mobile.on_tunnel_event(event) {
-                                        error!("Failed to update bootstrap status: {e}");
-                                    }
-                                },
-                                None => return,
-                            }
-                        },
-                        Some(_) = bootstrap_done_receiver.recv() => {
-                            info!("Bootstrapping completed.");
-                            let mobile = OnionmasqApple::get();
-                            let event = TunnelEvent::bootstrap_done();
-                            if let Err(e) = mobile.on_tunnel_event(event) {
-                                error!("Failed to update bootstrap status: {e}");
-                            }
-                            return;
-                        }
+                while let Some(bootstrap_status) = events.next().await {
+                    let mobile = OnionmasqApple::get();
+                    let event = TunnelEvent::bootstrap(bootstrap_status);
+                    if let Err(e) = mobile.on_tunnel_event(event) {
+                        error!("Failed to update bootstrap status: {e}");
                     }
                 }
             });
