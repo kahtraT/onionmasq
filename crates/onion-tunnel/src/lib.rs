@@ -609,7 +609,7 @@ where
                             let mut count = 0;
                             for relay in netdir.relays() {
                                 // Use port 443 as a proxy for whether this is an exit at all.
-                                if !relay.supports_exit_port_ipv4(443) {
+                                if !relay.low_level_details().supports_exit_port_ipv4(443) {
                                     continue;
                                 }
                                 if let Some(cc) = relay.country_code() {

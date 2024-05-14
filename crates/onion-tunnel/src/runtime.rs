@@ -27,6 +27,7 @@ use tracing::{trace, warn};
 pub type OnionTunnelArtiRuntime<S> = CompoundRuntime<
     ArtiRuntime,
     ArtiRuntime,
+    ArtiRuntime,
     OnionTunnelArtiTcpProvider<S>,
     ArtiRuntime,
     ArtiRuntime,
@@ -37,7 +38,14 @@ pub async fn make_runtime<S: TunnelScaffolding>(scaffolding: Arc<S>) -> OnionTun
     #[allow(clippy::expect_used)]
     let rt = ArtiRuntime::current().expect("Unable to get runtime");
     let tcp_provider = OnionTunnelArtiTcpProvider { scaffolding };
-    CompoundRuntime::new(rt.clone(), rt.clone(), tcp_provider, rt.clone(), rt)
+    CompoundRuntime::new(
+        rt.clone(),
+        rt.clone(),
+        rt.clone(),
+        tcp_provider,
+        rt.clone(),
+        rt,
+    )
 }
 
 pub struct OnionTunnelArtiTcpProvider<S> {
