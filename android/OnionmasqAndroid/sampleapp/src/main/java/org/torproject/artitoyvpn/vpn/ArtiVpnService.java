@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
+import android.util.Log;
 
 import androidx.lifecycle.Observer;
 
@@ -34,6 +35,7 @@ import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.utils.ConnectivityHandler;
+import org.torproject.onionmasq.utils.OnionmasqThreadpoolExecutor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,21 +43,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.ExecutorService;
 
 public class ArtiVpnService extends VpnService {
     static final String TAG = ArtiVpnService.class.getSimpleName();
     public static final String ACTION_START_VPN = TAG + ".start";
     public static final String ACTION_STOP_VPN = TAG + ".stop";
-    Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
-    private Thread onionThread;
     private LogHelper logHelper;
     private Observer<OnionmasqEvent> observer;
-
     private ConnectivityHandler connectivityHandler;
 
     private Handler mainHandler;
+    private ExecutorService es;
 
     private PreferenceHelper preferenceHelper;
 
@@ -94,6 +95,8 @@ public class ArtiVpnService extends VpnService {
         }
         connectivityHandler = new ConnectivityHandler(this);
         connectivityHandler.register();
+
+        es = new OnionmasqThreadpoolExecutor();
     }
 
     @Override
@@ -101,13 +104,19 @@ public class ArtiVpnService extends VpnService {
         Notification notification = notificationManager.buildForegroundServiceNotification();
         startForeground(VpnNotificationManager.ARTI_NOTIFICATION_ID, notification);
         String action = intent != null ? intent.getAction() : "";
-        if (action.equals(ACTION_START_VPN) ||
-                action.equals("android.net.VpnService") && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
+        if (ACTION_START_VPN.equals(action) ||
+                "android.net.VpnService".equals(action) && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
                 //only always-on feature triggers this
-            thread = new Thread(this::establishVpn);
-            thread.start();
-        } else if (action.equals(ACTION_STOP_VPN)) {
-            stop();
+            es.submit(() -> {
+                Log.d(TAG, "call ACTION_START_VPN");
+                ArtiVpnService.this.establishVpn();
+            });
+
+        } else if (ACTION_STOP_VPN.equals(action)) {
+            es.submit(() -> {
+                Log.d(TAG, "call ACTION_STOP_VPN");
+                ArtiVpnService.this.stop();
+            });
         }
         return START_STICKY;
     }
@@ -236,7 +245,7 @@ public class ArtiVpnService extends VpnService {
                 }, 1, 1000);
             }
             ParcelFileDescriptor fd = builder.establish();
-            onionThread = new Thread(() -> {
+            Thread onionThread = new Thread(() -> {
                 try {
                     OnionMasq.start(fd.detachFd(), preferenceHelper.getBridgeLines());
                 } catch (OnionmasqException e) {
