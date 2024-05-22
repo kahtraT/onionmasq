@@ -1,6 +1,8 @@
 package org.torproject.artitoyvpn.vpn;
 
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.ERROR;
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.RUNNING;
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STARTING;
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
 import android.app.Notification;
@@ -43,7 +45,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
-import java.util.concurrent.ExecutorService;
 
 public class ArtiVpnService extends VpnService {
     static final String TAG = ArtiVpnService.class.getSimpleName();
@@ -56,7 +57,7 @@ public class ArtiVpnService extends VpnService {
     private ConnectivityHandler connectivityHandler;
 
     private Handler mainHandler;
-    private ExecutorService es;
+    private OnionmasqThreadpoolExecutor es;
 
     private PreferenceHelper preferenceHelper;
 
@@ -124,23 +125,31 @@ public class ArtiVpnService extends VpnService {
     @Override
     public void onRevoke() {
         super.onRevoke();
-        stop();
+        es.submit(() -> {
+            Log.d(TAG, "call ACTION_STOP_VPN onRevoke");
+            ArtiVpnService.this.stop();
+        });
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        Log.d(TAG, "onDestroyCalled");
         notificationManager.cancelNotifications();
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {
             VpnStatusObservable.update(STOPPED);
         }
         connectivityHandler.unregister();
+        es = null;
     }
 
     private void stop() {
         OnionMasq.stop();
         logHelper.stopLog();
-        mainHandler.post(() -> OnionMasq.getEventObservable().removeObserver(observer));
+        mainHandler.post(() -> {
+            OnionMasq.getEventObservable().removeObserver(observer);
+            es.shutdownAndAwaitTermination();
+        });
         timer.cancel();
         VpnStatusObservable.resetData();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
@@ -172,6 +181,7 @@ public class ArtiVpnService extends VpnService {
 
     private void establishVpn() {
         LogObservable.getInstance().addLog("establishing VPN");
+        VpnStatusObservable.update(STARTING);
         try {
             Builder builder = prepareVpnProfile();
             if (OnionMasq.isRunning()) {
@@ -184,7 +194,7 @@ public class ArtiVpnService extends VpnService {
                     if (onionmasqEvent instanceof BootstrapEvent) {
                         BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
                         if (event.isReadyForTraffic) {
-                            VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+                            VpnStatusObservable.update(RUNNING);
                         }
                         LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, event.bootstrapStatus));
                     }
