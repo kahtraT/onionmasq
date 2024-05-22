@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -90,7 +91,6 @@ public class HomeFragment extends Fragment {
         final Button vpnButton = binding.buttonMain;
         VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> homeViewModel.update(status, getContext()));
         homeViewModel.getButtonText().observe(getViewLifecycleOwner(), text -> vpnButton.setText(text));
-        homeViewModel.isButtonEnabled().observe(getViewLifecycleOwner(), enabled -> vpnButton.setEnabled(enabled));
         vpnButton.setOnClickListener(view -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     homeViewModel.askForNotificationPermission()) {
@@ -106,17 +106,21 @@ public class HomeFragment extends Fragment {
 
     private void handleVpnButton(Context context) {
         Status status = VpnStatusObservable.getStatus().getValue();
+        Log.d("HANDLE_VPN_BTN", "handle " + status);
         switch (status) {
+            case STOPPING:
+            case STARTING:
             case RUNNING:
-                VpnStatusObservable.update(Status.STOPPING);
+                VpnStatusObservable.update(Status.STOPPING_UI);
                 VpnServiceCommand.stopVpn(context);
                 break;
             case STOPPED:
             case ERROR:
-                VpnStatusObservable.update(Status.STARTING);
+                VpnStatusObservable.update(Status.STARTING_UI);
                 prepareToStartVPN();
                 break;
             default:
+                Log.d("HANDLE_VPN_BTN", "Ignored UI status: " + status);
                 break;
 
         }

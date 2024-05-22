@@ -11,8 +11,10 @@ import org.torproject.onionmasq.logging.LogObservable;
 public class VpnStatusObservable {
     public enum Status {
         STOPPED,
+        STARTING_UI,
         STARTING,
         RUNNING,
+        STOPPING_UI,
         STOPPING,
         ERROR
     }
