@@ -120,12 +120,14 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
         if (ACTION_START_VPN.equals(action) ||
                 "android.net.VpnService".equals(action) && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
                 //only always-on feature triggers this
+            Log.d(TAG, "submit ACTION_START_VPN");
             es.submit(() -> {
                 Log.d(TAG, "call ACTION_START_VPN");
                 ArtiVpnService.this.establishVpn();
             });
 
         } else if (ACTION_STOP_VPN.equals(action)) {
+            Log.d(TAG, "submit ACTION_STOP_VPN");
             es.submit(() -> {
                 Log.d(TAG, "call ACTION_STOP_VPN");
                 ArtiVpnService.this.stop();
@@ -137,6 +139,7 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
     @Override
     public void onRevoke() {
         super.onRevoke();
+        Log.d(TAG, "submit ACTION_STOP_VPN onRevoke");
         es.submit(() -> {
             Log.d(TAG, "call ACTION_STOP_VPN onRevoke");
             ArtiVpnService.this.stop();
