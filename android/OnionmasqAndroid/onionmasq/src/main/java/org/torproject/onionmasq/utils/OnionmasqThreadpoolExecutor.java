@@ -59,10 +59,7 @@ public class OnionmasqThreadpoolExecutor extends ThreadPoolExecutor {
     }
 
     /**
-     * Blocking call which rejects any newly submitted tasks and does a best-effort to interrupt
-     * and stop the currently executed Runnable.
-     * This method returns after the executed task has been finished.
-     * It is implemented according to the example in the {@link java.util.concurrent.ExecutorService} Java docs.
+     * Blocking call which rejects any new submitted tasks returns after the executed task has been finished.
      */
     public void shutdownAndAwaitTermination() {
         Log.d(TAG, "Stopping ExecutorService");

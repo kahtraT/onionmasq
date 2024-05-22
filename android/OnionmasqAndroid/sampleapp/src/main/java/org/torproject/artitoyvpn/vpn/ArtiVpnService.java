@@ -195,7 +195,6 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
     }
 
     private void establishVpn() {
-        LogObservable.getInstance().addLog("establishing VPN");
         VpnStatusObservable.update(STARTING);
         try {
             Builder builder = prepareVpnProfile();

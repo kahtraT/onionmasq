@@ -1,5 +1,7 @@
 package org.torproject.artitoyvpn.ui.home;
 
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STARTING;
+
 import android.Manifest;
 import android.app.Application;
 import android.content.Context;
@@ -73,6 +75,9 @@ public class HomeViewModel extends AndroidViewModel {
         throughputText.postValue(context.getString(R.string.bandwidth_stats_per_sec, received, sent));
     }
     public void update(OnionmasqEvent onionmasqEvent, Context context) {
+        if (VpnStatusObservable.getStatus().getValue() != STARTING) {
+            return;
+        }
         if (onionmasqEvent instanceof BootstrapEvent) {
             BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
             if (event.bootstrapStatus != null) {
