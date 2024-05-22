@@ -39,6 +39,7 @@ import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.utils.ConnectivityHandler;
 import org.torproject.onionmasq.utils.OnionmasqThreadpoolExecutor;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,7 @@ import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 
-public class ArtiVpnService extends VpnService {
+public class ArtiVpnService extends VpnService implements ISocketProtect {
     static final String TAG = ArtiVpnService.class.getSimpleName();
     public static final String ACTION_START_VPN = TAG + ".start";
     public static final String ACTION_STOP_VPN = TAG + ".stop";
@@ -66,11 +67,22 @@ public class ArtiVpnService extends VpnService {
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
 
-    private final IBinder binder = new ArtiVpnServiceBinder();
-    public class ArtiVpnServiceBinder extends Binder implements ISocketProtect {
+    private final IBinder binder = new ArtiVpnServiceBinder(this);
+
+    public static class ArtiVpnServiceBinder extends Binder implements ISocketProtect {
+        WeakReference<ISocketProtect> socketProtectWeakReference;
+
+        public ArtiVpnServiceBinder(ISocketProtect socketProtect) {
+            this.socketProtectWeakReference = new WeakReference<>(socketProtect);
+        }
         @Override
         public boolean protect(int socket) {
-            return ArtiVpnService.this.protect(socket);
+            try {
+                return socketProtectWeakReference.get().protect(socket);
+            } catch (NullPointerException npe) {
+                npe.printStackTrace();
+            }
+            return false;
         }
     }
 
