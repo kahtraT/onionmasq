@@ -1,6 +1,8 @@
 package org.torproject.artitoyvpn.vpn;
 
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.ERROR;
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.RUNNING;
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STARTING;
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
 import android.app.Notification;
@@ -14,6 +16,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
+import android.util.Log;
 
 import androidx.lifecycle.Observer;
 
@@ -34,7 +37,9 @@ import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
 import org.torproject.onionmasq.utils.ConnectivityHandler;
+import org.torproject.onionmasq.utils.OnionmasqThreadpoolExecutor;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,20 +47,18 @@ import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 
-public class ArtiVpnService extends VpnService {
+public class ArtiVpnService extends VpnService implements ISocketProtect {
     static final String TAG = ArtiVpnService.class.getSimpleName();
     public static final String ACTION_START_VPN = TAG + ".start";
     public static final String ACTION_STOP_VPN = TAG + ".stop";
-    Thread thread;
     private VpnNotificationManager notificationManager;
     private final static int ALWAYS_ON_MIN_API_LEVEL = Build.VERSION_CODES.N;
-    private Thread onionThread;
     private LogHelper logHelper;
     private Observer<OnionmasqEvent> observer;
-
     private ConnectivityHandler connectivityHandler;
 
     private Handler mainHandler;
+    private OnionmasqThreadpoolExecutor es;
 
     private PreferenceHelper preferenceHelper;
 
@@ -64,11 +67,22 @@ public class ArtiVpnService extends VpnService {
     /** Maximum packet size is constrained by the MTU, which is given as a signed short. */
     private static final int MAX_PACKET_SIZE = Short.MAX_VALUE;
 
-    private final IBinder binder = new ArtiVpnServiceBinder();
-    public class ArtiVpnServiceBinder extends Binder implements ISocketProtect {
+    private final IBinder binder = new ArtiVpnServiceBinder(this);
+
+    public static class ArtiVpnServiceBinder extends Binder implements ISocketProtect {
+        WeakReference<ISocketProtect> socketProtectWeakReference;
+
+        public ArtiVpnServiceBinder(ISocketProtect socketProtect) {
+            this.socketProtectWeakReference = new WeakReference<>(socketProtect);
+        }
         @Override
         public boolean protect(int socket) {
-            return ArtiVpnService.this.protect(socket);
+            try {
+                return socketProtectWeakReference.get().protect(socket);
+            } catch (NullPointerException npe) {
+                npe.printStackTrace();
+            }
+            return false;
         }
     }
 
@@ -94,6 +108,8 @@ public class ArtiVpnService extends VpnService {
         }
         connectivityHandler = new ConnectivityHandler(this);
         connectivityHandler.register();
+
+        es = new OnionmasqThreadpoolExecutor();
     }
 
     @Override
@@ -101,13 +117,21 @@ public class ArtiVpnService extends VpnService {
         Notification notification = notificationManager.buildForegroundServiceNotification();
         startForeground(VpnNotificationManager.ARTI_NOTIFICATION_ID, notification);
         String action = intent != null ? intent.getAction() : "";
-        if (action.equals(ACTION_START_VPN) ||
-                action.equals("android.net.VpnService") && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
+        if (ACTION_START_VPN.equals(action) ||
+                "android.net.VpnService".equals(action) && Build.VERSION.SDK_INT >= ALWAYS_ON_MIN_API_LEVEL) {
                 //only always-on feature triggers this
-            thread = new Thread(this::establishVpn);
-            thread.start();
-        } else if (action.equals(ACTION_STOP_VPN)) {
-            stop();
+            Log.d(TAG, "submit ACTION_START_VPN");
+            es.submit(() -> {
+                Log.d(TAG, "call ACTION_START_VPN");
+                ArtiVpnService.this.establishVpn();
+            });
+
+        } else if (ACTION_STOP_VPN.equals(action)) {
+            Log.d(TAG, "submit ACTION_STOP_VPN");
+            es.submit(() -> {
+                Log.d(TAG, "call ACTION_STOP_VPN");
+                ArtiVpnService.this.stop();
+            });
         }
         return START_STICKY;
     }
@@ -115,23 +139,32 @@ public class ArtiVpnService extends VpnService {
     @Override
     public void onRevoke() {
         super.onRevoke();
-        stop();
+        Log.d(TAG, "submit ACTION_STOP_VPN onRevoke");
+        es.submit(() -> {
+            Log.d(TAG, "call ACTION_STOP_VPN onRevoke");
+            ArtiVpnService.this.stop();
+        });
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        Log.d(TAG, "onDestroyCalled");
         notificationManager.cancelNotifications();
         if (VpnStatusObservable.getStatus().getValue() != ERROR) {
             VpnStatusObservable.update(STOPPED);
         }
         connectivityHandler.unregister();
+        es = null;
     }
 
     private void stop() {
         OnionMasq.stop();
         logHelper.stopLog();
-        mainHandler.post(() -> OnionMasq.getEventObservable().removeObserver(observer));
+        mainHandler.post(() -> {
+            OnionMasq.getEventObservable().removeObserver(observer);
+            es.shutdownAndAwaitTermination();
+        });
         timer.cancel();
         VpnStatusObservable.resetData();
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
@@ -162,7 +195,7 @@ public class ArtiVpnService extends VpnService {
     }
 
     private void establishVpn() {
-        LogObservable.getInstance().addLog("establishing VPN");
+        VpnStatusObservable.update(STARTING);
         try {
             Builder builder = prepareVpnProfile();
             if (OnionMasq.isRunning()) {
@@ -175,7 +208,7 @@ public class ArtiVpnService extends VpnService {
                     if (onionmasqEvent instanceof BootstrapEvent) {
                         BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
                         if (event.isReadyForTraffic) {
-                            VpnStatusObservable.update(VpnStatusObservable.Status.RUNNING);
+                            VpnStatusObservable.update(RUNNING);
                         }
                         LogObservable.getInstance().addLog(getString(R.string.bootstrap_at, event.bootstrapStatus));
                     }
@@ -236,7 +269,7 @@ public class ArtiVpnService extends VpnService {
                 }, 1, 1000);
             }
             ParcelFileDescriptor fd = builder.establish();
-            onionThread = new Thread(() -> {
+            Thread onionThread = new Thread(() -> {
                 try {
                     OnionMasq.start(fd.detachFd(), preferenceHelper.getBridgeLines());
                 } catch (OnionmasqException e) {

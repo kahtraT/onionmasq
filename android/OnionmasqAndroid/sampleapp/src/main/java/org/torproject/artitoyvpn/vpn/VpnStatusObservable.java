@@ -2,6 +2,8 @@ package org.torproject.artitoyvpn.vpn;
 
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
 
+import android.util.Log;
+
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
@@ -11,8 +13,10 @@ import org.torproject.onionmasq.logging.LogObservable;
 public class VpnStatusObservable {
     public enum Status {
         STOPPED,
+        STARTING_UI,
         STARTING,
         RUNNING,
+        STOPPING_UI,
         STOPPING,
         ERROR
     }
@@ -35,6 +39,7 @@ public class VpnStatusObservable {
     }
 
     public static void update(Status status) {
+        Log.d("STATUS", "update to " + status.toString());
         if (Utils.isRunningOnMainThread()) {
             instance.statusLiveData.setValue(status);
         } else {

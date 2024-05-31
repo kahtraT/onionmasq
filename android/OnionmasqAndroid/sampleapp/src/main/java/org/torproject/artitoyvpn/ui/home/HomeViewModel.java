@@ -1,5 +1,7 @@
 package org.torproject.artitoyvpn.ui.home;
 
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STARTING;
+
 import android.Manifest;
 import android.app.Application;
 import android.content.Context;
@@ -27,7 +29,6 @@ public class HomeViewModel extends AndroidViewModel {
     final MutableLiveData<String> stateText;
     final MutableLiveData<String> buttonText;
     final MutableLiveData<String> progressText;
-    final MutableLiveData<Boolean> isButtonEnabled;
 
     private final MutableLiveData<String> throughputText;
     private final MutableLiveData<String> throughputTextOverall;
@@ -39,7 +40,6 @@ public class HomeViewModel extends AndroidViewModel {
         stateText = new MutableLiveData<>();
         buttonText = new MutableLiveData<>();
         progressText = new MutableLiveData<>();
-        isButtonEnabled = new MutableLiveData<>();
         throughputText = new MutableLiveData<>();
         throughputTextOverall = new MutableLiveData<>();
         preferenceHelper = new PreferenceHelper(application);
@@ -51,10 +51,6 @@ public class HomeViewModel extends AndroidViewModel {
 
     public LiveData<String> getButtonText() {
         return buttonText;
-    }
-
-    public LiveData<Boolean> isButtonEnabled() {
-        return isButtonEnabled;
     }
 
     public LiveData<String> getProgressText() {
@@ -79,6 +75,9 @@ public class HomeViewModel extends AndroidViewModel {
         throughputText.postValue(context.getString(R.string.bandwidth_stats_per_sec, received, sent));
     }
     public void update(OnionmasqEvent onionmasqEvent, Context context) {
+        if (VpnStatusObservable.getStatus().getValue() != STARTING) {
+            return;
+        }
         if (onionmasqEvent instanceof BootstrapEvent) {
             BootstrapEvent event = (BootstrapEvent) onionmasqEvent;
             if (event.bootstrapStatus != null) {
@@ -94,30 +93,25 @@ public class HomeViewModel extends AndroidViewModel {
             case STARTING:
                 stateText.postValue(context.getString(R.string.state_description_starting));
                 buttonText.postValue(context.getString(R.string.stop));
-                isButtonEnabled.postValue(false);
                 break;
             case RUNNING:
                 stateText.postValue(context.getString(R.string.state_description_running));
                 buttonText.postValue(context.getString(R.string.stop));
-                isButtonEnabled.postValue(true);
                 progressText.postValue(null);
                 break;
             case STOPPING:
                 stateText.postValue(context.getString(R.string.state_description_stopping));
                 buttonText.postValue(context.getString(R.string.stop));
-                isButtonEnabled.postValue(false);
                 progressText.postValue(null);
                 break;
             case STOPPED:
                 stateText.postValue(context.getString(R.string.state_description_off));
                 buttonText.postValue(context.getString(R.string.start));
-                isButtonEnabled.postValue(true);
                 progressText.postValue(null);
                 break;
             case ERROR:
                 stateText.postValue(context.getString(R.string.state_description_error));
                 buttonText.postValue(context.getString(R.string.start));
-                isButtonEnabled.postValue(true);
                 progressText.postValue(null);
                 break;
         }
