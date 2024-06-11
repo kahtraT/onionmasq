@@ -23,6 +23,7 @@ use onion_tunnel::config::{IntoTorAddr, TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{TunnelCommand, UdpTunnelChoice};
 use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
+use std::ops::DerefMut;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
@@ -68,6 +69,9 @@ pub struct OnionmasqMobile {
     country_code: Arc<RwLock<Option<CountryCode>>>,
     /// Current global UDP TURN tunnel configuration (shared with the scaffolding).
     udp_config: Arc<RwLock<UdpTunnelChoice>>,
+    /// Our tunnel configuration. We keep it because we allow it to change such as bridge lines for
+    /// instance.
+    tunnel_config: Arc<RwLock<Option<TunnelConfig>>>,
 }
 
 impl OnionmasqMobile {
@@ -125,11 +129,27 @@ impl OnionmasqMobile {
             bandwidth_counters: Arc::new(DashMap::new()),
             country_code: Arc::new(RwLock::new(Default::default())),
             udp_config: Arc::new(RwLock::new(Default::default())),
+            tunnel_config: Arc::new(RwLock::new(Default::default())),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
             panic!("OnionmasqMobile::new() called concurrently somehow!");
         }
         Ok(Self::get())
+    }
+
+    fn convert_string_with_env(&self, env: &mut JNIEnv, jstring: JString<'_>) -> Result<String> {
+        let java_str = env
+            .get_string(&jstring)
+            .context("failed to convert JString")?;
+        Ok(java_str.to_string_lossy().to_string())
+    }
+
+    fn convert_string(&self, jstring: JString<'_>) -> Result<String> {
+        let mut e = self
+            .jvm
+            .attach_current_thread()
+            .context("failed to attach current thread")?;
+        self.convert_string_with_env(e.deref_mut(), jstring)
     }
 
     /// Get the singleton `OnionmasqMobile` instance, assuming one is present.
@@ -148,45 +168,23 @@ impl OnionmasqMobile {
         self.call_jni_class_method("getAndroidAPI", "()I", &[])
     }
 
-    /// Run the `onion-tunnel` proxy.
-    pub fn run_proxy(
+    /// Generate the tunnel config.
+    fn build_tunnel_config(
         &self,
         env: &mut JNIEnv,
         cache_dir: JString,
         data_dir: JString,
-        fd: i32,
         bridge_lines: JString,
-    ) -> Result<()> {
-        let cache_dir = env
-            .get_string(&cache_dir)
-            .context("failed to get string cache_dir")?;
-        let cache_dir = cache_dir.to_string_lossy();
+    ) -> Result<TunnelConfig> {
+        let mut config = TunnelConfig::default();
 
-        let data_dir = env
-            .get_string(&data_dir)
-            .context("failed to get string for data_dir")?;
-        let data_dir = data_dir.to_string_lossy();
-
+        let cache_dir = self.convert_string_with_env(env, cache_dir)?;
+        let data_dir = self.convert_string_with_env(env, data_dir)?;
         let bridge_lines = if !bridge_lines.is_null() {
-            let bridge_lines = env
-                .get_string(&bridge_lines)
-                .context("failed to get string bridge_lines")?;
-            Some(bridge_lines.to_string_lossy().into_owned())
+            Some(self.convert_string_with_env(env, bridge_lines)?)
         } else {
             None
         };
-
-        let api_version = self.get_android_api()?;
-        debug!("Onionmasq_runProxy on Android API {}", api_version);
-
-        let (command_sender, command_receiver) = mpsc::unbounded_channel();
-        let (bootstrap_done_sender, _bootstrap_done_receiver) = mpsc::unbounded_channel();
-
-        *self.command_sender.lock().unwrap() = Some(command_sender);
-
-        let pcap_path = self.pcap_path.lock().unwrap().clone();
-
-        let mut config = TunnelConfig::default();
 
         config.state_dir = Some(format!("{data_dir}/arti-data").into());
         config.cache_dir = Some(format!("{cache_dir}/arti-cache").into());
@@ -200,9 +198,33 @@ impl OnionmasqMobile {
                 .collect();
         }
 
+        let pcap_path = self.pcap_path.lock().unwrap().clone();
         if let Some(pp) = pcap_path {
             config.pcap_path = Some(pp.into());
         }
+        Ok(config)
+    }
+
+    /// Run the `onion-tunnel` proxy.
+    pub fn run_proxy(
+        &self,
+        env: &mut JNIEnv,
+        cache_dir: JString,
+        data_dir: JString,
+        fd: i32,
+        bridge_lines: JString,
+    ) -> Result<()> {
+        let api_version = self.get_android_api()?;
+        debug!("Onionmasq_runProxy on Android API {}", api_version);
+
+        let (command_sender, command_receiver) = mpsc::unbounded_channel();
+        let (bootstrap_done_sender, _bootstrap_done_receiver) = mpsc::unbounded_channel();
+
+        *self.command_sender.lock().unwrap() = Some(command_sender);
+
+        // Build the TunnelConfig and keep it in case future changes.
+        let config = self.build_tunnel_config(env, cache_dir, data_dir, bridge_lines)?;
+        *self.tunnel_config.write().unwrap() = Some(config.clone());
 
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
@@ -365,6 +387,22 @@ impl OnionmasqMobile {
 
     fn set_internet_connectivity(&self, available: jboolean) -> Result<()> {
         self.send_command(TunnelCommand::SetDormant(available != 0))
+    }
+
+    /// Set the bridge lines onto the onion tunnel configuration.
+    fn set_bridge_lines(&self, lines: JString<'_>) -> Result<()> {
+        let mut guard = self.tunnel_config.write().unwrap();
+        if let Some(cfg) = guard.deref_mut() {
+            let bridge_lines = self.convert_string(lines)?;
+            // Drop what we have, set what we just got.
+            cfg.bridge_lines = bridge_lines
+                .lines()
+                .filter(|x| !x.is_empty())
+                .map(|x| x.to_owned())
+                .collect();
+            self.send_command(TunnelCommand::UpdateConfig(cfg.clone()))?;
+        }
+        Ok(())
     }
 
     /// Notify the Java layer about a new asynchronous event.

@@ -198,3 +198,16 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setTurnServerConfig
         }
     })
 }
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setBridgeLines(
+    mut env: JNIEnv,
+    _: JClass,
+    lines: JString<'_>,
+) {
+    panic_handling::capture_unwind!(env, {
+        if let Err(e) = OnionmasqMobile::get().set_bridge_lines(lines) {
+            errors::throw_java_exception_for(&mut env, e).unwrap();
+        }
+    })
+}

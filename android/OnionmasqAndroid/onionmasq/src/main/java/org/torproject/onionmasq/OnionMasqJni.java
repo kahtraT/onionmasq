@@ -60,6 +60,13 @@ public class OnionMasqJni {
     public static native void setCountryCode(String countryCode) throws CountryCodeException;
 
     /**
+     * Set the bridge lines to the configuration.
+     *
+     * @param lines the bridge lines to set.
+     */
+    public static native void setBridgeLines(String lines);
+
+    /**
      * Set a turn server config and enable UDP traffic via tor
      *
      * @param host turn server Hostname, IP, or Onion-Address

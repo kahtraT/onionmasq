@@ -1,6 +1,7 @@
 //! Types for integrating the tunnel into end-user applications.
 
 use crate::accounting::BandwidthCounter;
+use crate::config::TunnelConfig;
 #[cfg(feature = "udp-tunnel")]
 use crate::config::TurnConfig;
 use crate::errors::ArtiError;
@@ -116,6 +117,7 @@ impl<'a> ConnectionDetails<'a> {
 // FIXME(eta): Do we potentially want some form of confirmation? Is that security-sensitive?
 #[derive(Debug)]
 pub enum TunnelCommand {
+    UpdateConfig(TunnelConfig),
     /// Refresh all circuits. This causes all new connections after the command is sent to
     /// use different circuits to the set currently used.
     RefreshCircuits,
