@@ -363,9 +363,8 @@ impl OnionmasqMobile {
         Ok(())
     }
 
-    fn set_internet_connectivity(&self, _available: jboolean) -> Result<()> {
-        // TODO: implement me
-        Ok(())
+    fn set_internet_connectivity(&self, available: jboolean) -> Result<()> {
+        self.send_command(TunnelCommand::SetDormant(available != 0))
     }
 
     /// Notify the Java layer about a new asynchronous event.

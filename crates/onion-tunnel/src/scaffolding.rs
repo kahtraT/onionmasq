@@ -121,6 +121,8 @@ pub enum TunnelCommand {
     RefreshCircuits,
     /// A version of `RefreshCircuits` that only affects connections using one isolation key.
     RefreshCircuitsForApp { isolation_key: u64 },
+    /// Set arti's dormant or get it our of dormant state.
+    SetDormant(bool),
 }
 
 /// Information about a UDP tunnel we are considering
