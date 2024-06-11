@@ -385,6 +385,15 @@ where
                     }
                 }
             }
+            TunnelCommand::SetDormant(b) => {
+                let mode = if b {
+                    arti_client::DormantMode::Soft
+                } else {
+                    arti_client::DormantMode::Normal
+                };
+                trace!("Setting arti in dormant mode: {:?}", mode);
+                self.arti.set_dormant(mode);
+            }
         }
     }
 
