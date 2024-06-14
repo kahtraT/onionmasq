@@ -79,14 +79,6 @@ pub enum TunnelEvent {
 }
 
 impl TunnelEvent {
-    pub fn bootstrap_done() -> Self {
-        Self::Bootstrap {
-            bootstrap_percent: 100,
-            is_ready_for_traffic: true,
-            bootstrap_status: "Bootstrapping complete".into(),
-            blockage_message: None,
-        }
-    }
     pub fn bootstrap(bootstrap_status: BootstrapStatus) -> Self {
         let percent = (bootstrap_status.as_frac() * 100.0).round() as i32;
         // NOTE(eta): We should also get the blockage kind out, when arti exports it properly.
