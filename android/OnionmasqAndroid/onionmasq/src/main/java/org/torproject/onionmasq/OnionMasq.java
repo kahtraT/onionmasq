@@ -176,6 +176,10 @@ public class OnionMasq {
         OnionMasqJni.setTurnServerConfig(host, port, auth);
     }
 
+    public static void setBridgeLines(String bridgeLines) {
+        OnionMasqJni.setBridgeLines(bridgeLines);
+    }
+
     public static ArrayList<Circuit> getCircuitsForAppUid(int appId) {
         return getInstance().circuitStore.getCircuitsForAppUid(appId);
     }
