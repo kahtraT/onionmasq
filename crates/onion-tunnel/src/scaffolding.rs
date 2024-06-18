@@ -122,7 +122,9 @@ pub enum TunnelCommand {
     /// use different circuits to the set currently used.
     RefreshCircuits,
     /// A version of `RefreshCircuits` that only affects connections using one isolation key.
-    RefreshCircuitsForApp { isolation_key: u64 },
+    RefreshCircuitsForApp {
+        isolation_key: u64,
+    },
     /// Set arti's dormant or get it our of dormant state.
     SetDormant(bool),
 }
