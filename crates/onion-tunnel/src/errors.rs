@@ -35,6 +35,8 @@ pub enum TunnelError {
     ScaffoldingIsolation(#[source] io::Error),
     #[error("Failed to connect to Tor network: {0}")]
     BootstrapFailure(#[source] arti_client::Error),
+    #[error("Arti bootstrap failure: {0}")]
+    ArtiBootstrapFailure(String),
 }
 
 pub type TunnelResult<T> = Result<T, TunnelError>;
