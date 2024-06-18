@@ -415,6 +415,9 @@ where
         debug!("Starting tunnel...");
         let tc = self.arti.clone();
         let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
+        // We'll give arti 30 seconds to bootstrap. After that, we fail.
+        // TODO: Might worth adding this as a config parameter?
+        let bootstrap_timeout = std::time::Duration::new(30, 0);
 
         // Spawn the DNS manager service.
         let (dns_join_handle, dns_cookies) = self.dns()?;
@@ -614,41 +617,54 @@ where
                         .expect("PollableAsyncDevice returned None")
                         .map_err(TunnelError::TunIo)?;
                 }
-                bootstrap_ret = &mut bootstrap_task => {
-                    match bootstrap_ret {
-                        Ok(Ok(_)) => {
-                            debug!("Arti bootstrapping complete.");
-                            self.scaffolding.on_bootstrapped();
+                timeout_ret = tokio::time::timeout(bootstrap_timeout, &mut bootstrap_task) => {
+                    match timeout_ret {
+                        // The bootstrap task completed without timing out.
+                        Ok(Ok(bootstrap_ret)) => {
+                            match bootstrap_ret {
+                                // Successful bootstrap.
+                                Ok(_) => {
+                                    debug!("Arti bootstrapping complete.");
+                                    self.scaffolding.on_bootstrapped();
 
-                            let netdir = match self.arti.dirmgr().timely_netdir() {
-                                Ok(v) => v,
-                                Err(e) => {
-                                    warn!("Couldn't get a netdir after completed bootstrap: {e}");
-                                    continue;
-                                }
-                            };
+                                    let netdir = match self.arti.dirmgr().timely_netdir() {
+                                        Ok(v) => v,
+                                        Err(e) => {
+                                            warn!("Couldn't get a netdir after completed bootstrap: {e}");
+                                            continue;
+                                        }
+                                    };
 
-                            let mut country_map: HashMap<String, usize> = HashMap::new();
-                            let mut count = 0;
-                            for relay in netdir.relays() {
-                                // Use port 443 as a proxy for whether this is an exit at all.
-                                if !relay.low_level_details().supports_exit_port_ipv4(443) {
-                                    continue;
-                                }
-                                if let Some(cc) = relay.country_code() {
-                                    *country_map.entry(cc.to_string()).or_insert(0) += 1;
-                                    count += 1;
-                                }
+                                    let mut country_map: HashMap<String, usize> = HashMap::new();
+                                    let mut count = 0;
+                                    for relay in netdir.relays() {
+                                        // Use port 443 as a proxy for whether this is an exit at all.
+                                        if !relay.low_level_details().supports_exit_port_ipv4(443) {
+                                            continue;
+                                        }
+                                        if let Some(cc) = relay.country_code() {
+                                            *country_map.entry(cc.to_string()).or_insert(0) += 1;
+                                            count += 1;
+                                        }
+                                    }
+                                    debug!("Found {count} relays with country codes attached");
+                                    self.scaffolding.on_directory(country_map);
+                                },
+                                // Bootstrap failure from arti.
+                                Err(e) => return Err(TunnelError::BootstrapFailure(e)),
                             }
-                            debug!("Found {count} relays with country codes attached");
-                            self.scaffolding.on_directory(country_map);
                         },
-                        Ok(Err(e)) => return Err(TunnelError::BootstrapFailure(e)),
-                        Err(e) => {
+                        // The bootstrap task future failed with an error before timing out.
+                        Ok(Err(e)) => {
                             // Propagate a panic in the bootstrapping to this thread.
                             if e.is_panic() {
                                 std::panic::resume_unwind(e.into_panic());
                             }
+                        }
+                        // The bootstrap task timed out.
+                        Err(_) => {
+                            warn!("Arti bootstrap timed out after 30 seconds");
+                            return Err(TunnelError::ArtiBootstrapFailure("timed out".to_string()));
                         }
                     }
                 }
