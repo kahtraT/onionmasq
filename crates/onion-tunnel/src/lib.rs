@@ -356,6 +356,20 @@ where
 
     fn handle_command(&mut self, cmd: TunnelCommand) {
         match cmd {
+            TunnelCommand::UpdateConfig(config) => {
+                trace!("Updating tunnel configuration");
+                match config.arti_config(self.scaffolding.clone()) {
+                    Ok(new_config) => {
+                        if let Err(e) = self
+                            .arti
+                            .reconfigure(&new_config, tor_config::Reconfigure::WarnOnFailures)
+                        {
+                            warn!("Unable to reconfigure arti's config: {}", e);
+                        }
+                    }
+                    Err(e) => warn!("Unable to generate arti config: {}", e),
+                }
+            }
             TunnelCommand::RefreshCircuits => {
                 trace!("Refreshing circuits.");
                 self.global_epoch = self.global_epoch.wrapping_add(1);
