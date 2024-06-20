@@ -393,13 +393,18 @@ impl OnionmasqMobile {
     fn set_bridge_lines(&self, lines: JString<'_>) -> Result<()> {
         let mut guard = self.tunnel_config.write().unwrap();
         if let Some(cfg) = guard.deref_mut() {
-            let bridge_lines = self.convert_string(lines)?;
-            // Drop what we have, set what we just got.
-            cfg.bridge_lines = bridge_lines
-                .lines()
-                .filter(|x| !x.is_empty())
-                .map(|x| x.to_owned())
-                .collect();
+            // Null is accepted to clear the bridge lines.
+            if lines.is_null() {
+                cfg.bridge_lines = Vec::new();
+            } else {
+                let bridge_lines = self.convert_string(lines)?;
+                // Drop what we have, set what we just got.
+                cfg.bridge_lines = bridge_lines
+                    .lines()
+                    .filter(|x| !x.is_empty())
+                    .map(|x| x.to_owned())
+                    .collect();
+            }
             self.send_command(TunnelCommand::UpdateConfig(cfg.clone()))?;
         }
         Ok(())
