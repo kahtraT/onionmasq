@@ -10,6 +10,7 @@ import android.net.NetworkRequest;
 import androidx.annotation.NonNull;
 
 import org.torproject.onionmasq.OnionMasqJni;
+import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.logging.LogObservable;
 
 public class ConnectivityHandler {
@@ -22,14 +23,22 @@ public class ConnectivityHandler {
         public void onAvailable(@NonNull Network network) {
             super.onAvailable(network);
             LogObservable.getInstance().addLog("Internet connectivity available.");
-            OnionMasqJni.setInternetConnectivity(true);
+            try {
+                OnionMasqJni.setInternetConnectivity(true);
+            } catch (ProxyStoppedException e) {
+                e.printStackTrace();
+            }
         }
 
         @Override
         public void onLost(@NonNull Network network) {
             super.onLost(network);
             LogObservable.getInstance().addLog("Internet connectivity lost.");
-            OnionMasqJni.setInternetConnectivity(false);
+            try {
+                OnionMasqJni.setInternetConnectivity(false);
+            } catch (ProxyStoppedException e) {
+                e.printStackTrace();
+            }
         }
     };
 
