@@ -12,8 +12,10 @@ import androidx.lifecycle.AndroidViewModel;
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.Utils;
+import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.CountryCodeException;
+import org.torproject.onionmasq.errors.ProxyStoppedException;
 
 public class SettingsViewModel extends AndroidViewModel {
 
@@ -37,9 +39,20 @@ public class SettingsViewModel extends AndroidViewModel {
 
     public void onBridgeLinesChanged(String lines) {
         if (lines.isBlank()) {
-            preferenceHelper.setBridgeLines(null);
-        } else {
-            preferenceHelper.setBridgeLines(lines);
+            lines = null;
+        }
+        preferenceHelper.setBridgeLines(lines);
+        switch (VpnStatusObservable.getStatus().getValue()) {
+            case RUNNING:
+            case STARTING:
+                try {
+                    OnionMasq.setBridgeLines(lines);
+                    OnionMasq.refreshCircuits();
+                } catch (ProxyStoppedException e) {
+                    e.getLocalizedMessage();
+                }
+            default:
+                break;
         }
     }
 
