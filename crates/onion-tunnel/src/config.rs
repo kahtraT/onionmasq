@@ -97,6 +97,8 @@ impl TunnelConfig {
             builder.bridges().enabled(BoolOrAuto::Explicit(true));
         }
 
+        builder.address_filter().allow_local_addrs(true);
+
         #[cfg(feature = "pluggable-transports")]
         {
             trace!("Attempting to enable pluggable transports.");
