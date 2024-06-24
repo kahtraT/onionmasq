@@ -79,7 +79,7 @@ public class OnionMasqJni {
      * Informs onionmasq whether a working internet connection is available.
      * @param available
      */
-    public static native void setInternetConnectivity(boolean available);
+    public static native void setInternetConnectivity(boolean available) throws ProxyStoppedException;
 
     /**
      * Get the number of bytes received over the network by the tunnel since start or last call to `resetCounters`.
