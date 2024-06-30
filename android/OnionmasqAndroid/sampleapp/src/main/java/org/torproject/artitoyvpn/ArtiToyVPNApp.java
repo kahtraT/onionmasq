@@ -22,6 +22,7 @@ public class ArtiToyVPNApp extends Application {
         super.onCreate();
         vpnStatusObservable = VpnStatusObservable.getInstance();
         logObservable = LogObservable.getInstance();
+        logObservable.setReverseOrder(true);
         try {
             OnionMasq.init(this);
         } catch (OnionmasqException e) {
