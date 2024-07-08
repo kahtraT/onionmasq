@@ -108,7 +108,8 @@ public class OnionMasq {
             try {
                 OnionMasqJni.runProxy(
                         fileDescriptor,
-                        getInstance().appContext.getCacheDir().getAbsolutePath(),
+                        // TODO: revert to cache dir, after arti has fixed handling of corrupted tor cache directory
+                        getInstance().appContext.getFilesDir().getAbsolutePath(),
                         getInstance().appContext.getFilesDir().getAbsolutePath(),
                         bridgeLines);
             } finally {
