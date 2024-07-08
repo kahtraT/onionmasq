@@ -191,7 +191,8 @@ where
         let arti_config = config.arti_config(Arc::clone(&scaffolding))?;
         let arti_builder = TorClient::with_runtime(rt).config(arti_config);
         let arti = arti_builder
-            .create_unbootstrapped()
+            .create_unbootstrapped_async()
+            .await
             .map_err(TunnelError::ArtiSetup)?;
         let mut device = VirtualDevice::new(adev);
 
