@@ -45,6 +45,7 @@ public class LogFragment extends Fragment {
         LinearLayoutManager layoutManager = new LinearLayoutManager(container.getContext());
         logList.setLayoutManager(layoutManager);
         recyclerViewAdapter = new LogRecyclerViewAdapter();
+        recyclerViewAdapter.setShowTimeStamps(showTimestamps);
         logList.setAdapter(recyclerViewAdapter);
         DividerItemDecoration dividerItemDecoration = new DividerItemDecoration(container.getContext(), layoutManager.getOrientation());
         logList.addItemDecoration(dividerItemDecoration);

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel;
 
 import org.torproject.onionmasq.utils.Utils;
 
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.Locale;
 
@@ -13,6 +14,8 @@ public class LogObservable extends ViewModel {
 
     private final MutableLiveData<LinkedList<LogItem>> logListData;
     private static LogObservable instance;
+    private boolean reverseOrder = false;
+    private final Object LOCK = new Object();
 
     private LogObservable() {
         logListData = new MutableLiveData<>(new LinkedList<>());
@@ -25,10 +28,32 @@ public class LogObservable extends ViewModel {
         return instance;
     }
 
+    public void setReverseOrder(boolean isReverse) {
+        synchronized (LOCK) {
+            if (this.reverseOrder == isReverse) {
+                return;
+            }
+            this.reverseOrder = isReverse;
+            LinkedList<LogItem> list = logListData.getValue();
+            if (list == null || list.isEmpty()) {
+                return;
+            }
+            Collections.reverse(list);
+            logListData.postValue(list);
+        }
+    }
+
     public void addLog(String log) {
-        LinkedList<LogItem> list = logListData.getValue();
-        if (list != null) {
-            list.addFirst(new LogItem(System.currentTimeMillis(), log));
+        synchronized (LOCK) {
+            LinkedList<LogItem> list = logListData.getValue();
+            if (list == null) {
+                return;
+            }
+            if (reverseOrder) {
+                list.addFirst(new LogItem(System.currentTimeMillis(), log));
+            } else {
+                list.add(new LogItem(System.currentTimeMillis(), log));
+            }
             logListData.postValue(list);
         }
     }
@@ -53,5 +78,4 @@ public class LogObservable extends ViewModel {
     public void clearLogs() {
         logListData.postValue(new LinkedList<>());
     }
-
 }
