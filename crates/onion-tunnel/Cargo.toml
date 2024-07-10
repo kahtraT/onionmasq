@@ -19,7 +19,7 @@ onionmasq-device-testing = { path = "../onionmasq-device-testing" }
 smoltcp = { git = "https://gitlab.torproject.org/tpo/core/smoltcp", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1.37.0", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
-arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client"] }
+arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr"] }
 tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-linkspec = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-netdir = { git = "https://gitlab.torproject.org/tpo/core/arti" }
