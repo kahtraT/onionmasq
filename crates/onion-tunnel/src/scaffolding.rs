@@ -15,6 +15,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::os::fd::RawFd;
 use std::sync::Arc;
+use tokio::sync::oneshot;
 use tor_geoip::GeoipDb;
 use tor_linkspec::{HasAddrs, HasRelayIds};
 use tor_llcrypto::pk::ed25519::Ed25519Identity;
@@ -127,6 +128,7 @@ pub enum TunnelCommand {
     },
     /// Set arti's dormant or get it our of dormant state.
     SetDormant(bool),
+    Stop(oneshot::Sender<()>),
 }
 
 /// Information about a UDP tunnel we are considering
