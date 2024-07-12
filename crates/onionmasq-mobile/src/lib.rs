@@ -30,6 +30,7 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::Subscriber;
 use tracing_subscriber::layer::SubscriberExt;
@@ -323,8 +324,16 @@ impl OnionmasqMobile {
 
     fn stop_proxy(&self) -> Result<()> {
         debug!("closing proxy...");
-
         if let Some(sender) = self.command_sender.lock().unwrap().take() {
+            self.rt.block_on(async {
+                let (stop_tx, stop_rx) = oneshot::channel();
+                debug!("sending stop command");
+                _ = self.send_command(TunnelCommand::Stop(stop_tx));
+                debug!("waiting on stop signal");
+                let _ = stop_rx.await;
+            });
+
+            debug!("stop signal received... dropping memory");
             // This hangs up the command control channel, which should cause the proxy to quit.
             mem::drop(sender);
         } else {

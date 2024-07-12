@@ -357,7 +357,7 @@ where
         self.interface.poll_delay(Instant::now(), &socket_set)
     }
 
-    fn handle_command(&mut self, cmd: TunnelCommand) {
+    async fn handle_command(&mut self, cmd: TunnelCommand) {
         match cmd {
             TunnelCommand::UpdateConfig(config) => {
                 trace!("Updating tunnel configuration");
@@ -410,6 +410,11 @@ where
                 };
                 trace!("Setting arti in dormant mode: {:?}", mode);
                 self.arti.set_dormant(mode);
+            }
+            TunnelCommand::Stop(stop_tx) => {
+                debug!("Stopping signal received");
+                self.arti.wait_for_stop().await;
+                let _ = stop_tx.send(());
             }
         }
     }
@@ -627,7 +632,7 @@ where
                 }
                 cmd = command_stream.next() => {
                     match cmd {
-                        Some(cmd) => self.handle_command(cmd),
+                        Some(cmd) => self.handle_command(cmd).await,
                         None => {
                             debug!("Command stream hung up; stopping proxy.");
                             return Ok(());
