@@ -415,10 +415,17 @@ where
     pub async fn run(&mut self) -> TunnelResult<()> {
         debug!("Starting tunnel...");
         let tc = self.arti.clone();
-        let mut bootstrap_task = tokio::spawn(async move { tc.bootstrap().await }).fuse();
-        // We'll give arti 30 seconds to bootstrap. After that, we fail.
-        // TODO: Might worth adding this as a config parameter?
-        let bootstrap_timeout = std::time::Duration::new(30, 0);
+        // We'll give arti 30 seconds to bootstrap. The following is some Rust ninjitstu for the
+        // timeout task to be used in the select below and fused so once completed, it is basically
+        // ignored while still being polled.
+        let mut bootstrap_task = Box::pin(
+            tokio::time::timeout(
+                // TODO: Might worth adding this as a config parameter?
+                std::time::Duration::new(30, 0),
+                tokio::spawn(async move { tc.bootstrap().await }),
+            )
+            .fuse(),
+        );
 
         // Spawn the DNS manager service.
         let (dns_join_handle, dns_cookies) = self.dns()?;
@@ -618,7 +625,7 @@ where
                         .expect("PollableAsyncDevice returned None")
                         .map_err(TunnelError::TunIo)?;
                 }
-                timeout_ret = tokio::time::timeout(bootstrap_timeout, &mut bootstrap_task) => {
+                timeout_ret = &mut bootstrap_task => {
                     match timeout_ret {
                         // The bootstrap task completed without timing out.
                         Ok(Ok(bootstrap_ret)) => {
