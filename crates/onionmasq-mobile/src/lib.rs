@@ -324,17 +324,17 @@ impl OnionmasqMobile {
 
     fn stop_proxy(&self) -> Result<()> {
         debug!("closing proxy...");
-        if let Some(sender) = self.command_sender.lock().unwrap().take() {
-            self.rt.block_on(async {
-                let (stop_tx, stop_rx) = oneshot::channel();
-                debug!("sending stop command");
-                _ = self.send_command(TunnelCommand::Stop(stop_tx));
-                debug!("waiting on stop signal");
-                let _ = stop_rx.await;
-            });
+        self.rt.block_on(async {
+            let (stop_tx, stop_rx) = oneshot::channel();
+            debug!("sending stop command");
+            _ = self.send_command(TunnelCommand::Stop(stop_tx));
+            debug!("waiting on stop signal");
+            let _ = stop_rx.await;
+        });
 
-            debug!("stop signal received... dropping memory");
-            // This hangs up the command control channel, which should cause the proxy to quit.
+        debug!("stop signal received... dropping memory");
+        // This hangs up the command control channel, which should cause the proxy to quit.
+        if let Some(sender) = self.command_sender.lock().unwrap().take() {
             mem::drop(sender);
         } else {
             warn!("Attempted to stop proxy when it wasn't running!");
