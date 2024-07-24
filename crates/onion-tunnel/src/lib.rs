@@ -415,6 +415,14 @@ where
             }
             TunnelCommand::Stop(stop_tx) => {
                 debug!("Stopping signal received");
+                // We abort all proxy tasks that also hold a arti TorClient object.
+                self.proxy_handles
+                    .values()
+                    .for_each(|pinfo| pinfo.handle.abort());
+                // We then clear all allocations in the UDP tunnel so all arti client objects are
+                // dropped.
+                #[cfg(feature = "udp-tunnel")]
+                self.udp_tunnel.remove_all_allocations();
                 self.stopped = true;
                 let _ = stop_tx.send(());
             }
