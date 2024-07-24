@@ -130,6 +130,7 @@ where
     /// Optional UDP tunnel
     #[cfg(feature = "udp-tunnel")]
     udp_tunnel: udp_tunnel::UdpTunnel,
+    stopped: bool,
 }
 
 impl<S> OnionTunnel<S, AsyncTunTapInterface>
@@ -257,6 +258,7 @@ where
             dns_join_handle: None,
             global_epoch: 0,
             app_epochs: Default::default(),
+            stopped: false,
         })
     }
 
@@ -413,7 +415,7 @@ where
             }
             TunnelCommand::Stop(stop_tx) => {
                 debug!("Stopping signal received");
-                self.arti.wait_for_stop().await;
+                self.stopped = true;
                 let _ = stop_tx.send(());
             }
         }
@@ -632,7 +634,12 @@ where
                 }
                 cmd = command_stream.next() => {
                     match cmd {
-                        Some(cmd) => self.handle_command(cmd).await,
+                        Some(cmd) => {
+                            self.handle_command(cmd).await;
+                            if self.stopped == true {
+                                return Ok(());
+                            }
+                        }
                         None => {
                             debug!("Command stream hung up; stopping proxy.");
                             return Ok(());
