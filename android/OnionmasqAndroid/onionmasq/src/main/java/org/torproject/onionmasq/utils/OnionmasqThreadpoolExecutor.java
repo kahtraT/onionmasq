@@ -18,11 +18,11 @@ public class OnionmasqThreadpoolExecutor extends ThreadPoolExecutor {
     private long terminationTimeout = 3000L;
 
     public OnionmasqThreadpoolExecutor() {
-        super(1,1,1000, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(4), new ThreadPoolExecutor.DiscardOldestPolicy());
+        super(1,1,1000, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.DiscardOldestPolicy());
     }
 
     public OnionmasqThreadpoolExecutor(long debounceTime) {
-        super(1,1,1000, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(4), new ThreadPoolExecutor.DiscardOldestPolicy());
+        super(1,1,1000, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.DiscardOldestPolicy());
         this.debounceTime = debounceTime;
     }
 
@@ -37,9 +37,7 @@ public class OnionmasqThreadpoolExecutor extends ThreadPoolExecutor {
 
     @Override
     public Future<?> submit(Runnable task) {
-        Future<?> future = super.submit(task);
-        super.submit(this::debounce);
-        return future;
+        return super.submit(new CombinedRunnable(task, this::debounce));
     }
 
     /**
@@ -58,14 +56,16 @@ public class OnionmasqThreadpoolExecutor extends ThreadPoolExecutor {
         }
     }
 
+    @Override
+    public void shutdown() {
+        Log.d(TAG, "Stopping ExecutorService");
+        super.shutdown();
+    }
+
     /**
      * Blocking call which rejects any new submitted tasks returns after the executed task has been finished.
      */
-    public void shutdownAndAwaitTermination() {
-        Log.d(TAG, "Stopping ExecutorService");
-        // Reject new tasks
-        shutdown();
-
+    public void awaitTermination() {
         // wait until current task has finished or timeout as reached
         boolean finished = false;
         try {
@@ -74,6 +74,25 @@ public class OnionmasqThreadpoolExecutor extends ThreadPoolExecutor {
             e.printStackTrace();
         } finally {
             Log.d(TAG, finished ? "ExecutorService stopped" : "Timeout stopping ExecutorService");
+        }
+    }
+
+    public static final class CombinedRunnable implements Runnable
+    {
+        private final Runnable first;
+        private final Runnable second;
+
+        public CombinedRunnable(Runnable first, Runnable second)
+        {
+            this.first = first;
+            this.second = second;
+        }
+
+        @Override
+        public void run()
+        {
+            first.run();
+            second.run();
         }
     }
 }

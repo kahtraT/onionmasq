@@ -159,11 +159,12 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
     }
 
     private void stop() {
+        es.shutdown();
         OnionMasq.stop();
         logHelper.stopLog();
         mainHandler.post(() -> {
             OnionMasq.getEventObservable().removeObserver(observer);
-            es.shutdownAndAwaitTermination();
+            es.awaitTermination();
         });
         timer.cancel();
         VpnStatusObservable.resetData();
