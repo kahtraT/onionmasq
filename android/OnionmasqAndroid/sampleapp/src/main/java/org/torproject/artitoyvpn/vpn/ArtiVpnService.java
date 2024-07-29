@@ -165,6 +165,7 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
 
     @WorkerThread
     private void stop() {
+        Log.d(">>>>", "STOP CALLED");
         VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         es.shutdown();
         OnionMasq.stop();
@@ -233,6 +234,7 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     VpnStatusObservable.update(ERROR);
                     stopSelf();
                 }
+                Log.d(TAG, "Onionmasq Thread stopped.");
             });
             onionThread.start();
         } catch (Exception e) {

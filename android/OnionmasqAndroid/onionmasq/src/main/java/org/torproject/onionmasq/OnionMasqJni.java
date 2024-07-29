@@ -2,6 +2,7 @@ package org.torproject.onionmasq;
 
 import android.content.Context;
 import android.os.Build;
+import android.util.Log;
 
 import androidx.annotation.WorkerThread;
 
@@ -186,7 +187,7 @@ public class OnionMasqJni {
     public static void postEvent(String update) {
         // NOTE(eta): we cannot log the `update` directly, since it might contain sensitive
         //            connection information!
-        // Log.d(TAG, "postEvent: " + update);
+        Log.d(TAG, "postEvent: " + update);
         OnionMasq.handleEvent(OnionmasqEvent.fromJson(update));
     }
 

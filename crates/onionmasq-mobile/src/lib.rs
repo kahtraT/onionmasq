@@ -297,6 +297,7 @@ impl OnionmasqMobile {
                 while let Some(bootstrap_status) = events.next().await {
                     let mobile = OnionmasqMobile::get();
                     let event = TunnelEvent::bootstrap(bootstrap_status);
+                    debug!("got next event {:?}", event);
                     if let Err(e) = mobile.on_tunnel_event(event) {
                         error!("Failed to update bootstrap status: {e}");
                     }
@@ -463,7 +464,7 @@ impl OnionmasqMobile {
     /// Notify the Java layer about a new asynchronous event.
     fn on_tunnel_event(&self, evt: TunnelEvent) -> Result<()> {
         let serialized = serde_json::to_string(&evt).context("failed to serialize TunnelEvent")?;
-
+        debug!("on_tunnel_event {}", serialized);
         let local_env = self
             .jvm
             .attach_current_thread()
@@ -549,6 +550,7 @@ impl OnionmasqMobile {
                 std::any::type_name::<T>()
             )
         })?;
+        debug!("call jni class method {method}");
         Ok(ret)
     }
 }
