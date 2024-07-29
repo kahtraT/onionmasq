@@ -19,6 +19,7 @@ import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 import android.util.Log;
 
+import androidx.annotation.WorkerThread;
 import androidx.lifecycle.Observer;
 
 import org.torproject.artitoyvpn.R;
@@ -161,6 +162,7 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
         }
     }
 
+    @WorkerThread
     private void stop() {
         es.shutdown();
         OnionMasq.stop();
@@ -198,6 +200,7 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
         return builder;
     }
 
+    @WorkerThread
     private void establishVpn() {
         VpnStatusObservable.update(STARTING);
         try {
