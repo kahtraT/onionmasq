@@ -164,19 +164,19 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
 
     @WorkerThread
     private void stop() {
+        VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
         es.shutdown();
         OnionMasq.stop();
         logHelper.stopLog();
+        timer.cancel();
+        VpnStatusObservable.resetData();
         mainHandler.post(() -> {
             OnionMasq.getEventObservable().removeObserver(observer);
             es.awaitTermination();
+            stopForeground(true);
+            OnionMasq.unbindVPNService();
+            stopSelf();
         });
-        timer.cancel();
-        VpnStatusObservable.resetData();
-        VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
-        stopForeground(true);
-        OnionMasq.unbindVPNService();
-        stopSelf();
     }
 
     private Builder prepareVpnProfile() {
