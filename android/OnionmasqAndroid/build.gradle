@@ -27,8 +27,8 @@ ext {
     // variables relevant for sampleapp and onionmasq module
     MIN_SDK_VERSION = 24
     TARGET_SDK_VERSION = 34
-    VERSION_CODE = 7
-    VERSION_NAME = "0.6.1"
+    VERSION_CODE = 8
+    VERSION_NAME = "0.6.2"
 
     // onionmasq maven variables
     LIBRARY_GROUP = "org.torproject"
