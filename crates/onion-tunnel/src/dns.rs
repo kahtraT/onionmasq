@@ -512,6 +512,14 @@ where
                         ipv6_addr: Ipv6Addr::from(cookie),
                     })
                 }
+                &QType::HTTPS | &QType::SVCB => {
+                    warn!(
+                        "Received DNS query of type {}. The Tor network doesn't support it yet.",
+                        question.q_type,
+                    );
+                    // return "not implemented".
+                    return Some(Self::make_answer(query, RCode::NotImp, vec![]));
+                }
                 // TODO(eta): implement PTR
                 x => {
                     warn!(
