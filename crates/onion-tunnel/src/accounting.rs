@@ -51,3 +51,9 @@ impl BandwidthCounter {
         self.bytes_tx.fetch_add(bytes, Ordering::Relaxed);
     }
 }
+
+impl Default for BandwidthCounter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
