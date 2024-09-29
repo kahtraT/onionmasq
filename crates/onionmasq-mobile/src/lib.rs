@@ -16,6 +16,7 @@ use futures::StreamExt;
 use jni::objects::{GlobalRef, JString};
 use jni::objects::{JValue, JValueOwned};
 use jni::sys::jboolean;
+use jni::sys::jlong;
 use jni::{AttachGuard, JNIEnv, JavaVM};
 use once_cell::sync::OnceCell;
 use onion_tunnel::accounting::BandwidthCounter;
@@ -168,23 +169,56 @@ impl OnionmasqMobile {
         self.call_jni_class_method("getAndroidAPI", "()I", &[])
     }
 
-    /// Generate the tunnel config.
-    fn build_tunnel_config(
+    /// Run the `onion-tunnel` proxy with an unmanaged PT.
+    ///
+    //// # Arguments
+    ///
+    /// * `cache_dir` - tor cache directory
+    /// * `data_dir` - tor data directory
+    /// * `fd` - file descriptor of the tun interface
+    /// * `pt_type`  transport type used by unmanaged pluggable transport client
+    /// * `bridge_lines` bridge lines
+    /// * `pt_port` port the unmanaged pluggable transport client is listening on
+    ///
+    #[allow(clippy::too_many_arguments)] // this function has only 1 call site
+    pub fn run_proxy(
         &self,
         env: &mut JNIEnv,
         cache_dir: JString,
         data_dir: JString,
+        fd: i32,
+        pt_type: JString,
+        pt_port: jlong,
         bridge_lines: JString,
-    ) -> Result<TunnelConfig> {
-        let mut config = TunnelConfig::default();
+    ) -> Result<()> {
+        let cache_dir = env
+            .get_string(&cache_dir)
+            .context("failed to get string cache_dir")?;
+        let cache_dir = cache_dir.to_string_lossy();
 
-        let cache_dir = self.convert_string_with_env(env, cache_dir)?;
-        let data_dir = self.convert_string_with_env(env, data_dir)?;
+        let data_dir = env
+            .get_string(&data_dir)
+            .context("failed to get string for data_dir")?;
+        let data_dir = data_dir.to_string_lossy();
+
         let bridge_lines = if !bridge_lines.is_null() {
-            Some(self.convert_string_with_env(env, bridge_lines)?)
+            let bridge_lines = env
+                .get_string(&bridge_lines)
+                .context("failed to get string bridge_lines")?;
+            Some(bridge_lines.to_string_lossy().into_owned())
         } else {
             None
         };
+
+        let api_version = self.get_android_api()?;
+        debug!("Onionmasq_runProxy on Android API {}", api_version);
+
+        let (command_sender, command_receiver) = mpsc::unbounded_channel();
+        let (bootstrap_done_sender, _bootstrap_done_receiver) = mpsc::unbounded_channel();
+
+        *self.command_sender.lock().unwrap() = Some(command_sender);
+
+        let mut config = TunnelConfig::default();
 
         config.state_dir = Some(format!("{data_dir}/arti-data").into());
         config.cache_dir = Some(format!("{cache_dir}/arti-cache").into());
@@ -196,35 +230,39 @@ impl OnionmasqMobile {
                 .filter(|x| !x.is_empty())
                 .map(|x| x.to_owned())
                 .collect();
+            debug!("bridge lines: {}", bridge_lines);
         }
+
+        config.transport_type = if !pt_type.is_null() {
+            let pt_type = env
+                .get_string(&pt_type)
+                .context("failed to get string pt_tpye")?;
+            debug!(
+                "unmanaged PT type: {}",
+                pt_type.to_string_lossy().into_owned()
+            );
+            Some(pt_type.to_string_lossy().into_owned())
+        } else {
+            None
+        };
+
+        config.unmanaged_pt_port = match pt_port {
+            p if p != -1 && p != 0 => {
+                let port = p as u64;
+                if port <= u16::MAX as u64 {
+                    debug!("unmanaged PT port: {}", port);
+                    Some(port as u16)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
 
         let pcap_path = self.pcap_path.lock().unwrap().clone();
         if let Some(pp) = pcap_path {
             config.pcap_path = Some(pp.into());
         }
-        Ok(config)
-    }
-
-    /// Run the `onion-tunnel` proxy.
-    pub fn run_proxy(
-        &self,
-        env: &mut JNIEnv,
-        cache_dir: JString,
-        data_dir: JString,
-        fd: i32,
-        bridge_lines: JString,
-    ) -> Result<()> {
-        let api_version = self.get_android_api()?;
-        debug!("Onionmasq_runProxy on Android API {}", api_version);
-
-        let (command_sender, command_receiver) = mpsc::unbounded_channel();
-        let (bootstrap_done_sender, _bootstrap_done_receiver) = mpsc::unbounded_channel();
-
-        *self.command_sender.lock().unwrap() = Some(command_sender);
-
-        // Build the TunnelConfig and keep it in case future changes.
-        let config = self.build_tunnel_config(env, cache_dir, data_dir, bridge_lines)?;
-        *self.tunnel_config.write().unwrap() = Some(config.clone());
 
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
