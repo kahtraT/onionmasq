@@ -14,18 +14,21 @@ public class OnionMasqJni {
 
     private static final String TAG = OnionMasqJni.class.getSimpleName();
 
-
     /**
      * Starts onionmasq to route all packets over the tun interface into the tor network.
-     * This method is blocking and should be called from a worker thread.
-     * Always close a running proxy through the ExitSender object.
+     * If you call this method with a ptType, ptPort and bridgeLines, it's up to you
+     * to start an unmanaged pluggable transport client beforehand.
+     * The method is blocking and should be called from a worker thread.
      * @param filedescriptor the tun interface's filedescriptor
      * @param cacheDir temporary data dir
      * @param dataDir persistent data dir
+     * @param ptType transport type of the unmanaged PT (e.g. snowflake, obfs4)
+     * @param ptPort port the unmanaged PT client is listening on
      * @param bridgeLines a set of newline-separated bridge lines, or null if bridges are not to be used
      * */
     @WorkerThread
-    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir, String bridgeLines) throws OnionmasqException;
+    public static native void runProxy(int filedescriptor, String cacheDir, String dataDir,  String ptType,
+                                              long ptPort, String bridgeLines) throws OnionmasqException;
 
     /**
      * Stops the proxy.

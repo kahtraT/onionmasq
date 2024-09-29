@@ -308,13 +308,20 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     // The app is selected but isn't installed anymore.
                 }
             }
+            try {
+                builder.addDisallowedApplication(getPackageName());
+            } catch (PackageManager.NameNotFoundException e) {
+                e.printStackTrace();
+            }
             return;
         }
 
         for (String appPackage: selectedApps){
             try {
                 packageManager.getPackageInfo(appPackage, 0);
-                builder.addAllowedApplication(appPackage);
+                if (!appPackage.equals(getPackageName())) {
+                    builder.addAllowedApplication(appPackage);
+                }
             } catch (PackageManager.NameNotFoundException e) {
                 // The app is selected but isn't installed anymore.
             }

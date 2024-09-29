@@ -1,5 +1,14 @@
 package org.torproject.onionmasq;
 
+import static org.torproject.onionmasq.BridgeLineParser.AMP_CACHE;
+import static org.torproject.onionmasq.BridgeLineParser.FRONTS;
+import static org.torproject.onionmasq.BridgeLineParser.ICE;
+import static org.torproject.onionmasq.BridgeLineParser.OBFS4;
+import static org.torproject.onionmasq.BridgeLineParser.SNOWFLAKE;
+import static org.torproject.onionmasq.BridgeLineParser.SQS_CREDS_STR;
+import static org.torproject.onionmasq.BridgeLineParser.SQS_QUEUE_URL;
+import static org.torproject.onionmasq.BridgeLineParser.URL;
+
 import android.annotation.TargetApi;
 import android.content.ComponentName;
 import android.content.Context;
@@ -8,6 +17,7 @@ import android.content.ServiceConnection;
 import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 
 import androidx.lifecycle.MutableLiveData;
 
@@ -19,10 +29,13 @@ import org.torproject.onionmasq.errors.ProxyStoppedException;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.logging.LogObservable;
 
+import java.io.File;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+
+import IPtProxy.IPtProxy;
 
 public class OnionMasq {
 
@@ -35,6 +48,9 @@ public class OnionMasq {
     private final CircuitStore circuitStore;
 
     private volatile boolean isRunning;
+
+    private BridgeLineParser.IPtConfig selectedIPtConfig;
+    private final static Object BRIDGE_CONFIG_LOCK = new Object();
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -104,17 +120,70 @@ public class OnionMasq {
     }
 
     public static synchronized void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
-            getInstance().isRunning = true;
-            try {
-                OnionMasqJni.runProxy(
-                        fileDescriptor,
-                        // TODO: revert to cache dir, after arti has fixed handling of corrupted tor cache directory
-                        getInstance().appContext.getFilesDir().getAbsolutePath(),
-                        getInstance().appContext.getFilesDir().getAbsolutePath(),
-                        bridgeLines);
-            } finally {
-                getInstance().isRunning = false;
+        getInstance().isRunning = true;
+        try {
+            BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(bridgeLines);
+            startIPtProxy(config);
+            OnionMasqJni.runProxy(
+                    fileDescriptor,
+                    // TODO: revert to cache dir, after arti has fixed handling of corrupted tor cache directory
+                    getInstance().appContext.getFilesDir().getAbsolutePath(),
+                    getInstance().appContext.getFilesDir().getAbsolutePath(),
+                    config.getBridgeType(),
+                    config.getPtClientPort(),
+                    config.getBridgeLines()
+            );
+        } finally {
+            getInstance().isRunning = false;
+        }
+    }
+
+    private static void startIPtProxy(BridgeLineParser.IPtConfig iPtConfig) {
+        synchronized (BRIDGE_CONFIG_LOCK) {
+            if (iPtConfig == null || iPtConfig.getBridgeConfigs().isEmpty()) {
+                return;
             }
+            File ptDir = new File(getInstance().appContext.getCacheDir().getAbsolutePath(), "pt_state");
+            IPtProxy.setStateLocation(ptDir.getAbsolutePath());
+            long port = -1;
+            switch (iPtConfig.getBridgeType()) {
+                case OBFS4 -> port = IPtProxy.startLyrebird("DEBUG", true, false, null);
+                case SNOWFLAKE -> {
+                    port = IPtProxy.startSnowflake(iPtConfig.getOption(ICE),
+                            iPtConfig.getOption(URL),
+                            iPtConfig.getOption(FRONTS),
+                            iPtConfig.getOption(AMP_CACHE),
+                            iPtConfig.getOption(SQS_QUEUE_URL),
+                            iPtConfig.getOption(SQS_CREDS_STR),
+                            "snowflake.log",
+                            true,
+                            true,
+                            false,
+                            5);
+                }
+                default -> Log.e(TAG, "unknown bridge type");
+            }
+            iPtConfig.setPtClientPort(port);
+
+            getInstance().selectedIPtConfig = iPtConfig;
+        }
+    }
+
+    private static void stopIPtProxy() {
+        synchronized (BRIDGE_CONFIG_LOCK) {
+            BridgeLineParser.IPtConfig config = getInstance().selectedIPtConfig;
+            if (config == null) {
+                return;
+            }
+            if (SNOWFLAKE.equals(config.getBridgeType())) {
+                IPtProxy.stopSnowflake();
+            } else if (OBFS4.equals(config.getBridgeType())){
+                IPtProxy.stopLyrebird();
+            } else {
+                throw new IllegalStateException("Trying to stop invalid pluggable transport type.");
+            }
+            getInstance().selectedIPtConfig = null;
+        }
     }
 
     public static boolean isRunning() {
@@ -125,6 +194,7 @@ public class OnionMasq {
         OnionMasqJni.closeProxy();
         OnionMasqJni.resetCounters();
         getInstance().circuitStore.reset();
+        stopIPtProxy();
     }
 
     public static void refreshCircuits() throws ProxyStoppedException {
