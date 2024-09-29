@@ -191,7 +191,6 @@ public class OnionMasqJni {
     }
 
     static {
-        System.loadLibrary("onionmasq-pt-bindings");
         System.loadLibrary("onionmasq_mobile");
     }
 }

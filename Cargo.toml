@@ -3,7 +3,6 @@
 resolver = "2"
 members = [
     "crates/onionmasq-device-testing",
-    "crates/onionmasq-pt-wrapper",
     "crates/simple-proc-net",
     "crates/onionmasq",
     "crates/onion-tunnel",
