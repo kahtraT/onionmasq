@@ -129,9 +129,9 @@ public class OnionMasq {
                     // TODO: revert to cache dir, after arti has fixed handling of corrupted tor cache directory
                     getInstance().appContext.getFilesDir().getAbsolutePath(),
                     getInstance().appContext.getFilesDir().getAbsolutePath(),
-                    config.getBridgeType(),
-                    config.getPtClientPort(),
-                    config.getBridgeLines()
+                    config == null ? null : config.getBridgeType(),
+                    config == null ? 0 : config.getPtClientPort(),
+                    config == null ? null : config.getBridgeLines()
             );
         } finally {
             getInstance().isRunning = false;
