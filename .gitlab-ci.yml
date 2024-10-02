@@ -1,7 +1,6 @@
 stages:
   - build_image
   - build_rust
-  - cross_compile_rust
   - build_android
   - deploy
 
