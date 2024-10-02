@@ -2,6 +2,7 @@ stages:
   - build_image
   - build_rust
   - build_android
+  - test_rust
   - deploy
 
 cache:
@@ -37,7 +38,6 @@ rust-latest:
     - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
     - cargo build -p onionmasq --verbose
-    - cargo test -p onionmasq onion-tunnel --verbose
     - rustup component add rustfmt
     - cargo fmt -- --check
   after_script:
@@ -115,6 +115,16 @@ android-build-release-aar:
     expire_in: 12h
     paths:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
+
+rust-latest:
+  stage: test_rust
+  image: rust:latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+  script:
+    - cargo test -p onionmasq -p onion-tunnel --verbose
+  after_script:
+    - cargo clean
 
 # deploy onionmasq
 deploy-onionmasq:
