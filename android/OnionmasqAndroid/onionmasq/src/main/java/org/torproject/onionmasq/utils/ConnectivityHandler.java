@@ -16,7 +16,6 @@ import org.torproject.onionmasq.logging.LogObservable;
 public class ConnectivityHandler {
 
     ConnectivityManager connectivityManager;
-    Context context;
 
     private final NetworkCallback networkCallback = new NetworkCallback() {
         @Override

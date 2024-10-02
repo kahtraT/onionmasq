@@ -112,7 +112,11 @@ public class OnionMasq {
     }
 
     public static void unbindVPNService() {
-        getInstance().appContext.unbindService(getInstance().connection);
+        try {
+            getInstance().appContext.unbindService(getInstance().connection);
+        } catch (IllegalArgumentException e) {
+            e.printStackTrace();
+        }
     }
 
     public static synchronized void start(int fileDescriptor) throws OnionmasqException {
