@@ -4,3 +4,5 @@
 *.DS_Store
 .idea/
 onionmasq_apple.h
+/coverage_meta
+/coverage
