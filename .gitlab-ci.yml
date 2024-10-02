@@ -116,15 +116,30 @@ android-build-release-aar:
     paths:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
 
-rust-latest:
+rust-latest-test:
   stage: test_rust
   image: rust:latest
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
   script:
-    - cargo test -p onionmasq -p onion-tunnel --verbose
+    - cargo test -p onionmasq -p onion-tunnel --verbose --all-features
   after_script:
     - cargo clean
+
+rust-coverage-aggregated:
+  stage: test_rust
+  image: rust:latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+  script:
+    - apt update && apt upgrade -y
+    - apt install -y python3 python3-bs4
+    - rustup component add llvm-tools
+    - cargo install grcov
+    - ./maint/with_coverage cargo test -p onionmasq -p onion-tunnel --all-features
+  artifacts:
+    paths:
+      - coverage
 
 # deploy onionmasq
 deploy-onionmasq:
