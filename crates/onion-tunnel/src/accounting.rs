@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static BANDWIDTH_COUNTER: BandwidthCounter = BandwidthCounter::new();
 
 /// A singleton `struct` that tracks bytes sent and received by Arti over the network.
+#[derive(Debug)]
 pub struct BandwidthCounter {
     bytes_rx: AtomicU64,
     bytes_tx: AtomicU64,
@@ -55,5 +56,41 @@ impl BandwidthCounter {
 impl Default for BandwidthCounter {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl PartialEq for BandwidthCounter {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes_rx() == other.bytes_rx() && self.bytes_tx() == other.bytes_tx()
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_bandwidth_counter() {
+        assert_eq!(
+            BANDWIDTH_COUNTER,
+            BandwidthCounter {
+                bytes_rx: AtomicU64::new(0),
+                bytes_tx: AtomicU64::new(0)
+            }
+        );
+        assert_eq!(BANDWIDTH_COUNTER, BandwidthCounter::new());
+        assert_eq!(BandwidthCounter::global(), &BANDWIDTH_COUNTER);
+        assert_eq!(BandwidthCounter::new(), BandwidthCounter::default());
+
+        // Just for testing `PartialEq`'s `ne()`, otherwise redundant.
+        assert!(!(BandwidthCounter::new() != BandwidthCounter::default()));
+
+        BANDWIDTH_COUNTER.on_rx(42);
+        BANDWIDTH_COUNTER.on_tx(142);
+        assert_eq!(BANDWIDTH_COUNTER.bytes_rx(), 42);
+        assert_eq!(BANDWIDTH_COUNTER.bytes_tx(), 142);
+
+        BANDWIDTH_COUNTER.reset();
+        assert_eq!(BANDWIDTH_COUNTER, BandwidthCounter::new());
     }
 }
