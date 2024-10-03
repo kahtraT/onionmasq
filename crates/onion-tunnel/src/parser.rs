@@ -274,3 +274,262 @@ impl Parser {
         None
     }
 }
+
+#[cfg(test)]
+mod test {
+    use smoltcp::wire::{Ipv4Address, Ipv6Address, TcpSeqNumber};
+
+    use super::*;
+
+    const IP4_HEADER_LEN: usize = 20;
+    const IP6_HEADER_LEN: usize = 40;
+    const TCP_HEADER_LEN: usize = 20;
+
+    const TCP_SRC_PORT: u16 = 42;
+    const TCP_DST_PORT: u16 = 4242;
+
+    // Those values have no deeper meaning.
+    const TCP_INITIAL_SEQ: i32 = 32434;
+    const TCP_INITIAL_ACK: i32 = 64641;
+
+    const IP4_SRC_ADDR: Ipv4Address = Ipv4Address([192, 168, 0, 1]);
+    const IP4_DST_ADDR: Ipv4Address = Ipv4Address([192, 168, 0, 2]);
+
+    const IP6_SRC_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
+    const IP6_DST_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
+
+    /// Creates a TCP packet without filling the checksums.
+    fn tcp(data: &[u8], syn: bool, ack: bool) -> Vec<u8> {
+        let mut tcp_raw = vec![0x0; TCP_HEADER_LEN + data.len()];
+        let mut tcp = TcpPacket::new_unchecked(&mut tcp_raw);
+
+        tcp.set_src_port(TCP_SRC_PORT);
+        tcp.set_dst_port(TCP_DST_PORT);
+        tcp.set_seq_number(TcpSeqNumber(TCP_INITIAL_SEQ));
+        tcp.set_ack_number(TcpSeqNumber(TCP_INITIAL_ACK));
+        tcp.set_header_len(TCP_HEADER_LEN as u8);
+        tcp.clear_flags();
+        tcp.set_syn(syn);
+        tcp.set_ack(ack);
+        tcp.set_window_len(128);
+        tcp.set_urgent_at(0);
+        tcp.payload_mut().copy_from_slice(data);
+
+        tcp_raw
+    }
+
+    // Creates a TCP packet and encapsulates it into an IPv4 packet.
+    fn ip4_tcp(mut tcp_raw: Vec<u8>) -> Vec<u8> {
+        let mut ip4_raw = vec![0x0; IP4_HEADER_LEN + tcp_raw.len()];
+        let mut ip4 = Ipv4Packet::new_unchecked(&mut ip4_raw);
+
+        ip4.set_version(4);
+        ip4.set_header_len(IP4_HEADER_LEN as u8);
+        ip4.set_dscp(0);
+        ip4.set_ecn(0);
+        ip4.set_total_len((IP4_HEADER_LEN + tcp_raw.len()) as u16);
+        ip4.set_ident(0);
+        ip4.clear_flags();
+        ip4.set_frag_offset(0);
+        ip4.set_dont_frag(true);
+        ip4.set_more_frags(true);
+        ip4.set_hop_limit(0);
+        ip4.set_next_header(IpProtocol::Tcp);
+        ip4.set_src_addr(IP4_SRC_ADDR);
+        ip4.set_dst_addr(IP4_DST_ADDR);
+
+        let mut tcp = TcpPacket::new_unchecked(&mut tcp_raw);
+
+        // Fill the checksums here, because they need to be aware of src and dst.
+        tcp.fill_checksum(
+            &IpAddress::Ipv4(ip4.src_addr()),
+            &IpAddress::Ipv4(ip4.dst_addr()),
+        );
+
+        ip4.payload_mut().copy_from_slice(&tcp_raw);
+        ip4.fill_checksum();
+
+        ip4_raw
+    }
+
+    /// Creates a TCP packet and encapsulates it into an IPv6 packet.
+    fn ip6_tcp(mut tcp_raw: Vec<u8>) -> Vec<u8> {
+        let mut ip6_raw = vec![0x0; IP6_HEADER_LEN + tcp_raw.len()];
+        let mut ip6 = Ipv6Packet::new_unchecked(&mut ip6_raw);
+
+        ip6.set_version(6);
+        ip6.set_traffic_class(0);
+        ip6.set_flow_label(0);
+        ip6.set_payload_len(tcp_raw.len() as u16);
+        ip6.set_next_header(IpProtocol::Tcp);
+        ip6.set_hop_limit(0);
+        ip6.set_src_addr(IP6_SRC_ADDR);
+        ip6.set_dst_addr(IP6_DST_ADDR);
+
+        let mut tcp = TcpPacket::new_unchecked(&mut tcp_raw);
+
+        // Fill the checksums here, because they need to be aware of src and dst.
+        tcp.fill_checksum(
+            &IpAddress::Ipv6(ip6.src_addr()),
+            &IpAddress::Ipv6(ip6.dst_addr()),
+        );
+        ip6.payload_mut().copy_from_slice(&tcp_raw);
+
+        ip6_raw
+    }
+
+    /// Generates an IPv6 packet with a hop-by-header followed by a TCP segment.
+    fn ip6_hop_by_hop(mut hop_by_hop: Vec<u8>) -> Vec<u8> {
+        // Unlike in other code snippets, we concat later (i.e. no big raw array)
+        let mut ip6_raw = vec![0x0; IP6_HEADER_LEN];
+        let mut ip6 = Ipv6Packet::new_unchecked(&mut ip6_raw);
+
+        // Begin by creating an ordinary IPv6 packet header.
+        ip6.set_version(6);
+        ip6.set_traffic_class(0);
+        ip6.set_flow_label(0);
+        ip6.set_payload_len((hop_by_hop.len() + TCP_HEADER_LEN + 3) as u16);
+        ip6.set_next_header(IpProtocol::HopByHop);
+        ip6.set_hop_limit(0);
+        ip6.set_src_addr(IP6_SRC_ADDR);
+        ip6.set_dst_addr(IP6_DST_ADDR);
+
+        // Now create the TCP packet.
+        let mut tcp_raw = tcp("foo".as_bytes(), true, false);
+        let mut tcp = TcpPacket::new_unchecked(&mut tcp_raw);
+        tcp.fill_checksum(
+            &IpAddress::Ipv6(ip6.src_addr()),
+            &IpAddress::Ipv6(ip6.dst_addr()),
+        );
+
+        // Now concat everything together.
+        let mut raw = Vec::new();
+        raw.append(&mut ip6_raw);
+        raw.append(&mut hop_by_hop);
+        raw.append(&mut tcp_raw);
+
+        raw
+    }
+
+    /// Tests the creation of a TCP/IPv4 socket.
+    #[test]
+    fn test_tcp_socket_create_ip4() {
+        // Ordinary IPv4 TCP handshake creation if and only if (SYN true, ACK false).
+        let packet = ip4_tcp(tcp("foo".as_bytes(), true, false));
+        match Parser::parse(&packet).unwrap() {
+            ParseResult::NewTcpSocket {
+                source,
+                dest,
+                #[allow(unused)]
+                socket,
+            } => {
+                assert_eq!(
+                    source,
+                    IpEndpoint::new(IpAddress::Ipv4(IP4_SRC_ADDR), TCP_SRC_PORT)
+                );
+                assert_eq!(
+                    dest,
+                    IpEndpoint::new(IpAddress::Ipv4(IP4_DST_ADDR), TCP_DST_PORT)
+                );
+                // We do not validate `socket`, we are not testing smoltcp.
+            }
+            _ => panic!("received no NewTcpSocket"),
+        }
+    }
+
+    /// Tests the creation of a TCP/IPv6 socket.
+    #[test]
+    fn test_tcp_socket_create_ip6() {
+        // Ordinary IPv6 TCP handshake creation if and only if (SYN true, ACK false).
+        let packet = ip6_tcp(tcp("foo".as_bytes(), true, false));
+        match Parser::parse(&packet).unwrap() {
+            ParseResult::NewTcpSocket {
+                source,
+                dest,
+                #[allow(unused)]
+                socket,
+            } => {
+                assert_eq!(
+                    source,
+                    IpEndpoint::new(IpAddress::Ipv6(IP6_SRC_ADDR), TCP_SRC_PORT)
+                );
+                assert_eq!(
+                    dest,
+                    IpEndpoint::new(IpAddress::Ipv6(IP6_DST_ADDR), TCP_DST_PORT)
+                );
+                // We do not validate `socket`, we are not testing smoltcp.
+            }
+            _ => panic!("received no NewTcpSocket"),
+        }
+
+        // Some illegal handshake creations if and only if (SYN true, ACK false).
+        assert!(Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), true, true))).is_none());
+        assert!(Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), false, true))).is_none());
+        assert!(Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), false, false))).is_none());
+    }
+
+    /// Tests the handling of an illegal IPv4 packet.
+    #[test]
+    fn test_ip4_illegal() {
+        let mut raw = vec![0x0; 1];
+        let mut ip4 = Ipv4Packet::new_unchecked(&mut raw);
+        ip4.set_version(4);
+        assert!(Parser::parse(&raw).is_none());
+    }
+
+    /// Tests the handling of an illegal IPv6 packet.
+    #[test]
+    fn test_ip6_illegal() {
+        let mut raw = vec![0x0; 1];
+        let mut ip6 = Ipv6Packet::new_unchecked(&mut raw);
+        ip6.set_version(6);
+        assert!(Parser::parse(&raw).is_none());
+    }
+
+    /// Tests an illegal TCP packet.
+    #[test]
+    fn test_tcp_illegal() {
+        // First create a legal TCP packet.
+        // We use IPv6 because then its just one checksum.
+        let mut packet = ip6_tcp(tcp(&[], true, false));
+
+        // Now screw up the checksum.
+        for i in IP6_HEADER_LEN..packet.len() {
+            packet[i] = 0;
+        }
+
+        assert!(Parser::parse(&packet).is_none());
+    }
+
+    /// Tests the handling of an unknown IP version protocol packet.
+    #[test]
+    fn test_ip_unknown() {
+        // Send a complete garbage package.
+        let garbage = vec![0x0_u8; 1024];
+        assert!(Parser::parse(&garbage).is_none());
+    }
+
+    /// Tests the handling of an IPv6 packet that contains the hop-by-hop extension.
+    #[test]
+    fn test_ip6_hop_by_hop() {
+        assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0, 0, 0, 0, 0, 0])).is_some());
+    }
+
+    /// Test an IPv6 extension packet that is too small in its size.
+    #[test]
+    fn test_ip6_ext_too_small() {
+        assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0, 0, 0, 0, 0])).is_none());
+        assert!(Parser::parse(&ip6_hop_by_hop(vec![6])).is_none());
+        assert!(Parser::parse(&ip6_hop_by_hop(vec![])).is_none());
+    }
+
+    /// Test an IPv6 hop-by-hop packet that is invalid.
+    #[test]
+    fn test_ip6_hop_by_hop_invalid() {
+        // Totally empty.
+        assert!(Parser::parse(&ip6_hop_by_hop(vec![0, 0, 0, 0, 0, 0, 0, 0])).is_none());
+
+        // Invalid option.
+        assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0xFF, 0, 0, 0, 0, 0])).is_none());
+    }
+}
