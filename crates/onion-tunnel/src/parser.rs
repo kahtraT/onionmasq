@@ -11,10 +11,12 @@ use smoltcp::{
 };
 #[cfg(feature = "udp-tunnel")]
 use std::net::SocketAddr;
+use thiserror::Error;
 use tracing::{debug, trace, warn};
 
 use crate::device::Packet;
 
+#[derive(Debug)]
 pub enum ParseResult {
     NewTcpSocket {
         source: IpEndpoint,
@@ -25,17 +27,42 @@ pub enum ParseResult {
     UdpData(crate::udp_tunnel::UdpData),
 }
 
+#[derive(Debug, Error, PartialEq)]
+pub enum ParseError {
+    #[error("invalid TCP handshake supplied")]
+    InvalidTCPHandshake,
+    #[error("invalid TCP packet supplied")]
+    InvalidTCP,
+    #[cfg(feature = "udp-tunnel")]
+    #[error("invalid UDP packet supplied")]
+    InvalidUDP,
+    #[error("invalid IPv4 packet supplied")]
+    InvalidIP4,
+    #[error("invalid IPv6 packet supplied")]
+    InvalidIP6,
+    #[error("invalid IPv6 extension header")]
+    InvalidIP6ExtHeader,
+    #[error("invalid IPv6 hop by hop")]
+    InvalidIP6HopByHop,
+    #[error("unknown IPv6 hop by hop option")]
+    UnknownIP6HopByHop,
+    #[error("unknown IP version")]
+    UnknownIP,
+    #[error("unknown OSI layer 3 packet")]
+    UnknownPacket,
+}
+
 pub struct Parser {}
 
 impl Parser {
-    fn maybe_make_tcp_socket(packet: &TcpPacket<&[u8]>) -> Option<TcpSocket<'static>> {
+    fn maybe_make_tcp_socket(packet: &TcpPacket<&[u8]>) -> Result<TcpSocket<'static>, ParseError> {
         if packet.syn() && !packet.ack() {
-            Some(TcpSocket::new(
+            Ok(TcpSocket::new(
                 TcpSocketBuffer::new(vec![0; 4096]),
                 TcpSocketBuffer::new(vec![0; 4096]),
             ))
         } else {
-            None
+            Err(ParseError::InvalidTCPHandshake)
         }
     }
 
@@ -43,7 +70,7 @@ impl Parser {
         src_addr: IpAddress,
         dst_addr: IpAddress,
         payload: &[u8],
-    ) -> Option<ParseResult> {
+    ) -> Result<ParseResult, ParseError> {
         match TcpPacket::new_checked(payload) {
             Ok(tcp_packet) => {
                 #[cfg(feature = "very-verbose")]
@@ -60,44 +87,43 @@ impl Parser {
                     if tcp_packet.psh() { " psh" } else { "" },
                     if tcp_packet.urg() { " urg" } else { "" },
                 );
-                if let Some(mut socket) = Self::maybe_make_tcp_socket(&tcp_packet) {
-                    let src_port = tcp_packet.src_port();
-                    let dst_port = tcp_packet.dst_port();
+                let mut socket = Self::maybe_make_tcp_socket(&tcp_packet)?;
+                let src_port = tcp_packet.src_port();
+                let dst_port = tcp_packet.dst_port();
 
-                    trace!(
-                        "New incoming TCP connection: {}:{} -> {}:{}",
-                        src_addr,
-                        src_port,
-                        dst_addr,
-                        dst_port
-                    );
+                trace!(
+                    "New incoming TCP connection: {}:{} -> {}:{}",
+                    src_addr,
+                    src_port,
+                    dst_addr,
+                    dst_port
+                );
 
-                    assert!(!socket.is_open());
-                    assert!(!socket.is_active());
+                assert!(!socket.is_open());
+                assert!(!socket.is_active());
 
-                    if let Err(e) = socket.listen((dst_addr, dst_port)) {
-                        // This is either because it's unaddressable or already open. Either way,
-                        // it's not a serious problem.
-                        warn!("Failed to create listening socket: {e:?}");
-                    }
-                    return Some(ParseResult::NewTcpSocket {
-                        source: IpEndpoint {
-                            addr: src_addr,
-                            port: src_port,
-                        },
-                        dest: IpEndpoint {
-                            addr: dst_addr,
-                            port: dst_port,
-                        },
-                        socket,
-                    });
+                if let Err(e) = socket.listen((dst_addr, dst_port)) {
+                    // This is either because it's unaddressable or already open. Either way,
+                    // it's not a serious problem.
+                    warn!("Failed to create listening socket: {e:?}");
                 }
+                return Ok(ParseResult::NewTcpSocket {
+                    source: IpEndpoint {
+                        addr: src_addr,
+                        port: src_port,
+                    },
+                    dest: IpEndpoint {
+                        addr: dst_addr,
+                        port: dst_port,
+                    },
+                    socket,
+                });
             }
             Err(err) => {
                 warn!("Unable to parse TCP packet: {}", err);
             }
         }
-        None
+        Err(ParseError::InvalidTCP)
     }
 
     #[cfg(feature = "udp-tunnel")]
@@ -105,7 +131,7 @@ impl Parser {
         src_addr: IpAddress,
         dst_addr: IpAddress,
         payload: &[u8],
-    ) -> Option<ParseResult> {
+    ) -> Result<ParseResult, ParseError> {
         match UdpPacket::new_checked(payload) {
             Ok(udp_packet) => {
                 #[cfg(feature = "very-verbose")]
@@ -145,7 +171,7 @@ impl Parser {
                     // which it will internally queue for some time. Without
                     // a reference counted input buffer, this is the point
                     // where we get stuck making a copy of the datagram.
-                    return Some(ParseResult::UdpData(crate::udp_tunnel::UdpData {
+                    return Ok(ParseResult::UdpData(crate::udp_tunnel::UdpData {
                         source,
                         dest,
                         data: udp_packet.payload().to_vec(),
@@ -156,10 +182,10 @@ impl Parser {
                 warn!("Unable to parse UDP packet: {}", err);
             }
         }
-        None
+        Err(ParseError::InvalidUDP)
     }
 
-    pub fn parse(packet: &Packet) -> Option<ParseResult> {
+    pub fn parse(packet: &Packet) -> Result<ParseResult, ParseError> {
         let vers = packet[0] >> 4;
         let (src, dst, protocol, payload) = match vers {
             4 => {
@@ -167,7 +193,7 @@ impl Parser {
                     Ok(v) => v,
                     Err(e) => {
                         debug!("Failed to parse IPv4 packet: {}", e);
-                        return None;
+                        return Err(ParseError::InvalidIP4);
                     }
                 };
                 (
@@ -182,7 +208,7 @@ impl Parser {
                     Ok(v) => v,
                     Err(e) => {
                         debug!("Failed to parse IPv6 packet: {}", e);
-                        return None;
+                        return Err(ParseError::InvalidIP6);
                     }
                 };
 
@@ -202,14 +228,14 @@ impl Parser {
                         Ok(v) => v,
                         Err(e) => {
                             debug!("Failed to parse IPv6 extension header: {}", e);
-                            return None;
+                            return Err(ParseError::InvalidIP6ExtHeader);
                         }
                     };
                     let ext_repr = match Ipv6ExtHeaderRepr::parse(&ext_header) {
                         Ok(v) => v,
                         Err(e) => {
                             debug!("Failed to parse IPv6 extension header: {}", e);
-                            return None;
+                            return Err(ParseError::InvalidIP6ExtHeader);
                         }
                     };
 
@@ -217,7 +243,7 @@ impl Parser {
                         Ok(v) => v,
                         Err(e) => {
                             debug!("Failed to parse IPv6 hop-by-hop header: {}", e);
-                            return None;
+                            return Err(ParseError::InvalidIP6HopByHop);
                         }
                     };
 
@@ -225,7 +251,7 @@ impl Parser {
                         Ok(v) => v,
                         Err(e) => {
                             debug!("Failed to parse IPv6 hop-by-hop header: {}", e);
-                            return None;
+                            return Err(ParseError::InvalidIP6HopByHop);
                         }
                     };
 
@@ -237,13 +263,13 @@ impl Parser {
                                     Ipv6OptionFailureType::Skip => (),
                                     _ => {
                                         warn!("Encountered unknown hop-by-hop option, dropping packet!");
-                                        return None;
+                                        return Err(ParseError::UnknownIP6HopByHop);
                                     }
                                 }
                             }
                             _ => {
                                 warn!("Encountered unknown hop-by-hop option (2nd case), dropping packet!");
-                                return None;
+                                return Err(ParseError::UnknownIP6HopByHop);
                             }
                         }
                     }
@@ -261,7 +287,7 @@ impl Parser {
             }
             x => {
                 debug!("Unknown IP protocol version {}", x);
-                return None;
+                return Err(ParseError::UnknownIP);
             }
         };
         if let IpProtocol::Tcp = protocol {
@@ -271,7 +297,7 @@ impl Parser {
         if let IpProtocol::Udp = protocol {
             return Self::handle_udp_packet(src, dst, payload);
         }
-        None
+        Err(ParseError::UnknownPacket)
     }
 }
 
@@ -420,8 +446,7 @@ mod test {
             ParseResult::NewTcpSocket {
                 source,
                 dest,
-                #[allow(unused)]
-                socket,
+                socket: _,
             } => {
                 assert_eq!(
                     source,
@@ -433,7 +458,8 @@ mod test {
                 );
                 // We do not validate `socket`, we are not testing smoltcp.
             }
-            _ => panic!("received no NewTcpSocket"),
+            #[allow(unreachable_patterns)]
+            _ => unreachable!(),
         }
     }
 
@@ -446,8 +472,7 @@ mod test {
             ParseResult::NewTcpSocket {
                 source,
                 dest,
-                #[allow(unused)]
-                socket,
+                socket: _,
             } => {
                 assert_eq!(
                     source,
@@ -459,13 +484,23 @@ mod test {
                 );
                 // We do not validate `socket`, we are not testing smoltcp.
             }
-            _ => panic!("received no NewTcpSocket"),
+            #[allow(unreachable_patterns)]
+            _ => unreachable!(),
         }
 
         // Some illegal handshake creations if and only if (SYN true, ACK false).
-        assert!(Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), true, true))).is_none());
-        assert!(Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), false, true))).is_none());
-        assert!(Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), false, false))).is_none());
+        assert_eq!(
+            Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), true, true))).unwrap_err(),
+            ParseError::InvalidTCPHandshake
+        );
+        assert_eq!(
+            Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), false, true))).unwrap_err(),
+            ParseError::InvalidTCPHandshake
+        );
+        assert_eq!(
+            Parser::parse(&ip6_tcp(tcp("foo".as_bytes(), false, false))).unwrap_err(),
+            ParseError::InvalidTCPHandshake
+        );
     }
 
     /// Tests the handling of an illegal IPv4 packet.
@@ -474,7 +509,7 @@ mod test {
         let mut raw = vec![0x0; 1];
         let mut ip4 = Ipv4Packet::new_unchecked(&mut raw);
         ip4.set_version(4);
-        assert!(Parser::parse(&raw).is_none());
+        assert_eq!(Parser::parse(&raw).unwrap_err(), ParseError::InvalidIP4);
     }
 
     /// Tests the handling of an illegal IPv6 packet.
@@ -483,7 +518,7 @@ mod test {
         let mut raw = vec![0x0; 1];
         let mut ip6 = Ipv6Packet::new_unchecked(&mut raw);
         ip6.set_version(6);
-        assert!(Parser::parse(&raw).is_none());
+        assert_eq!(Parser::parse(&raw).unwrap_err(), ParseError::InvalidIP6);
     }
 
     /// Tests an illegal TCP packet.
@@ -498,7 +533,7 @@ mod test {
             packet[i] = 0;
         }
 
-        assert!(Parser::parse(&packet).is_none());
+        assert_eq!(Parser::parse(&packet).unwrap_err(), ParseError::InvalidTCP);
     }
 
     /// Tests the handling of an unknown IP version protocol packet.
@@ -506,30 +541,49 @@ mod test {
     fn test_ip_unknown() {
         // Send a complete garbage package.
         let garbage = vec![0x0_u8; 1024];
-        assert!(Parser::parse(&garbage).is_none());
+        assert_eq!(Parser::parse(&garbage).unwrap_err(), ParseError::UnknownIP);
     }
 
     /// Tests the handling of an IPv6 packet that contains the hop-by-hop extension.
     #[test]
     fn test_ip6_hop_by_hop() {
-        assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0, 0, 0, 0, 0, 0])).is_some());
+        Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0, 0, 0, 0, 0, 0])).unwrap();
     }
 
     /// Test an IPv6 extension packet that is too small in its size.
     #[test]
     fn test_ip6_ext_too_small() {
-        assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0, 0, 0, 0, 0])).is_none());
-        assert!(Parser::parse(&ip6_hop_by_hop(vec![6])).is_none());
-        assert!(Parser::parse(&ip6_hop_by_hop(vec![])).is_none());
+        let mut raw = vec![0x0; IP6_HEADER_LEN + 7];
+        let mut ip6 = Ipv6Packet::new_unchecked(&mut raw);
+        ip6.set_version(6);
+        ip6.set_traffic_class(0);
+        ip6.set_flow_label(0);
+        ip6.set_next_header(IpProtocol::HopByHop);
+        ip6.set_hop_limit(0);
+        ip6.set_src_addr(IP6_SRC_ADDR);
+        ip6.set_dst_addr(IP6_DST_ADDR);
+
+        ip6.set_payload_len(7);
+        ip6.payload_mut().copy_from_slice(&[6, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            Parser::parse(&raw).unwrap_err(),
+            ParseError::InvalidIP6ExtHeader
+        );
     }
 
     /// Test an IPv6 hop-by-hop packet that is invalid.
     #[test]
     fn test_ip6_hop_by_hop_invalid() {
-        // Totally empty.
-        assert!(Parser::parse(&ip6_hop_by_hop(vec![0, 0, 0, 0, 0, 0, 0, 0])).is_none());
+        // Totally empty (cannot determine the next packet).
+        assert_eq!(
+            Parser::parse(&ip6_hop_by_hop(vec![0, 0, 0, 0, 0, 0, 0, 0])).unwrap_err(),
+            ParseError::UnknownPacket
+        );
 
         // Invalid option.
-        assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0xFF, 0, 0, 0, 0, 0])).is_none());
+        assert_eq!(
+            Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0xFF, 0, 0, 0, 0, 0])).unwrap_err(),
+            ParseError::UnknownIP6HopByHop
+        );
     }
 }

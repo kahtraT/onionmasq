@@ -459,8 +459,12 @@ where
             self.device
                 .inner()
                 .inspect_packets(|packet| match Parser::parse(&packet) {
-                    None => Some(packet),
-                    Some(ParseResult::NewTcpSocket {
+                    Err(e) => {
+                        // TODO: Consider if passing an error packet is a good idea.
+                        error!("{e}");
+                        Some(packet)
+                    }
+                    Ok(ParseResult::NewTcpSocket {
                         source,
                         dest,
                         socket,
@@ -469,7 +473,7 @@ where
                         Some(packet)
                     }
                     #[cfg(feature = "udp-tunnel")]
-                    Some(ParseResult::UdpData(udp_data)) => {
+                    Ok(ParseResult::UdpData(udp_data)) => {
                         match self.udp_tunnel.try_send(
                             &udp_tunnel::UdpSendContext {
                                 arti: &self.arti,
