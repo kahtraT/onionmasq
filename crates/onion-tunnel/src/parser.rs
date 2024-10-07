@@ -249,7 +249,7 @@ impl Parser {
                     }
 
                     next_header = ext_repr.next_header;
-                    payload = &payload[ext_repr.header_len()..];
+                    payload = &payload[(ext_repr.header_len() + ext_repr.data.len())..];
                 }
 
                 (
