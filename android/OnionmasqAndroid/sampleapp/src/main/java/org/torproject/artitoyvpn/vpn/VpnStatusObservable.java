@@ -24,6 +24,9 @@ public class VpnStatusObservable {
     private final MutableLiveData<DataUsage> dataUsage;
 
     private final MutableLiveData<VpnStatusObservable.Status> statusLiveData;
+
+    private boolean hasInternetConnectivity;
+
     private static VpnStatusObservable instance;
 
     private VpnStatusObservable() {
@@ -46,6 +49,10 @@ public class VpnStatusObservable {
             instance.statusLiveData.postValue(status);
         }
         LogObservable.getInstance().addLog(status.toString());
+    }
+
+    public static void updateConnectivity(boolean hasInternetConnectivity) {
+        instance.hasInternetConnectivity = hasInternetConnectivity;
     }
 
     public static void updateDataUsage(long downstream, long upstream) {
@@ -78,5 +85,7 @@ public class VpnStatusObservable {
     public static LiveData<Status> getStatus() {
         return instance.statusLiveData;
     }
+
+    public static boolean hasInternetConnectivity() { return instance.hasInternetConnectivity; }
 
 }
