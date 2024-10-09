@@ -371,7 +371,7 @@ where
     /// The IPv6 address the DNS server listens on.
     ///
     /// Uses the fe80::/10 link-local block.
-    const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 53);
+    const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x53);
 
     pub fn new<D>(tunnel: &OnionTunnel<S, D>) -> TunnelResult<Self> {
         Ok(Self {
