@@ -61,20 +61,19 @@ computer. Run the `onionmasq` crate to give this a go:
     $ cargo run -p onionmasq
 
 On first run, this will complain of a missing TUN interface.
-Create this `onion0` interface using (remember to replace `ahf` with
-your own username):
+Create this `onion0` interface using:
 
-    $ sudo ip tuntap add name onion0 mode tun user ahf
+    $ sudo ip tuntap add name onion0 mode tun user $(whoami)
     $ sudo ip link set onion0 up
-    $ sudo ip addr add 169.264.42.1/24 dev onion0
+    $ sudo ip addr add 169.254.42.1/24 dev onion0
 
 To route traffic to a specific IP:
 
-    $ ip route add <IP>/32 via 169.264.42.2 dev onion0
+    $ ip route add <IP>/32 via 169.254.42.2 dev onion0
 
 To remove it:
 
-    $ ip route del <IP>/32 via 169.264.42.2 dev onion0
+    $ ip route del <IP>/32 via 169.254.42.2 dev onion0
 
 ### Additional notes for macOS Apple Silicon users
 
