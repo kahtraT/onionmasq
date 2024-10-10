@@ -1,4 +1,4 @@
-package org.torproject.onionmasq.utils;
+package org.torproject.onionmasq;
 
 import android.content.Context;
 import android.net.ConnectivityManager;
@@ -9,8 +9,8 @@ import android.net.NetworkRequest;
 
 import androidx.annotation.NonNull;
 
-import org.torproject.onionmasq.OnionMasqJni;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
+import org.torproject.onionmasq.events.ConnectivityEvent;
 import org.torproject.onionmasq.logging.LogObservable;
 
 public class ConnectivityHandler {
@@ -24,6 +24,7 @@ public class ConnectivityHandler {
             LogObservable.getInstance().addLog("Internet connectivity available.");
             try {
                 OnionMasqJni.setInternetConnectivity(true);
+                OnionMasq.handleEvent(new ConnectivityEvent(true));
             } catch (ProxyStoppedException e) {
                 e.printStackTrace();
             }
@@ -35,6 +36,7 @@ public class ConnectivityHandler {
             LogObservable.getInstance().addLog("Internet connectivity lost.");
             try {
                 OnionMasqJni.setInternetConnectivity(false);
+                OnionMasq.handleEvent(new ConnectivityEvent(false));
             } catch (ProxyStoppedException e) {
                 e.printStackTrace();
             }
@@ -56,6 +58,14 @@ public class ConnectivityHandler {
                 .addTransportType(NetworkCapabilities.TRANSPORT_BLUETOOTH)
                 .build();
         connectivityManager.requestNetwork(networkRequest, networkCallback);
+        Network currentNetwork = connectivityManager.getActiveNetwork();
+        if (currentNetwork != null) {
+            NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(currentNetwork);
+            boolean hasConnectivity = capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            OnionMasq.handleEvent(new ConnectivityEvent(hasConnectivity));
+        } else {
+            OnionMasq.handleEvent(new ConnectivityEvent(false));
+        }
     }
 
     public void unregister() {

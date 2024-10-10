@@ -31,6 +31,7 @@ import org.torproject.onionmasq.errors.CountryCodeException;
 import org.torproject.onionmasq.errors.OnionmasqException;
 import org.torproject.onionmasq.events.BootstrapEvent;
 import org.torproject.onionmasq.events.ClosedConnectionEvent;
+import org.torproject.onionmasq.events.ConnectivityEvent;
 import org.torproject.onionmasq.events.FailedConnectionEvent;
 import org.torproject.onionmasq.events.NewConnectionEvent;
 import org.torproject.onionmasq.events.NewDirectoryEvent;
@@ -38,7 +39,7 @@ import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.events.RelayDetails;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
-import org.torproject.onionmasq.utils.ConnectivityHandler;
+import org.torproject.onionmasq.ConnectivityHandler;
 import org.torproject.onionmasq.utils.OnionmasqThreadpoolExecutor;
 
 import java.lang.ref.WeakReference;
@@ -340,6 +341,11 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     for (Map.Entry<String, Long> entry : relaysByCountry) {
                         LogObservable.getInstance().addLog(contextRef.get().getString(R.string.relay_country_count, entry.getKey(), entry.getValue()));
                     }
+                }
+                else if (onionmasqEvent instanceof ConnectivityEvent event) {
+                    Log.d(TAG, "onionmasq event: Connectivity event: " + event.hasInternetConnectivity);
+                    VpnStatusObservable.updateConnectivity(event.hasInternetConnectivity);
+                    LogObservable.getInstance().addLog(contextRef.get().getString(R.string.connectivity_changed, event.hasInternetConnectivity));
                 }
             } catch (NullPointerException npe) {
                 npe.printStackTrace();
