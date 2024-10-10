@@ -24,11 +24,8 @@ ENV ANDROID_NDK="${ANDROID_NDK_HOME}"
 # Search paths
 ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/cmdline-tools/bin/:${PATH}"
 
-# Update and configure Debian
-RUN apt-get clean && \
-    apt-get -yq update && \
-    DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get -yq install tzdata && \
-    apt-get -yq upgrade
+# Update Debain repositories
+RUN apt-get -qy update
 
 # Workaround for a dpkg configuration failure (openjdk-17-jre-headless without manpage directory)
 RUN mkdir -p /usr/share/man/man1 && \
@@ -37,7 +34,7 @@ RUN mkdir -p /usr/share/man/man1 && \
 
 # Install remaining package dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -yq install \
-    apt-utils wget tar wget tar unzip curl git pkg-config \
+    apt-utils unzip curl git pkg-config \
     build-essential openjdk-17-jdk \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev
 
@@ -52,7 +49,7 @@ RUN rustup install "stable" \
 # Get Android ndk
 RUN install -d $ANDROID_HOME \
     && cd $ANDROID_HOME \
-    && wget -nv --output-document=ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELNAME}-linux.zip \
+    && curl -s --output ndk.zip https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELNAME}-linux.zip \
     && echo "${ANDROID_NDK_SHA256} ndk.zip" | sha256sum --strict -c - \
     && unzip -qq -d ndk ndk.zip \
     && rm -f ndk.zip \
@@ -60,7 +57,7 @@ RUN install -d $ANDROID_HOME \
     && cd ..
 
 # Get Android sdk
-RUN wget -nv --output-document=${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_TOOLS}_latest.zip \
+RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_TOOLS}_latest.zip \
     && cd $ANDROID_HOME \
     && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum --strict -c - \
     && unzip -qq -d cmdline-tools cmdline-tools.zip \
@@ -74,7 +71,7 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
 
 # Install Go
-RUN wget -nv https://go.dev/dl/go${GOLANG_VERSION}.linux-amd64.tar.gz \
+RUN curl -s --output go${GOLANG_VERSION}.linux-amd64.tar.gz https://dl.google.com/go/go${GOLANG_VERSION}.linux-amd64.tar.gz \
     && echo "${GOLANG_SHA256} go${GOLANG_VERSION}.linux-amd64.tar.gz" | sha256sum --strict -c - \
     && tar -C /usr/local -xzf go${GOLANG_VERSION}.linux-amd64.tar.gz \
     && rm -f go${GOLANG_VERSION}.linux-amd64.tar.gz
