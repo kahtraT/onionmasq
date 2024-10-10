@@ -93,16 +93,19 @@ impl IsolatedCookies {
         }
     }
 
+    /// Generate a random IPv4 address in the 10.0.0.0/8 subnet.
+    ///
+    /// Returns the IPv4 address or [`None`], if the address space is exhausteed.
     fn make_for_v4<S: TunnelScaffolding>(
         &mut self,
         #[allow(unused)] arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
         mut hostname: String,
-    ) -> Ipv4Address {
+    ) -> Option<Ipv4Address> {
         Self::canonicalize_hostname(&mut hostname);
 
         // Check if we've already generated one.
         if let Some(a) = self.map_v4.get_by_right(&hostname) {
-            return *a;
+            return Some(*a);
         }
 
         #[cfg(feature = "udp-tunnel")]
@@ -112,22 +115,34 @@ impl IsolatedCookies {
 
         // Make a random IPv4 address in the range 10.0.0.0/8.
         let mut ret = Ipv4Address([10, 0, 0, 0]);
-        rand::thread_rng().fill_bytes(&mut ret.0[1..]);
 
-        self.map_v4.insert(ret, hostname);
-        ret
+        // 16777214 = 2^24 - 2, the total amount of IPv4 addresses in 10.0.0.0/8.
+        if self.map_v4.len() == 16777214 {
+            return None;
+        }
+
+        loop {
+            rand::thread_rng().fill_bytes(&mut ret.0[1..]);
+            if !self.map_v4.contains_left(&ret) {
+                break;
+            }
+        }
+        assert!(!self.map_v4.contains_left(&ret));
+
+        let _ = self.map_v4.insert_no_overwrite(ret, hostname);
+        Some(ret)
     }
 
     fn make_for_v6<S: TunnelScaffolding>(
         &mut self,
         #[allow(unused)] arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
         mut hostname: String,
-    ) -> Ipv6Address {
+    ) -> Option<Ipv6Address> {
         Self::canonicalize_hostname(&mut hostname);
 
         // Check if we've already generated one.
         if let Some(a) = self.map_v6.get_by_right(&hostname) {
-            return *a;
+            return Some(*a);
         }
 
         #[cfg(feature = "udp-tunnel")]
@@ -140,11 +155,21 @@ impl IsolatedCookies {
         // be fine to use; it's just a convenient reserved block that's definitely not globally
         // routable.
 
-        let mut ret = Ipv6Address([0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        rand::thread_rng().fill_bytes(&mut ret.0[2..]);
+        // It is not necessary to check for an address space exhaustion,
+        // as other operating system limits are more likely to be hit,
+        // before self.map_v6.len() exceeds 2^118.
 
-        self.map_v6.insert(ret, hostname);
-        ret
+        let mut ret = Ipv6Address([0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        loop {
+            rand::thread_rng().fill_bytes(&mut ret.0[2..]);
+            if !self.map_v6.contains_left(&ret) {
+                break;
+            }
+        }
+        assert!(!self.map_v6.contains_left(&ret));
+
+        let _ = self.map_v6.insert_no_overwrite(ret, hostname);
+        Some(ret)
     }
 
     /// Resolve a hostname to ResolverResult, using a TorClient, without interacting with the cache
@@ -212,7 +237,7 @@ impl DnsCookies {
         arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
         isolation_key: Option<u64>,
         hostname: String,
-    ) -> Ipv4Address {
+    ) -> Option<Ipv4Address> {
         self.cookies
             .entry(isolation_key)
             .or_insert_with(IsolatedCookies::new)
@@ -224,7 +249,7 @@ impl DnsCookies {
         arti: Option<&TorClient<OnionTunnelArtiRuntime<S>>>,
         isolation_key: Option<u64>,
         hostname: String,
-    ) -> Ipv6Address {
+    ) -> Option<Ipv6Address> {
         self.cookies
             .entry(isolation_key)
             .or_insert_with(IsolatedCookies::new)
@@ -479,7 +504,12 @@ where
                 &QType::A => {
                     #[allow(clippy::expect_used)]
                     let mut cookies = self.cookies.lock().expect("cookie poisoned");
-                    let cookie = cookies.make_for_v4(Some(&self.arti), isolation_key, name);
+                    let cookie = match cookies.make_for_v4(Some(&self.arti), isolation_key, name) {
+                        Some(cookie) => cookie,
+                        // Return a `Refused` in case of an address exhaustion.
+                        None => return Some(Self::make_answer(query, RCode::Refused, vec![])),
+                    };
+
                     #[cfg(feature = "udp-tunnel")]
                     if let Some(isolation_key) = isolation_key {
                         let _ = self.udp_prebuild.try_send(UdpPrebuildRequest {
@@ -497,7 +527,11 @@ where
                 &QType::AAAA => {
                     #[allow(clippy::expect_used)]
                     let mut cookies = self.cookies.lock().expect("cookie poisoned");
-                    let cookie = cookies.make_for_v6(Some(&self.arti), isolation_key, name);
+                    let cookie = match cookies.make_for_v6(Some(&self.arti), isolation_key, name) {
+                        Some(cookie) => cookie,
+                        // Return a `Refused` in case of an address exhaustion.
+                        None => return Some(Self::make_answer(query, RCode::Refused, vec![])),
+                    };
                     #[cfg(feature = "udp-tunnel")]
                     if let Some(isolation_key) = isolation_key {
                         let _ = self.udp_prebuild.try_send(UdpPrebuildRequest {
@@ -601,6 +635,8 @@ mod test {
     use crate::dns::DnsCookies;
     use smoltcp::wire::{IpAddress, Ipv4Address};
 
+    use super::IsolatedCookies;
+
     #[test]
     fn dns_cookie_basics() {
         let mut cookies = DnsCookies::new();
@@ -608,8 +644,16 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4.clone()));
-        let v6 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6.clone()));
+        let v4 = IpAddress::Ipv4(
+            cookies
+                .make_for_v4::<()>(None, Some(0), hostname_4.clone())
+                .unwrap(),
+        );
+        let v6 = IpAddress::Ipv6(
+            cookies
+                .make_for_v6::<()>(None, Some(0), hostname_6.clone())
+                .unwrap(),
+        );
 
         assert_eq!(cookies.get(Some(0), &v4), Some(hostname_4));
         assert_eq!(cookies.get(Some(0), &v6), Some(hostname_6));
@@ -626,10 +670,26 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4.clone()));
-        let v6 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6.clone()));
-        let same_v4 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4));
-        let same_v6 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6));
+        let v4 = IpAddress::Ipv4(
+            cookies
+                .make_for_v4::<()>(None, Some(0), hostname_4.clone())
+                .unwrap(),
+        );
+        let v6 = IpAddress::Ipv6(
+            cookies
+                .make_for_v6::<()>(None, Some(0), hostname_6.clone())
+                .unwrap(),
+        );
+        let same_v4 = IpAddress::Ipv4(
+            cookies
+                .make_for_v4::<()>(None, Some(0), hostname_4)
+                .unwrap(),
+        );
+        let same_v6 = IpAddress::Ipv6(
+            cookies
+                .make_for_v6::<()>(None, Some(0), hostname_6)
+                .unwrap(),
+        );
         assert_eq!(v4, same_v4);
         assert_eq!(v6, same_v6);
     }
@@ -641,8 +701,16 @@ mod test {
         let hostname_4: String = "test.hostname".into();
         let hostname_6: String = "lol.arpa".into();
 
-        let v4_0 = IpAddress::Ipv4(cookies.make_for_v4::<()>(None, Some(0), hostname_4.clone()));
-        let v6_0 = IpAddress::Ipv6(cookies.make_for_v6::<()>(None, Some(0), hostname_6.clone()));
+        let v4_0 = IpAddress::Ipv4(
+            cookies
+                .make_for_v4::<()>(None, Some(0), hostname_4.clone())
+                .unwrap(),
+        );
+        let v6_0 = IpAddress::Ipv6(
+            cookies
+                .make_for_v6::<()>(None, Some(0), hostname_6.clone())
+                .unwrap(),
+        );
 
         assert_eq!(cookies.get(Some(0), &v4_0), Some(hostname_4));
         assert_eq!(cookies.get(Some(1), &v4_0), None);
@@ -655,11 +723,11 @@ mod test {
         let mut cookies = DnsCookies::new();
         let addresses = (0..64)
             .map(|x| {
-                IpAddress::Ipv4(cookies.make_for_v4::<()>(
-                    None,
-                    Some(0),
-                    format!("random-hostname{x}.arpa"),
-                ))
+                IpAddress::Ipv4(
+                    cookies
+                        .make_for_v4::<()>(None, Some(0), format!("random-hostname{x}.arpa"))
+                        .unwrap(),
+                )
             })
             .collect::<Vec<_>>();
 
@@ -678,11 +746,11 @@ mod test {
         let mut cookies = DnsCookies::new();
         let addresses = (0..64)
             .map(|x| {
-                IpAddress::Ipv6(cookies.make_for_v6::<()>(
-                    None,
-                    Some(0),
-                    format!("random-hostname{x}.arpa"),
-                ))
+                IpAddress::Ipv6(
+                    cookies
+                        .make_for_v6::<()>(None, Some(0), format!("random-hostname{x}.arpa"))
+                        .unwrap(),
+                )
             })
             .collect::<Vec<_>>();
 
@@ -694,5 +762,27 @@ mod test {
                 }
             }
         }
+    }
+
+    #[test]
+    fn ipv4_address_full() {
+        let mut cookies = IsolatedCookies::new();
+        // Those magic numbers are 10.0.0.1 to 10.255.255.255.
+        // This is slow.
+        for ip in 167772161..184549375u32 {
+            let a = ((ip >> 24) & 0xFF) as u8;
+            let b = ((ip >> 16) & 0xFF) as u8;
+            let c = ((ip >> 8) & 0xFF) as u8;
+            let d = (ip & 0xFF) as u8;
+
+            let addr = Ipv4Address([a, b, c, d]);
+
+            // We have to insert manually, because using the random make_for_v4
+            // could take an eternity.
+            cookies.map_v4.insert(addr, format!("{ip}.arpa"));
+        }
+
+        // Get a failure.
+        assert_eq!(cookies.make_for_v4::<()>(None, "foo.arpa".into()), None);
     }
 }
