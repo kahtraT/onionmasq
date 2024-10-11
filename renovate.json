@@ -1,6 +1,7 @@
 {
     "labels": ["renovate"],
     "ignorePaths": ["android/**"],
+    "reviewers": ["cve"],
     "packageRules": [
         {
         "labels": ["docker-autoupdate"],
