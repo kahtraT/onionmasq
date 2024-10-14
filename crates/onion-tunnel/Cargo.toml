@@ -20,6 +20,7 @@ smoltcp = { git = "https://gitlab.torproject.org/tpo/core/smoltcp", default-feat
 tokio = { version = "1.37.0", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
 arti-client = { git = "https://gitlab.torproject.org/tpo/core/arti", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr"] }
+tor-config = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-rtcompat = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-linkspec = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-netdir = { git = "https://gitlab.torproject.org/tpo/core/arti" }
@@ -27,6 +28,7 @@ tor-dirmgr = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-proto = { git = "https://gitlab.torproject.org/tpo/core/arti", features = ["experimental-api"] }
 tor-llcrypto = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tor-geoip = { git = "https://gitlab.torproject.org/tpo/core/arti" }
+fs-mistrust = { git = "https://gitlab.torproject.org/tpo/core/arti" }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
 rand = "0.8"

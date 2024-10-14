@@ -7,6 +7,8 @@ pub use arti_client::HasKind;
 use std::io;
 use std::path::PathBuf;
 use thiserror::Error;
+use tor_config::load::ConfigResolveError;
+use tor_config::ConfigError;
 
 #[derive(Error, Debug)]
 #[non_exhaustive]
@@ -29,8 +31,12 @@ pub enum TunnelError {
     TunIo(#[source] io::Error),
     #[error("Bad bridge line: {0}")]
     BadBridgeLine(#[source] BridgeParseError),
+    #[error("Failed to parse Arti configuration: {0}")]
+    ArtiConfig(#[source] ConfigError),
+    #[error("Failed to resolve Arti configuration: {0}")]
+    ArtiConfigResolve(#[source] ConfigResolveError),
     #[error("Failed to build Arti configuration: {0}")]
-    ArtiConfig(#[source] ConfigBuildError),
+    ArtiConfigBuild(#[source] ConfigBuildError),
     #[error("Failed to get isolation from scaffolding: {0}")]
     ScaffoldingIsolation(#[source] io::Error),
     #[error("Failed to connect to Tor network: {0}")]

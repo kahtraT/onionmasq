@@ -4,7 +4,9 @@ use crate::errors::{TunnelError, TunnelResult};
 use crate::TunnelScaffolding;
 #[cfg(feature = "pluggable-transports")]
 use arti_client::config::pt::TransportConfigBuilder;
-use arti_client::config::{BoolOrAuto, BridgeConfigBuilder, CfgPath, TorClientConfigBuilder};
+use arti_client::config::{
+    BoolOrAuto, BridgeConfigBuilder, CfgPath, ConfigurationSource, TorClientConfigBuilder,
+};
 use arti_client::TorClientConfig;
 #[cfg(feature = "udp-tunnel")]
 use std::hash::{Hash, Hasher};
@@ -13,6 +15,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
+use tor_config::ConfigurationSources;
 #[cfg(feature = "pluggable-transports")]
 use tor_linkspec::PtTransportName;
 #[cfg(feature = "pluggable-transports")]
@@ -46,6 +49,11 @@ pub use turn_tcp_client::auth::TurnAuth;
 #[derive(Clone, Debug, PartialEq, Default)]
 #[non_exhaustive]
 pub struct TunnelConfig {
+    /// Path to a custom arti configuration TOML.
+    ///
+    /// Having this option set, other arti configuration options,
+    /// such as [`state_dir`] are fully ignored.
+    pub arti_cfg_path: Option<PathBuf>,
     /// Where to store Arti's persistent state.
     pub state_dir: Option<PathBuf>,
     /// Where to store Arti's cache.
@@ -73,6 +81,23 @@ impl TunnelConfig {
         &self,
         _scaffolding: Arc<impl TunnelScaffolding>,
     ) -> TunnelResult<TorClientConfig> {
+        // If an `arti_cfg_path` is set, just use it and ignore everything else.
+        if self.arti_cfg_path.is_some() {
+            #[allow(clippy::unwrap_used)]
+            let arti_cfg_path = self.arti_cfg_path.clone().unwrap();
+            let mut sources = ConfigurationSources::new_empty();
+            sources.push_source(
+                ConfigurationSource::from_path(arti_cfg_path),
+                tor_config::sources::MustRead::MustRead,
+            );
+
+            let cfg = sources.load().map_err(TunnelError::ArtiConfig)?;
+            let tcc = tor_config::resolve::<TorClientConfig>(cfg)
+                .map_err(TunnelError::ArtiConfigResolve)?;
+
+            return Ok(tcc);
+        }
+
         let mut builder = TorClientConfigBuilder::default();
 
         if let Some(ref state_dir) = self.state_dir {
@@ -120,7 +145,7 @@ impl TunnelConfig {
             }
         }
 
-        builder.build().map_err(TunnelError::ArtiConfig)
+        builder.build().map_err(TunnelError::ArtiConfigBuild)
     }
 }
 
