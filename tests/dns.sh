@@ -2,14 +2,8 @@
 
 set -euo pipefail
 
-binary="target/debug/onionmasq"
 dns4="169.254.42.53"
 dns6="fe80::53%onion0"
-
-echo -n "starting $binary ... "
-./$binary -a $CHUTNEY_PATH/net/nodes/arti.toml > /dev/null 2> /dev/null &
-pid=$!
-echo "ok (pid: $pid)"
 
 hosts=()
 ip4s=()
@@ -38,7 +32,6 @@ for i in "${!hosts[@]}"; do
 
 	if [[ "$ip4" != "${ip4s[$i]}" || "$ip6" != "${ip6s[$i]}" ]]; then
 		echo "error: IP address changed over time"
-		kill $pid
 		exit 1
 	fi
 
@@ -47,7 +40,6 @@ for i in "${!hosts[@]}"; do
 	ip6=$(dig +short @$dns6 AAAA "$host")
 	if [[ "$ip4" != "${ip4s[$i]}" || "$ip6" != "${ip6s[$i]}" ]]; then
 		echo "error: IPv6 resolver yields different result"
-		kill $pid
 		exit 1
 	fi
 done
@@ -61,19 +53,9 @@ for rtype in "${unsupported[@]}"; do
 	res=$(dig @$dns4 "$rtype" "$host" | grep -c "status: NOTIMP")
 	if [[ "$res" != "1" ]]; then
 		echo "error: missing NOTIMP while requesting $rtype"
-		kill $pid
 		exit 1
 	fi
 done
-echo "ok"
-
-# Finally stop and clean everything nicely up.
-echo -n "terminating pid $pid ... "
-kill $pid
-if [ ! $? ]; then
-	echo "error, could not terminate $pid"
-	exit 1
-fi
 echo "ok"
 
 echo "dns integration test was successful"
