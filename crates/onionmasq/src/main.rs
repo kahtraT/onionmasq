@@ -1,7 +1,7 @@
 use anyhow::Context;
 use clap::{Arg, Command};
 use log::{info, trace, warn};
-use onion_tunnel::config::{TurnAuth, TurnConfig};
+use onion_tunnel::config::{TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{
     ConnectionDetails, FailedConnectionDetails, UdpTunnelChoice, UdpTunnelContext,
 };
@@ -14,6 +14,7 @@ use std::mem::size_of;
 use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::os::fd::RawFd;
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 use tokio::net::TcpSocket;
@@ -163,6 +164,13 @@ async fn main() -> anyhow::Result<()> {
         .author("eta <eta@torproject.org>")
         .about("A magical TUN device that feeds traffic via Tor.")
         .arg(
+            Arg::new("arti-config")
+            .short('a')
+            .long("arti-config")
+            .value_name("PATH")
+            .help("Path to a manual arti.toml configuration")
+        )
+        .arg(
             Arg::new("tun-device")
                 .short('d')
                 .long("device")
@@ -210,6 +218,11 @@ async fn main() -> anyhow::Result<()> {
             .help("Print information about successful and failed connections. Off by default.")
             .action(clap::ArgAction::SetTrue))
         .get_matches();
+
+    let mut onion_cfg: TunnelConfig = Default::default();
+    onion_cfg.arti_cfg_path = matches
+        .get_one::<String>("arti-config")
+        .map(|p| PathBuf::from_str(p).expect("invalid path supplied"));
 
     let filter = if matches.get_flag("debug") {
         ENV_FILTER_VERBOSE
@@ -279,7 +292,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     #[cfg(target_os = "linux")]
-    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", Default::default()).await?;
+    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", onion_cfg).await?;
 
     info!("Connecting to Tor...");
 
