@@ -67,7 +67,7 @@ fi
 
 TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
 ROOT_DIR=$PWD
-BUILD_DIR=$ROOT_DIR/build
+BUILD_DIR=$ROOT_DIR/android/OnionmasqAndroid/onionmasq/src/main/jniLibs/
 CARGO_TARGET_DIR=$ROOT_DIR/target
 CARGO_TOOLCHAIN=+stable-$ARCH-${DATE_SPECIFIER}${TOOLCHAIN_HOST}
 

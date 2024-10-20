@@ -29,6 +29,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    configurations {
+        extractNativeLib
+    }
 }
 
 dependencies {
@@ -42,6 +45,7 @@ dependencies {
     testImplementation "org.robolectric:robolectric:4.7.3"
     implementation 'com.google.code.gson:gson:2.10.1'
     implementation 'com.netzarchitekten:IPtProxy:3.8.2'
+    extractNativeLib 'com.netzarchitekten:IPtProxy:3.8.2'
 
     constraints {
         implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21") {
@@ -61,6 +65,33 @@ android.libraryVariants.all { variant ->
     artifacts.add('archives', task);
     task.archiveBaseName = 'onionmasq'
 }
+
+// moves 3rd party shared object libraries to main/src/jniLibs so that they can be bundled into the aar
+task extractNativeLibs(type: Copy) {
+    from zipTree(configurations.extractNativeLib.singleFile).matching {
+        include '**/*.so' // Include all .so files
+        exclude 'res'
+    }
+
+    into "$projectDir/src/main/jniLibs"
+
+    // The ABI directories are located in the parent directory jni. We need them directly under jniLibs though.
+    from("$projectDir/src/main/jniLibs/jni") {
+        include '**/*.so'
+    }
+
+    into("$projectDir/src/main/jniLibs")
+
+    doLast {
+        def jniDir = file("$projectDir/src/main/jniLibs/jni")
+        if (jniDir.exists()) {
+            jniDir.deleteDir() // Deletes the 'jni' directory and all its contents
+        }
+    }
+}
+
+preBuild.dependsOn(extractNativeLibs)
+
 
 tasks.withType(AbstractArchiveTask) {
     dirMode = 0755
