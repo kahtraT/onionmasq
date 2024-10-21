@@ -6,6 +6,7 @@ import android.net.ConnectivityManager.NetworkCallback;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.os.Build;
 
 import androidx.annotation.NonNull;
 
@@ -22,11 +23,15 @@ public class ConnectivityHandler {
         public void onAvailable(@NonNull Network network) {
             super.onAvailable(network);
             LogObservable.getInstance().addLog("Internet connectivity available.");
-            try {
-                OnionMasqJni.setInternetConnectivity(true);
-                OnionMasq.handleEvent(new ConnectivityEvent(true));
-            } catch (ProxyStoppedException e) {
-                e.printStackTrace();
+            // Beginning from Android O, onAvailable is always immediately followed by onCapabilitiesChanged
+            // which we check separately.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                try {
+                    OnionMasqJni.setInternetConnectivity(true);
+                    OnionMasq.handleEvent(new ConnectivityEvent(true));
+                } catch (ProxyStoppedException e) {
+                    e.printStackTrace();
+                }
             }
         }
 
@@ -37,6 +42,19 @@ public class ConnectivityHandler {
             try {
                 OnionMasqJni.setInternetConnectivity(false);
                 OnionMasq.handleEvent(new ConnectivityEvent(false));
+            } catch (ProxyStoppedException e) {
+                e.printStackTrace();
+            }
+        }
+
+        @Override
+        public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities networkCapabilities) {
+            super.onCapabilitiesChanged(network, networkCapabilities);
+            boolean hasInternetConnectivity = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            LogObservable.getInstance().addLog("Network capabilities changed. Internet connectivity:"  + hasInternetConnectivity);
+            try {
+                OnionMasqJni.setInternetConnectivity(hasInternetConnectivity);
+                OnionMasq.handleEvent(new ConnectivityEvent(hasInternetConnectivity));
             } catch (ProxyStoppedException e) {
                 e.printStackTrace();
             }
