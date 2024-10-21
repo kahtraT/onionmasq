@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+
+# Taken from arti and slightly modified, particularly regarding integration tests.
+
+function usage()
+{
+    cat <<EOF
+$(basename "$0"): Generate coverage using grcov.
+
+Usage:
+  coverage [opts] [suites...] : Run the provided test suites.
+
+Options:
+  -h: Print this message.
+
+Suites:
+  "unit": equivalent to cargo test -p onionmasq -p onion-tunnel
+  "integration": a simple integration test with a chutney network.
+  "all": enables all suites.
+
+Notes:
+  You need to have grcov and llvm-tools installed.
+  You also need the python packages bs4 and lxml for generating the HTML.
+  For integration tests, you'll need chutney and tor.
+EOF
+}
+
+set -euo pipefail
+
+TOPDIR=$(dirname "$0")/..
+cd "$TOPDIR"
+
+UNIT=no
+INTEGRATION=no
+
+while getopts "h" opt ; do
+    case "$opt" in
+	h) usage
+	   exit 0
+	   ;;
+	*) echo "Unknown option. (Run '$0 -h' for help.)"
+	   exit 1
+	   ;;
+    esac
+done
+
+# Remove the parsed flags.
+shift $((OPTIND-1))
+
+for suite in "$@"; do
+    case "$suite" in
+	unit) UNIT=yes
+	      ;;
+	integration) INTEGRATION=yes
+		     ;;
+	all) UNIT=yes
+	     INTEGRATION=yes
+	     ;;
+	*) echo "Unrecognized test suite '$suite'. (Run '$0 -h' for help.)"
+	   exit 1
+	   ;;
+    esac
+done
+
+if [ "$UNIT" = no ] && [ "$INTEGRATION" = no ]; then
+    echo "No test suites listed; nothing will be done. (Run '$0 -h' for help.)"
+    exit 1
+fi
+
+# Clear the old coverage report and profiling data.
+rm -rf coverage coverage_meta_{unit,integration}
+mkdir coverage
+echo '<a href="all">all</a><br/>' > coverage/index.html
+
+if [ "$UNIT" = yes ] ; then
+    # Run the unit tests, with coverage.
+    ./maint/with_coverage -o coverage/unit cargo test -p onionmasq -p onion-tunnel
+    mv coverage_meta coverage_meta_unit
+    echo '<a href="unit">unit</a><br/>' >> coverage/index.html
+fi
+
+if [ "$INTEGRATION" = yes ] ; then
+    if [ -z "$CHUTNEY_PATH" ]; then
+        echo "\$CHUTNEY_PATH is unset"
+        exit 1
+    fi
+
+    # Compile and give capabilities.
+    ./maint/with_coverage -o coverage/integration -s cargo build -p onionmasq
+    sudo setcap cap_net_admin+ep ./target/debug/onionmasq
+
+    # Run the actual integration tests.
+    sudo -E PATH="$PATH:/usr/sbin" ./tests/run.sh
+
+    mv coverage_meta coverage_meta_integration
+    echo '<a href="integration">integration</a><br/>' >> coverage/index.html
+fi
+
+# Generate merged coverage report.
+mkdir coverage_meta
+cat coverage_meta_*/commands > coverage_meta/commands
+mv coverage_meta_* coverage_meta
+
+./maint/with_coverage -o coverage/all -c true
