@@ -136,7 +136,11 @@ impl Parser {
                     }
                 };
 
-                if dst_is_global && udp_packet.src_port() != 0 && udp_packet.dst_port() != 0 {
+                if dst_is_global
+                    && udp_packet.src_port() != 0
+                    && udp_packet.dst_port() != 0
+                    && udp_packet.verify_checksum(&src_addr, &dst_addr)
+                {
                     // Convert smoltcp to std data types here
                     let source = SocketAddr::new(src_addr.into(), udp_packet.src_port());
                     let dest = SocketAddr::new(dst_addr.into(), udp_packet.dst_port());
