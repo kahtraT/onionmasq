@@ -16,6 +16,7 @@ use tracing::{debug, trace, warn};
 use crate::device::Packet;
 
 pub enum ParseResult {
+    ICMP,
     NewTcpSocket {
         source: IpEndpoint,
         dest: IpEndpoint,
@@ -264,6 +265,9 @@ impl Parser {
                 return None;
             }
         };
+        if protocol == IpProtocol::Icmp || protocol == IpProtocol::Icmpv6 {
+            return Some(ParseResult::ICMP);
+        }
         if let IpProtocol::Tcp = protocol {
             return Self::handle_tcp_packet(src, dst, payload);
         }

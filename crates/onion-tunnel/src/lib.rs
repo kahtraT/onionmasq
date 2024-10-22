@@ -460,6 +460,7 @@ where
                 .inner()
                 .inspect_packets(|packet| match Parser::parse(&packet) {
                     None => Some(packet),
+                    Some(ParseResult::ICMP) => None,
                     Some(ParseResult::NewTcpSocket {
                         source,
                         dest,
