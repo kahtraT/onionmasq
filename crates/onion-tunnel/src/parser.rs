@@ -288,9 +288,12 @@ mod test {
     const IP4_HEADER_LEN: usize = 20;
     const IP6_HEADER_LEN: usize = 40;
     const TCP_HEADER_LEN: usize = 20;
+    const UDP_HEADER_LEN: usize = 8;
 
     const TCP_SRC_PORT: u16 = 42;
     const TCP_DST_PORT: u16 = 4242;
+    const UDP_SRC_PORT: u16 = TCP_SRC_PORT;
+    const UDP_DST_PORT: u16 = TCP_DST_PORT;
 
     // Those values have no deeper meaning.
     const TCP_INITIAL_SEQ: i32 = 32434;
@@ -299,8 +302,14 @@ mod test {
     const IP4_SRC_ADDR: Ipv4Address = Ipv4Address([192, 168, 0, 1]);
     const IP4_DST_ADDR: Ipv4Address = Ipv4Address([192, 168, 0, 2]);
 
-    const IP6_SRC_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
-    const IP6_DST_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
+    //const IP6_SRC_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
+    //const IP6_DST_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
+    const IP6_SRC_ADDR: Ipv6Address = Ipv6Address::new(
+        0x2a02, 0x8108, 0x983f, 0xffec, 0x068, 0xb2f3, 0x2619, 0x8b5b,
+    );
+    const IP6_DST_ADDR: Ipv6Address = Ipv6Address::new(
+        0x2a02, 0x8108, 0x983f, 0xffec, 0x068, 0xb2f3, 0x2619, 0x8b5b,
+    );
 
     /// Creates a TCP packet without filling the checksums.
     fn tcp(data: &[u8], syn: bool, ack: bool) -> Vec<u8> {
@@ -320,6 +329,55 @@ mod test {
         tcp.payload_mut().copy_from_slice(data);
 
         tcp_raw
+    }
+
+    #[cfg(feature = "udp-tunnel")]
+    /// Creates a UDP packet without filling the checksums.
+    fn udp(data: &[u8]) -> Vec<u8> {
+        let mut udp_raw = vec![0x0; UDP_HEADER_LEN + data.len()];
+        let mut udp = UdpPacket::new_unchecked(&mut udp_raw);
+
+        udp.set_src_port(UDP_SRC_PORT);
+        udp.set_dst_port(UDP_DST_PORT);
+        udp.set_len((UDP_HEADER_LEN + data.len()) as u16);
+        udp.payload_mut().copy_from_slice(data);
+
+        udp_raw
+    }
+
+    #[cfg(feature = "udp-tunnel")]
+    /// Creates a UDP packet and encapsulates it into an IPv4 packet.
+    fn ip4_udp(mut udp_raw: Vec<u8>) -> Vec<u8> {
+        let mut ip4_raw = vec![0x0; IP4_HEADER_LEN + udp_raw.len()];
+        let mut ip4 = Ipv4Packet::new_unchecked(&mut ip4_raw);
+
+        ip4.set_version(4);
+        ip4.set_header_len(IP4_HEADER_LEN as u8);
+        ip4.set_dscp(0);
+        ip4.set_ecn(0);
+        ip4.set_total_len((IP4_HEADER_LEN + udp_raw.len()) as u16);
+        ip4.set_ident(0);
+        ip4.clear_flags();
+        ip4.set_frag_offset(0);
+        ip4.set_dont_frag(true);
+        ip4.set_more_frags(true);
+        ip4.set_hop_limit(0);
+        ip4.set_next_header(IpProtocol::Udp);
+        ip4.set_src_addr(IP4_SRC_ADDR);
+        ip4.set_dst_addr(IP4_DST_ADDR);
+
+        let mut udp = UdpPacket::new_unchecked(&mut udp_raw);
+
+        // Fill the checksums here, because they need to be aware of src and dst.
+        udp.fill_checksum(
+            &IpAddress::Ipv4(ip4.src_addr()),
+            &IpAddress::Ipv4(ip4.dst_addr()),
+        );
+
+        ip4.payload_mut().copy_from_slice(&udp_raw);
+        ip4.fill_checksum();
+
+        ip4_raw
     }
 
     // Creates a TCP packet and encapsulates it into an IPv4 packet.
@@ -378,6 +436,33 @@ mod test {
             &IpAddress::Ipv6(ip6.dst_addr()),
         );
         ip6.payload_mut().copy_from_slice(&tcp_raw);
+
+        ip6_raw
+    }
+
+    #[cfg(feature = "udp-tunnel")]
+    /// Creates a UDP packet and encapsulates it into an IPv6 packet.
+    fn ip6_udp(mut udp_raw: Vec<u8>) -> Vec<u8> {
+        let mut ip6_raw = vec![0x0; IP6_HEADER_LEN + udp_raw.len()];
+        let mut ip6 = Ipv6Packet::new_unchecked(&mut ip6_raw);
+
+        ip6.set_version(6);
+        ip6.set_traffic_class(0);
+        ip6.set_flow_label(0);
+        ip6.set_payload_len(udp_raw.len() as u16);
+        ip6.set_next_header(IpProtocol::Udp);
+        ip6.set_hop_limit(0);
+        ip6.set_src_addr(IP6_SRC_ADDR);
+        ip6.set_dst_addr(IP6_DST_ADDR);
+
+        let mut udp = UdpPacket::new_unchecked(&mut udp_raw);
+
+        // Fill the checksums here, because they need to be aware of src and dst.
+        udp.fill_checksum(
+            &IpAddress::Ipv6(ip6.src_addr()),
+            &IpAddress::Ipv6(ip6.dst_addr()),
+        );
+        ip6.payload_mut().copy_from_slice(&udp_raw);
 
         ip6_raw
     }
@@ -535,5 +620,77 @@ mod test {
 
         // Invalid option.
         assert!(Parser::parse(&ip6_hop_by_hop(vec![6, 0, 0xFF, 0, 0, 0, 0, 0])).is_none());
+    }
+
+    /// Tests an ordinary UDP packet over IPv4.
+    #[cfg(feature = "udp-tunnel")]
+    #[test]
+    fn test_ip4_udp() {
+        use std::net::SocketAddrV4;
+
+        use crate::udp_tunnel::UdpData;
+
+        let ip4 = ip4_udp(udp("foo".as_bytes()));
+        match Parser::parse(&ip4).unwrap() {
+            ParseResult::UdpData(udp) => {
+                assert_eq!(
+                    udp,
+                    UdpData {
+                        source: SocketAddr::V4(SocketAddrV4::new(
+                            IP4_SRC_ADDR.into(),
+                            UDP_SRC_PORT
+                        )),
+                        dest: SocketAddr::V4(SocketAddrV4::new(IP4_DST_ADDR.into(), UDP_DST_PORT)),
+                        data: "foo".as_bytes().to_vec()
+                    }
+                )
+            }
+            _ => panic!("missing ParseResult::UdpData"),
+        }
+    }
+
+    /// Tests an ordinary UDP packet over IPv6.
+    #[cfg(feature = "udp-tunnel")]
+    #[test]
+    fn test_ip6_udp() {
+        use std::net::SocketAddrV6;
+
+        use crate::udp_tunnel::UdpData;
+
+        let ip6 = ip6_udp(udp("foo".as_bytes()));
+        match Parser::parse(&ip6).unwrap() {
+            ParseResult::UdpData(udp) => {
+                assert_eq!(
+                    udp,
+                    UdpData {
+                        source: SocketAddr::V6(SocketAddrV6::new(
+                            IP6_SRC_ADDR.into(),
+                            UDP_SRC_PORT,
+                            0,
+                            0
+                        )),
+                        dest: SocketAddr::V6(SocketAddrV6::new(
+                            IP6_DST_ADDR.into(),
+                            UDP_DST_PORT,
+                            0,
+                            0
+                        )),
+                        data: "foo".as_bytes().to_vec()
+                    }
+                )
+            }
+            _ => panic!("missing ParseResult::UdpData"),
+        }
+    }
+
+    #[cfg(feature = "udp-tunnel")]
+    #[test]
+    fn test_ip6_udp_illegal() {
+        // Create a UDP IPv4 packet and modify the last byte to invalidate the checksum.
+        let mut ip4 = ip4_udp(udp("foo".as_bytes()));
+        let len = ip4.len();
+        ip4[len - 1] = 0;
+
+        assert!(Parser::parse(&ip4).is_none());
     }
 }
