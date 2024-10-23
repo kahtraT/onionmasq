@@ -37,7 +37,7 @@ macro_rules! capture_unwind {
 }
 pub(crate) use capture_unwind;
 
-fn panic_hook(info: &std::panic::PanicInfo) {
+fn panic_hook(info: &std::panic::PanicHookInfo) {
     // We log the information in here via tracing, in the hope that it'll get printed in logcat.
     tracing::error!("panic: {info}");
     let backtrace = Backtrace::new();
