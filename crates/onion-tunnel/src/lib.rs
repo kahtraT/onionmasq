@@ -32,10 +32,10 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
-use std::collections::HashMap;
 use std::fs::File;
 use std::pin::Pin;
 use std::sync::Mutex;
+use std::{collections::HashMap, os::fd::AsRawFd};
 use std::{io, sync::Arc};
 use tracing::{debug, error, trace, warn};
 
@@ -133,12 +133,12 @@ where
     S: TunnelScaffolding,
 {
     /// Create an `OnionTunnel` from a file descriptor, representing a TUN device.
-    pub async fn create_with_fd(
+    pub async fn create_with_fd<F: AsRawFd>(
         scaffolding: S,
-        fd: i32,
+        fd: F,
         config: TunnelConfig,
     ) -> TunnelResult<Self> {
-        debug!("OnionTunnel::create_with_fd({fd})");
+        debug!("OnionTunnel::create_with_fd()");
         let tuntap = match AsyncTunTapInterface::new_from_fd(fd) {
             Ok(v) => {
                 debug!("successfully created tun interface");

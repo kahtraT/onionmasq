@@ -25,6 +25,7 @@ use onion_tunnel::scaffolding::{TunnelCommand, UdpTunnelChoice};
 use onion_tunnel::{CountryCode, OnionTunnel};
 use std::mem;
 use std::ops::DerefMut;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::runtime::Runtime;
@@ -191,6 +192,8 @@ impl OnionmasqMobile {
         pt_port: jlong,
         bridge_lines: JString,
     ) -> Result<()> {
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+
         let cache_dir = env
             .get_string(&cache_dir)
             .context("failed to get string cache_dir")?;
