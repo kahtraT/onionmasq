@@ -8,7 +8,6 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.os.Build;
 import android.os.Process;
-import android.util.Log;
 
 import androidx.annotation.NonNull;
 
@@ -71,9 +70,17 @@ public class ConnectivityHandler {
         @Override
         public void onLost(@NonNull Network network) {
             super.onLost(network);
-            if (vpnID != null && vpnID.equals(network.toString())) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (vpnID != null && vpnID.equals(network.toString())) {
+                    OnionMasq.handleEvent(new VPNetworkLostEvent());
+                    vpnID = null;
+                }
+            } else {
+                // on Android Versions pre API 30 (Android 11), we cannot determine if the
+                // lost VPN network belongs to our app, so we need to send the VPNetworkLostEvent
+                // unconditionally and it's up to the receiver of the event to determine the state
+                // of its VPN service
                 OnionMasq.handleEvent(new VPNetworkLostEvent());
-                vpnID = null;
             }
         }
 
@@ -81,8 +88,10 @@ public class ConnectivityHandler {
         @Override
         public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities networkCapabilities) {
             super.onCapabilitiesChanged(network, networkCapabilities);
-            if (networkCapabilities.getOwnerUid() == appUID) {
-                vpnID = network.toString();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (networkCapabilities.getOwnerUid() == appUID) {
+                    vpnID = network.toString();
+                }
             }
         }
     };
