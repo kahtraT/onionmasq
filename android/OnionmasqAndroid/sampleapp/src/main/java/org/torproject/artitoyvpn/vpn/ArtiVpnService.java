@@ -142,7 +142,6 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
 
     @Override
     public void onRevoke() {
-        super.onRevoke();
         Log.d(TAG, "submit ACTION_STOP_VPN onRevoke");
         es.submit(() -> {
             Log.d(TAG, "call ACTION_STOP_VPN onRevoke");
