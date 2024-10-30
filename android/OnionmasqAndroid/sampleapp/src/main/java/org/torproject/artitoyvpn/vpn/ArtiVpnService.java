@@ -25,6 +25,7 @@ import androidx.lifecycle.Observer;
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
+import org.torproject.onionmasq.ConnectivityHandler;
 import org.torproject.onionmasq.ISocketProtect;
 import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.CountryCodeException;
@@ -37,9 +38,9 @@ import org.torproject.onionmasq.events.NewConnectionEvent;
 import org.torproject.onionmasq.events.NewDirectoryEvent;
 import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.events.RelayDetails;
+import org.torproject.onionmasq.events.VPNetworkLostEvent;
 import org.torproject.onionmasq.logging.LogHelper;
 import org.torproject.onionmasq.logging.LogObservable;
-import org.torproject.onionmasq.ConnectivityHandler;
 import org.torproject.onionmasq.utils.OnionmasqThreadpoolExecutor;
 
 import java.lang.ref.WeakReference;
@@ -141,7 +142,6 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
 
     @Override
     public void onRevoke() {
-        super.onRevoke();
         Log.d(TAG, "submit ACTION_STOP_VPN onRevoke");
         es.submit(() -> {
             Log.d(TAG, "call ACTION_STOP_VPN onRevoke");
@@ -346,9 +346,26 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     Log.d(TAG, "onionmasq event: Connectivity event: " + event.hasInternetConnectivity);
                     VpnStatusObservable.updateConnectivity(event.hasInternetConnectivity);
                     LogObservable.getInstance().addLog(contextRef.get().getString(R.string.connectivity_changed, event.hasInternetConnectivity));
+                } else if (onionmasqEvent instanceof VPNetworkLostEvent) {
+                    // Always-on was turned off, while the VPN was running. Try to restart VPN or stop gracefully.
+                    if (OnionMasq.isRunning()) {
+                        tryToRecoverVPN();
+                    }
                 }
             } catch (NullPointerException npe) {
                 npe.printStackTrace();
+            }
+        }
+
+        private void tryToRecoverVPN() {
+            Context c = contextRef.get();
+            if (c != null) {
+                Intent intent = VpnService.prepare(c.getApplicationContext());
+                if (intent == null) {
+                    VpnServiceCommand.startVpn(c);
+                } else {
+                    VpnServiceCommand.stopVpn(c);
+                }
             }
         }
     }
