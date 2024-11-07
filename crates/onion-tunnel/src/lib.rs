@@ -418,11 +418,26 @@ where
         // We'll give arti 30 seconds to bootstrap. The following is some Rust ninjitstu for the
         // timeout task to be used in the select below and fused so once completed, it is basically
         // ignored while still being polled.
+        //
+        // We consider arti to be bootstrapped iff the bootstrap() method succeeds *and* there has been
+        // at least one `ConnStatus` implying usability.
+        //
+        // TODO(cve): Keep in mind that ConnStatus may theoretically get unbootstrapped and work in a
+        // non monotone fashion, this approach sort of ignores this.
         let mut bootstrap_task = Box::pin(
             tokio::time::timeout(
                 // TODO: Might worth adding this as a config parameter?
                 std::time::Duration::new(30, 0),
-                tokio::spawn(async move { tc.bootstrap().await }),
+                tokio::spawn(async move {
+                    tc.bootstrap().await?;
+                    let mut events = tc.chanmgr().bootstrap_events();
+                    while let Some(status) = events.next().await {
+                        if status.usable() {
+                            break;
+                        }
+                    }
+                    Ok(())
+                }),
             )
             .fuse(),
         );
