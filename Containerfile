@@ -20,6 +20,8 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
     LLVM_PREBUILD="${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ENV ANDROID_NDK="${ANDROID_NDK_HOME}"
+# ensure GL compatibility
+ENV ANDROID_EMULATOR_USE_SYSTEM_LIBS=1
 
 # Search paths
 ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/cmdline-tools/bin/:${PATH}"
@@ -32,8 +34,9 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     apt-utils unzip curl git pkg-config \
     build-essential openjdk-17-jdk \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev \
+    mesa-utils \
     openjdk-17-jre-headless && \
- apt-get clean && rm -rf /var/lib/apt/lists/*
+  apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Get Rust
 RUN curl https://sh.rustup.rs -sSf | bash -s -- -y
@@ -65,7 +68,12 @@ RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/and
 RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
+    && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}" \
+    && sdkmanager --sdk_root=${ANDROID_HOME} "emulator" \
+    && sdkmanager --sdk_root=${ANDROID_HOME} "system-images;android-${ANDROID_COMPILE_SDK}};google_apis;x86_64"
+
+# Create Emulator
+RUN echo no | avdmanager create avd --force --name 'testApi${ANDROID_COMPILE_SDK}' --abi google_apis/x86_64 --package 'system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64'
 
 # Install cargo-ndk
 RUN cargo install cargo-ndk --version 2.12.6
