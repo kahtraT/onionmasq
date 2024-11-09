@@ -25,11 +25,12 @@ build-container-image:
     - podman login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
     - podman build -t ${CI_REGISTRY_IMAGE}:${TAG} .
     - podman push ${CI_REGISTRY_IMAGE}:${TAG}
-  rules:
-    - if: $CI_COMMIT_REF_NAME == "main"
-      when: always
-    - if: $CI_COMMIT_TAG
-      when: always
+  when: manual
+  #rules:
+  #  - if: $CI_COMMIT_REF_NAME == "main"
+  #    when: always
+  #  - if: $CI_COMMIT_TAG
+  #    when: always
 
 # Rust build steps
 rust-latest:
