@@ -24,6 +24,7 @@ build-container-image:
     - export TMPDIR=$(pwd)/.tmp
     - podman login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
     - podman build -t ${CI_REGISTRY_IMAGE}:${TAG} .
+    - date +"%T.%3N"
     - podman push ${CI_REGISTRY_IMAGE}:${TAG}
   when: manual
   #rules:
