@@ -73,7 +73,7 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
 
 # Create Emulator
-RUN echo no | avdmanager create avd --force --name 'testApi${ANDROID_COMPILE_SDK}' --abi google_apis/x86_64 --package 'system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64'
+RUN echo no | avdmanager create avd --force --name "testApi${ANDROID_COMPILE_SDK}" --abi google_apis/x86_64 --package "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
 
 # Install cargo-ndk
 RUN cargo install cargo-ndk --version 2.12.6
