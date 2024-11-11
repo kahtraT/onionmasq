@@ -2,7 +2,7 @@ stages:
   - build_image
   - build_rust
   - build_android
-  - test_rust
+  - test
   - deploy
 
 cache:
@@ -108,8 +108,18 @@ android-build-release-aar:
     paths:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
 
+android-instrumentation-test:
+  image: containers.torproject.org/tpo/core/onionmasq:latest
+  stage: test
+  script:
+    - pushd android/OnionmasqAndroid/sampleapp/
+    - ./scripts/start-emulator.sh
+    - ./gradlew connectedAndroidTest
+    - adb -e emu kill
+    - popd
+
 rust-latest-test:
-  stage: test_rust
+  stage: test
   image: rust:latest
   script:
     - cargo test -p onionmasq -p onion-tunnel --verbose --all-features
@@ -117,7 +127,7 @@ rust-latest-test:
     - cargo clean
 
 rust-coverage-aggregated:
-  stage: test_rust
+  stage: test
   image: rust:latest
   script:
     - apt update && apt upgrade -y
