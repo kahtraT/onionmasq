@@ -27,7 +27,7 @@ once_cell = "1.19.0"
 futures = "0.3"
 tracing-subscriber = { version = "0.3.18", features = ["fmt", "tracing-log", "env-filter"] }
 tracing-android = "0.2.0"
-dashmap = "5.5"
+dashmap = "6.0"
 simple-proc-net = { path = "../simple-proc-net" }
 
 # dependancies specific to Android
