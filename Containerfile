@@ -2,7 +2,7 @@
 # The output of this build ends up at "registry.0xacab.org/leap/tor/onionmasq".
 # This does not build the onionmasq project itself.
 
-FROM containers.torproject.org/tpo/tpa/base-images:bookworm@sha256:5d09cdc15df1d1415835a3d26b7ffd329d23afb8ed58b4ae3f6cba6c88316840
+FROM containers.torproject.org/tpo/tpa/base-images/golang:bookworm@sha256:a8fb55e02bdf75f22fdf0afa09a3fd85683684828fff21ea8d18015811bc494a
 
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ANDROID_HOME="${PWD}/android-home" \
@@ -24,19 +24,16 @@ ENV ANDROID_NDK="${ANDROID_NDK_HOME}"
 # Search paths
 ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/cmdline-tools/bin/:${PATH}"
 
-# Update Debain repositories
-RUN apt-get -qy update
-
 # Workaround for a dpkg configuration failure (openjdk-17-jre-headless without manpage directory)
-RUN mkdir -p /usr/share/man/man1 && \
-    DEBIAN_FRONTEND=noninteractive apt-get -yq install \
-    openjdk-17-jre-headless
+RUN mkdir -p /usr/share/man/man1
 
 # Install remaining package dependencies
-RUN DEBIAN_FRONTEND=noninteractive apt-get -yq install \
+RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     apt-utils unzip curl git pkg-config \
     build-essential openjdk-17-jdk \
-    lib32stdc++6 lib32z1 libssl-dev libclang-dev
+    lib32stdc++6 lib32z1 libssl-dev libclang-dev \
+    openjdk-17-jre-headless && \
+ apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Get Rust
 RUN curl https://sh.rustup.rs -sSf | bash -s -- -y
@@ -69,12 +66,6 @@ RUN yes | sdkmanager --licenses \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
     && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
-
-# Install Go
-RUN curl -s --output go${GOLANG_VERSION}.linux-amd64.tar.gz https://dl.google.com/go/go${GOLANG_VERSION}.linux-amd64.tar.gz \
-    && echo "${GOLANG_SHA256} go${GOLANG_VERSION}.linux-amd64.tar.gz" | sha256sum --strict -c - \
-    && tar -C /usr/local -xzf go${GOLANG_VERSION}.linux-amd64.tar.gz \
-    && rm -f go${GOLANG_VERSION}.linux-amd64.tar.gz
 
 # Install cargo-ndk
 RUN cargo install cargo-ndk --version 2.12.6
