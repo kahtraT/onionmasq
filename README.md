@@ -66,6 +66,7 @@ Create this `onion0` interface using:
     $ sudo ip tuntap add name onion0 mode tun user $(whoami)
     $ sudo ip link set onion0 up
     $ sudo ip addr add 169.254.42.1/24 dev onion0
+    $ sudo ip -6 route add ::/0 dev onion0
 
 To route traffic to a specific IP:
 
