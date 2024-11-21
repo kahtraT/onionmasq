@@ -45,8 +45,8 @@ echo "ok"
 set -euo pipefail
 
 echo -n "starting chutney ... "
-$CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/basic > /dev/null
-$CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/basic > /dev/null
+$CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/basic &> /dev/null
+$CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/basic &> /dev/null
 echo "ok"
 
 echo -n "starting onionmasq with coverage ... "
