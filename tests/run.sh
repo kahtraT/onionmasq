@@ -58,6 +58,7 @@ echo "ok (pid: \\\$pid)"
 
 # Now execute each test.
 ./tests/dns.sh
+./tests/http.sh
 
 # Terminate the inner onionmasq, that is the command spawned by with_coverage,
 # but now the with_coverage command itself, which is needed for coverage report
