@@ -45,8 +45,8 @@ echo "ok"
 set -euo pipefail
 
 echo -n "starting chutney ... "
-$CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/basic > /dev/null
-$CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/basic > /dev/null
+$CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/basic &> /dev/null
+$CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/basic &> /dev/null
 echo "ok"
 
 echo -n "starting onionmasq with coverage ... "
@@ -58,14 +58,17 @@ echo "ok (pid: \\\$pid)"
 
 # Now execute each test.
 ./tests/dns.sh
+./tests/http.sh
 
 # Terminate the inner onionmasq, that is the command spawned by with_coverage,
 # but now the with_coverage command itself, which is needed for coverage report
 # generation.
+echo -n "terminating onionmasq ... "
 killall -s SIGINT onionmasq
 while ps -p \\\$pid > /dev/null; do
 	sleep 1
 done
+echo "ok"
 
 ::
 
