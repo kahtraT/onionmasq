@@ -62,10 +62,12 @@ echo "ok (pid: \\\$pid)"
 # Terminate the inner onionmasq, that is the command spawned by with_coverage,
 # but now the with_coverage command itself, which is needed for coverage report
 # generation.
+echo -n "terminating onionmasq ... "
 killall -s SIGINT onionmasq
 while ps -p \\\$pid > /dev/null; do
 	sleep 1
 done
+echo "ok"
 
 ::
 
