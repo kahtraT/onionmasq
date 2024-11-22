@@ -7,6 +7,4 @@ job:
     - unshare --pid --mount --net --fork --mount-proc
   tags:
     - privileged
-  variables:
-    DOCKER_DRIVER: overlay2
 
