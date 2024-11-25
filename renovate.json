@@ -33,11 +33,9 @@
             "labels": ["renovate::patch"],
             "automerge": true,
             "schedule": ["on the 2nd and 4th day instance on sunday after 9pm"]
-        }
-    ],
-    "fileRules": [
+        },
         {
-            "matchFiles": ["Containerfile"],
+            "matchPaths": ["Containerfile"],
             "reviewers": ["micah"]
         }
     ],
