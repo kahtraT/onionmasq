@@ -70,7 +70,7 @@ rust-android-crosscompile:
     expire_in: 12h
     paths:
       - build/
-    
+
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
@@ -113,8 +113,8 @@ android-instrumentation-test:
   image: containers.torproject.org/tpo/core/onionmasq:latest
   stage: test
   script:
-    - pushd android/OnionmasqAndroid/sampleapp/
-    - ./scripts/start-emulator.sh
+    - pushd android/OnionmasqAndroid/
+    - ./sampleapp/scripts/start_emulator.sh
     - ./gradlew connectedAndroidTest
     - adb -e emu kill
     - popd
