@@ -4,18 +4,18 @@
     "reviewers": ["cve"],
     "packageRules": [
         {
-        "labels": ["docker-autoupdate"],
-        "automerge": true,
-        "matchUpdateTypes": ["digest"],
-        "matchManagers": ["dockerfile"],
-        "packagePatterns": ["^containers\\.torproject\\.org"]
+            "labels": ["docker-autoupdate"],
+            "automerge": true,
+            "matchUpdateTypes": ["digest"],
+            "matchManagers": ["dockerfile"],
+            "packagePatterns": ["^containers\\.torproject\\.org"]
         },
         {
-        "labels": ["docker-update"],
-        "automerge": false,
-        "matchUpdateTypes": ["digest"],
-        "matchManagers": ["dockerfile"],
-        "excludePackagePatterns": ["^containers\\.torproject\\.org"]
+            "labels": ["docker-update"],
+            "automerge": false,
+            "matchUpdateTypes": ["digest"],
+            "matchManagers": ["dockerfile"],
+            "excludePackagePatterns": ["^containers\\.torproject\\.org"]
         },
         {
             "matchUpdateTypes": ["major"],
