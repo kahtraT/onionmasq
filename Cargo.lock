@@ -2098,7 +2098,7 @@ checksum = "1261fe7e33c73b354eab43b1273a57c8f967d0391e80353e51f764ac02cf6775"
 
 [[package]]
 name = "onion-tunnel"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "arti-client",
  "async-trait",
@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq-apple"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq-device-testing"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "bbqueue",
@@ -2178,7 +2178,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq-mobile"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -3114,7 +3114,7 @@ dependencies = [
 
 [[package]]
 name = "simple-proc-net"
-version = "0.1.0"
+version = "0.8.0"
 
 [[package]]
 name = "simple_asn1"
@@ -4492,7 +4492,7 @@ dependencies = [
 
 [[package]]
 name = "turn-tcp-client"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "arti-client",
  "clap",
