@@ -46,9 +46,11 @@ echo "ok"
 
 set -euo pipefail
 
+export CHUTNEY_START_TIME=300
 echo -n "starting chutney ... "
 $CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/basic &> /dev/null
 $CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/basic &> /dev/null
+$CHUTNEY_PATH/chutney wait_for_bootstrap $CHUTNEY_PATH/networks/basic &> /dev/null
 echo "ok"
 
 echo -n "starting onionmasq with coverage ... "
