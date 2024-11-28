@@ -18,6 +18,8 @@ There is also a requirements for the following binaries:
 * `dig`
 * `ip`
 * `killall`
+* `python3`
+* `turnserver` (part of `coturn`)
 * `unshare`
 * `uuid`
 * General POSIX utilities
@@ -42,9 +44,10 @@ It performs the following steps:
 * Overwriting `/etc/resolv.conf` with an empty file
 * Setting up the `onion0` interface with respective IP addresses
 * Starting chutney at `CHUTNEY_PATH`
+* Starting a coturn server
 * Starting `onionmasq` behind `maint/with_coverage`
 * Executing each and every test
-* Stopping the "inner" `onionmas` to let `maint/with_coverage` generate the report
+* Stopping the "inner" `onionmasq` to let `maint/with_coverage` generate the report
 
 The script itself requires super user privileges because it creates global system resources.
 However, once all privileged actions are done, it drops privileges by switching to the `SUDO_USER` user.
