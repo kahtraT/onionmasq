@@ -34,8 +34,10 @@ echo -n "setting up networking ... "
 ip link set lo up
 ip tuntap add name onion0 mode tun user $SUDO_USER
 ip link set onion0 up
-ip addr add 169.254.42.0/24 dev onion0
-ip addr add fe80::/10 dev onion0
+ip addr add 169.254.42.1/24 dev onion0
+
+sysctl net.ipv4.conf.onion0.route_localnet=1 &> /dev/null
+sysctl net.ipv4.conf.onion0.accept_local=1 &> /dev/null
 echo "ok"
 
 echo -n "dropping root privileges ... "
