@@ -125,15 +125,11 @@ impl Parser {
                     IpAddress::Ipv4(v4) => {
                         !(v4.is_link_local()
                             || v4.is_broadcast()
-                            || v4.is_loopback()
                             || v4.is_multicast()
                             || v4.is_unspecified())
                     }
                     IpAddress::Ipv6(v6) => {
-                        !(v6.is_link_local()
-                            || v6.is_loopback()
-                            || v6.is_multicast()
-                            || v6.is_unspecified())
+                        !(v6.is_link_local() || v6.is_multicast() || v6.is_unspecified())
                     }
                 };
 
