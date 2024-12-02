@@ -233,7 +233,7 @@ pub struct AsyncDeviceRxToken<'a, const N: usize> {
     sem: &'a NotificationSender,
 }
 
-impl<'a, const N: usize> phy::RxToken for AsyncDeviceRxToken<'a, N> {
+impl<const N: usize> phy::RxToken for AsyncDeviceRxToken<'_, N> {
     fn consume<R, F>(mut self, f: F) -> R
     where
         F: FnOnce(&mut [u8]) -> R,
@@ -252,7 +252,7 @@ pub struct AsyncDeviceTxToken<'a, const N: usize> {
     sem: &'a NotificationSender,
 }
 
-impl<'a, const N: usize> phy::TxToken for AsyncDeviceTxToken<'a, N> {
+impl<const N: usize> phy::TxToken for AsyncDeviceTxToken<'_, N> {
     fn consume<R, F>(mut self, len: usize, f: F) -> R
     where
         F: FnOnce(&mut [u8]) -> R,

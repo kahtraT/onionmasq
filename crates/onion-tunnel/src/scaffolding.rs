@@ -80,7 +80,7 @@ pub struct CircuitRelayDetails {
     pub country_code: Option<CountryCode>,
 }
 
-impl<'a> ConnectionDetails<'a> {
+impl ConnectionDetails<'_> {
     /// List the relays that make up the Tor circuit we're using for this connection.
     pub fn circuit_relays(&self) -> Vec<CircuitRelayDetails> {
         // FIXME(eta): this is an unnecessary Arc clone

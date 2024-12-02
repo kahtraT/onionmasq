@@ -52,7 +52,7 @@ pub(crate) struct UdpSendContext<'a, 's, 'e, 'd, S: TunnelScaffolding> {
     pub(crate) dns_cookies: &'d LockedDnsCookies,
 }
 
-impl<'a, 's, 'e, 'd, S: TunnelScaffolding> UdpSendContext<'a, 's, 'e, 'd, S> {
+impl<S: TunnelScaffolding> UdpSendContext<'_, '_, '_, '_, S> {
     /// Determine the app isolation ID for a still-alive UDP socket.
     ///
     /// Logs failures.
