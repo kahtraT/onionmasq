@@ -1,5 +1,5 @@
 use anyhow::Context;
-use clap::{Arg, Command};
+use clap::{Arg, ArgMatches, Command};
 use log::{info, trace, warn};
 use onion_tunnel::config::{TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{
@@ -9,7 +9,6 @@ use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::io;
 use std::mem::size_of;
 use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
@@ -17,6 +16,7 @@ use std::os::fd::RawFd;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::{fs, io};
 use tokio::net::TcpSocket;
 use tracing_subscriber::FmtSubscriber;
 
@@ -153,6 +153,27 @@ impl TunnelScaffolding for LinuxScaffolding {
     }
 }
 
+/// Obtain the TURN shared secret in the following fashion:
+/// 1. If given, read the file at `turn-secret-file`
+/// 2. If given, use `turn-secret`
+/// 3. Return [`TurnAuth::None`]
+fn get_turn_secret(matches: &ArgMatches) -> anyhow::Result<TurnAuth> {
+    if let Some(turn_secret_path) = matches.get_one::<String>("turn-secret-file") {
+        // TODO: Consider checking the permissions of `turn_secret_path`,
+        // although this might increase the complexity and portability of the
+        // code in a non-justified fashion.
+        let secret = fs::read_to_string(turn_secret_path)?
+            .to_string()
+            .trim()
+            .to_string();
+        Ok(TurnAuth::Secret(secret))
+    } else if let Some(turn_secret) = matches.get_one::<String>("turn-secret") {
+        Ok(TurnAuth::Secret(turn_secret.clone()))
+    } else {
+        Ok(TurnAuth::None)
+    }
+}
+
 const ENV_FILTER_VERBOSE: &str =
     "info,smoltcp=trace,onion_tunnel=trace,arti_client=debug,tor_chanmgr=debug,tor_proto=debug";
 const ENV_FILTER_TAME: &str = "info";
@@ -207,6 +228,12 @@ async fn main() -> anyhow::Result<()> {
             .value_name("STRING")
             .help("Shared secret for TURN server authorization")
         )
+        .arg(
+            Arg::new("turn-secret-file")
+            .long("turn-secret-file")
+            .value_name("PATH")
+            .help("Path to a file containing the shared secret for TURN server authorization")
+        )
         .arg(Arg::new("debug")
             .long("debug")
             .help("Enable detailed debug logging. Off by default.")
@@ -240,14 +267,17 @@ async fn main() -> anyhow::Result<()> {
 
     let tun_device: &String = matches.get_one("tun-device").unwrap();
 
+    // We obtain this information regardless of the presence of a turn-server,
+    // because we always want to inform about security warnings related to the
+    // `turn-secret` option.
+    let turn_auth = get_turn_secret(&matches)?;
+
     let udp_config = match matches.get_one::<String>("turn-server") {
         None => Default::default(),
         Some(server) => {
             let mut config =
                 TurnConfig::new(server).context("TURN server isn't a valid Tor address")?;
-            if let Some(secret) = matches.get_one::<String>("turn-secret") {
-                config.auth = TurnAuth::Secret(secret.to_owned());
-            }
+            config.auth = turn_auth;
             UdpTunnelChoice::Turn(Arc::new(config))
         }
     };
