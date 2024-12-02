@@ -290,6 +290,11 @@ async fn main() -> anyhow::Result<()> {
         tun_device
     );
 
+    // Warn if `turn-secret was supplied`
+    if matches.get_one::<String>("turn-secret").is_some() {
+        warn!("Providing --turn-secret opens a security vulnerability, consider using --turn-secret-file exclusively");
+    }
+
     // Check whether we can call setsockopt(). If we can't, don't bother doing so in future, since
     // we probably don't have the capabilities; just print an explanatory warning instead.
     #[cfg(target_os = "linux")]
