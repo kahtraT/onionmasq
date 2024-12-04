@@ -74,7 +74,7 @@ echo '<a href="all">all</a><br/>' > coverage/index.html
 
 if [ "$UNIT" = yes ] ; then
     # Run the unit tests, with coverage.
-    ./maint/with_coverage -o coverage/unit cargo test -p onionmasq -p onion-tunnel
+    ./maint/with_coverage -o coverage/unit cargo test -p onionmasq -p onion-tunnel --all-features
     mv coverage_meta coverage_meta_unit
     echo '<a href="unit">unit</a><br/>' >> coverage/index.html
 fi
@@ -86,7 +86,7 @@ if [ "$INTEGRATION" = yes ] ; then
     fi
 
     # Compile and give capabilities.
-    ./maint/with_coverage -o coverage/integration -s cargo build -p onionmasq
+    ./maint/with_coverage -o coverage/integration -s cargo build -p onionmasq --all-features
     sudo setcap cap_net_admin+ep ./target/debug/onionmasq
 
     # Run the actual integration tests.
