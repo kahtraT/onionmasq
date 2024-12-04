@@ -32,6 +32,7 @@ use smoltcp::{
     phy::Medium,
     wire::{IpAddress, IpCidr, Ipv4Address},
 };
+#[cfg(feature = "pcap")]
 use std::fs::File;
 use std::pin::Pin;
 use std::sync::Mutex;
@@ -52,6 +53,7 @@ pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
 use rand::RngCore;
 use smoltcp::iface::{SocketHandle, SocketSet};
+#[cfg(feature = "pcap")]
 use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::socket::tcp::State as TcpState;
 use smoltcp::socket::Socket;
@@ -71,6 +73,7 @@ type TunnelDevice = VirtualDevice<AsyncDevice<ASYNC_DEVICE_BUFFER_SIZE>>;
 
 /// A wrapper for the `TunnelDevice` that might wrap it in a `PcapWriter`, or not.
 enum TunnelDeviceWrapper {
+    #[cfg(feature = "pcap")]
     Pcap(PcapWriter<TunnelDevice, File>),
     Raw(TunnelDevice),
 }
@@ -79,6 +82,7 @@ impl TunnelDeviceWrapper {
     fn inner(&mut self) -> &mut TunnelDevice {
         match self {
             TunnelDeviceWrapper::Raw(ref mut d) => d,
+            #[cfg(feature = "pcap")]
             TunnelDeviceWrapper::Pcap(ref mut d) => d.get_mut(),
         }
     }
@@ -220,6 +224,7 @@ where
 
         let socket_set = Arc::new(Mutex::new(SocketSet::new(vec![])));
 
+        #[cfg(feature = "pcap")]
         let device = match config.pcap_path {
             Some(v) => {
                 error!("*** WARNING WARNING WARNING ***");
@@ -232,6 +237,8 @@ where
             }
             None => TunnelDeviceWrapper::Raw(device),
         };
+        #[cfg(not(feature = "pcap"))]
+        let device = TunnelDeviceWrapper::Raw(device);
 
         let poll_notify = Arc::new(Notify::new());
 
@@ -340,6 +347,7 @@ where
         #[allow(clippy::unwrap_used)]
         let mut socket_set = self.socket_set.lock().unwrap();
         match self.device {
+            #[cfg(feature = "pcap")]
             TunnelDeviceWrapper::Pcap(ref mut d) => {
                 self.interface.poll(Instant::now(), d, &mut socket_set)
             }

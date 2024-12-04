@@ -17,6 +17,7 @@ pub enum TunnelError {
     ArtiSetup(#[source] ArtiError),
     #[error("TUN interface setup failed: {0}")]
     TunSetup(#[source] io::Error),
+    #[cfg(feature = "pcap")]
     #[error("Failed to open pcap dump file: {0}")]
     PcapSetup(#[source] io::Error),
     #[error("Failed to set up pluggable transports: {0}")]
