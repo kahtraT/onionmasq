@@ -56,7 +56,7 @@ echo "ok"
 echo -n "starting coturn ... "
 turnserver -c ./tests/turn.conf &> /dev/null &
 turn=\\\$!
-echo "ok (pid: $turn)"
+echo "ok (pid: \\\$turn)"
 
 echo -n "starting onionmasq with coverage ... "
 ./maint/with_coverage -o coverage/integration -c ./target/debug/onionmasq -a $CHUTNEY_PATH/net/nodes/arti.toml --turn-server 127.0.0.1:3478 --turn-secret foobar &> /dev/null &
