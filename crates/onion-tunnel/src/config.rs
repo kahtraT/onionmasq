@@ -183,3 +183,89 @@ impl Hash for TurnConfig {
         self.auth.hash(state);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use arti_client::config::pt::TransportConfigBuilder;
+    use tor_linkspec::PtTransportName;
+
+    use super::*;
+
+    #[test]
+    fn arti_config() {
+        let mut cfg = TunnelConfig::default();
+        cfg.state_dir = Some(PathBuf::from_str("foo").unwrap());
+        cfg.cache_dir = Some(PathBuf::from_str("bar").unwrap());
+        let scaffolding = Arc::new(());
+        let arti_cfg = cfg.arti_config(scaffolding).unwrap();
+
+        // Create a default arti config with some changes applied.
+        let mut default_arti_cfg = TorClientConfigBuilder::default();
+        default_arti_cfg.address_filter().allow_local_addrs(true);
+        default_arti_cfg
+            .storage()
+            .state_dir(CfgPath::new_literal("foo"));
+        default_arti_cfg
+            .storage()
+            .cache_dir(CfgPath::new_literal("bar"));
+        let default_arti_cfg = default_arti_cfg.build().unwrap();
+
+        assert_eq!(arti_cfg, default_arti_cfg);
+    }
+
+    #[test]
+    fn bridges() {
+        let mut cfg = TunnelConfig::default();
+
+        // The following bridge lines were taken from arti's unit tests.
+        cfg.bridge_lines = vec![
+            "38.229.33.83:80 $0bac39417268b96b9f514e7f63fa6fba1a788955 ed25519:dGhpcyBpcyBpbmNyZWRpYmx5IHNpbGx5ISEhISEhISE".into(),
+            "obfs4 some-host:80 $0bac39417268b96b9f514e7f63fa6fba1a788955 iat-mode=1".into()
+        ];
+
+        let scaffolding = Arc::new(());
+        let arti_cfg = cfg.arti_config(scaffolding).unwrap();
+
+        let mut default_arti_cfg = TorClientConfigBuilder::default();
+        default_arti_cfg.bridges().bridges().push(BridgeConfigBuilder::from_str("38.229.33.83:80 $0bac39417268b96b9f514e7f63fa6fba1a788955 ed25519:dGhpcyBpcyBpbmNyZWRpYmx5IHNpbGx5ISEhISEhISE").unwrap());
+        default_arti_cfg.bridges().bridges().push(
+            BridgeConfigBuilder::from_str(
+                "obfs4 some-host:80 $0bac39417268b96b9f514e7f63fa6fba1a788955 iat-mode=1",
+            )
+            .unwrap(),
+        );
+        default_arti_cfg
+            .bridges()
+            .enabled(BoolOrAuto::Explicit(true));
+
+        default_arti_cfg.address_filter().allow_local_addrs(true);
+        let default_arti_cfg = default_arti_cfg.build().unwrap();
+
+        assert_eq!(arti_cfg, default_arti_cfg);
+    }
+
+    #[test]
+    #[cfg(feature = "pluggable-transports")]
+    fn pluggable_transports() {
+        use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+        let mut cfg = TunnelConfig::default();
+        cfg.unmanaged_pt_port = Some(4242);
+        cfg.transport_type = Some("obfs4".into());
+        let scaffolding = Arc::new(());
+        let arti_cfg = cfg.arti_config(scaffolding).unwrap();
+
+        let mut default_arti_cfg = TorClientConfigBuilder::default();
+        let mut tcb = TransportConfigBuilder::default();
+        tcb.protocols(vec![PtTransportName::from_str("obfs4").unwrap()])
+            .proxy_addr(SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)),
+                4242,
+            ));
+        default_arti_cfg.bridges().transports().push(tcb);
+        default_arti_cfg.address_filter().allow_local_addrs(true);
+        let default_arti_cfg = default_arti_cfg.build().unwrap();
+
+        assert_eq!(arti_cfg, default_arti_cfg);
+    }
+}
