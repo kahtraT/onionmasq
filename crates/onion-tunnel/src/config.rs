@@ -71,6 +71,7 @@ pub struct TunnelConfig {
     pub unmanaged_pt_port: Option<u16>,
     // pluggable transport type
     pub transport_type: Option<String>,
+    #[cfg(feature = "pcap")]
     /// A path to write a pcap file to for debugging.
     pub pcap_path: Option<PathBuf>,
 }
