@@ -346,15 +346,9 @@ where
     fn poll(&mut self) -> bool {
         #[allow(clippy::unwrap_used)]
         let mut socket_set = self.socket_set.lock().unwrap();
-        match self.device {
-            #[cfg(feature = "pcap")]
-            TunnelDeviceWrapper::Pcap(ref mut d) => {
-                self.interface.poll(Instant::now(), d, &mut socket_set)
-            }
-            TunnelDeviceWrapper::Raw(ref mut d) => {
-                self.interface.poll(Instant::now(), d, &mut socket_set)
-            }
-        }
+
+        self.interface
+            .poll(Instant::now(), self.device.inner(), &mut socket_set)
     }
 
     fn poll_delay(&mut self) -> Option<Duration> {
