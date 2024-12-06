@@ -24,6 +24,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Transformations;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
@@ -68,10 +70,19 @@ public class HomeFragment extends Fragment {
         final TextView textView = binding.textVpnState;
         homeViewModel.getText().observe(getViewLifecycleOwner(), textView::setText);
 
-        OnionMasq.getEventObservable().observe(getViewLifecycleOwner(), event -> {
-            boolean hasInet = Boolean.TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
-            Status status = VpnStatusObservable.getStatus().getValue();
-            homeViewModel.update(event, getContext(), status, hasInet);
+        // Create a LiveData to combine VPN status, internet connectivity and OnionMasq events
+        LiveData<VpnStatusObservable.VpnConnectionStatus> vpnConnectionStatus = Transformations.switchMap(
+                VpnStatusObservable.getStatus(),
+                status -> Transformations.switchMap(
+                        VpnStatusObservable.hasInternetConnectivity(),
+                        hasInternet -> Transformations.map(
+                                OnionMasq.getEventObservable(),
+                                event -> new VpnStatusObservable.VpnConnectionStatus(status, event, hasInternet)
+                        )
+                )
+        );
+        vpnConnectionStatus.observe(getViewLifecycleOwner(), vpnStatus -> {
+            homeViewModel.update(vpnStatus.event, getContext(), vpnStatus.status, vpnStatus.hasInternet);
         });
         final TextView progressTextView = binding.textProgress;
         homeViewModel.getProgressText().observe(getViewLifecycleOwner(), progressTextView::setText);

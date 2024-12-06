@@ -6,9 +6,11 @@ import android.util.Log;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+
 import org.torproject.artitoyvpn.R;
 
 import org.torproject.artitoyvpn.utils.Utils;
+import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.logging.LogObservable;
 
 public class VpnStatusObservable {
@@ -20,6 +22,7 @@ public class VpnStatusObservable {
         STOPPING_UI,
         STOPPING,
         ERROR;
+
         public int getStateDescriptionResId() {
             return switch (this) {
                 case STARTING -> R.string.state_description_starting;
@@ -101,4 +104,17 @@ public class VpnStatusObservable {
     public static LiveData<Boolean> hasInternetConnectivity() {
         return instance.hasInternetConnectivity;
     }
+
+    public static class VpnConnectionStatus {
+        public final Status status;
+        public final OnionmasqEvent event;
+        public final boolean hasInternet;
+
+        public VpnConnectionStatus(Status status, OnionmasqEvent event, boolean hasInternet) {
+            this.status = status;
+            this.event = event;
+            this.hasInternet = hasInternet;
+        }
+    }
+
 }
