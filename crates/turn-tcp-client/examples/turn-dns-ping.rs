@@ -8,7 +8,7 @@ use std::time::Instant;
 use tokio::net::lookup_host;
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
-use tor_rtcompat::{PreferredRuntime, TcpProvider};
+use tor_rtcompat::{NetStreamProvider, PreferredRuntime};
 use turn_tcp_client::proto::REQUESTED_FAMILY_IPV4;
 use turn_tcp_client::{
     allocation::{TurnAllocation, TurnAllocationRead},
