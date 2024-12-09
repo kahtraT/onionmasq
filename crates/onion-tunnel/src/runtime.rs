@@ -12,7 +12,7 @@ use futures::{AsyncRead, AsyncWrite, Stream};
 use tokio::net::{TcpSocket, TcpStream};
 use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
-use tor_rtcompat::{CompoundRuntime, TcpListener, TcpProvider};
+use tor_rtcompat::{CompoundRuntime, NetStreamListener, NetStreamProvider};
 
 use crate::accounting::BandwidthCounter;
 use crate::scaffolding::TunnelScaffolding;
@@ -22,13 +22,14 @@ use tracing::{trace, warn};
 ///
 /// # Warning
 ///
-/// This runtime does NOT implement `TcpProvider::listen`. Attempting to use that function will
+/// This runtime does NOT implement `NetStreamProvider::listen`. Attempting to use that function will
 /// result in a panic.
 pub type OnionTunnelArtiRuntime<S> = CompoundRuntime<
     ArtiRuntime,
     ArtiRuntime,
     ArtiRuntime,
-    OnionTunnelArtiTcpProvider<S>,
+    OnionTunnelArtiNetStreamProvider<S>,
+    ArtiRuntime,
     ArtiRuntime,
     ArtiRuntime,
 >;
@@ -37,23 +38,24 @@ pub type OnionTunnelArtiRuntime<S> = CompoundRuntime<
 pub async fn make_runtime<S: TunnelScaffolding>(scaffolding: Arc<S>) -> OnionTunnelArtiRuntime<S> {
     #[allow(clippy::expect_used)]
     let rt = ArtiRuntime::current().expect("Unable to get runtime");
-    let tcp_provider = OnionTunnelArtiTcpProvider { scaffolding };
+    let tcp_provider = OnionTunnelArtiNetStreamProvider { scaffolding };
     CompoundRuntime::new(
         rt.clone(),
         rt.clone(),
         rt.clone(),
         tcp_provider,
         rt.clone(),
+        rt.clone(),
         rt,
     )
 }
 
-pub struct OnionTunnelArtiTcpProvider<S> {
+pub struct OnionTunnelArtiNetStreamProvider<S> {
     scaffolding: Arc<S>,
 }
 
 // manually implemented, since derive tries to have `S: Clone`
-impl<S> Clone for OnionTunnelArtiTcpProvider<S> {
+impl<S> Clone for OnionTunnelArtiNetStreamProvider<S> {
     fn clone(&self) -> Self {
         Self {
             scaffolding: Arc::clone(&self.scaffolding),
@@ -68,11 +70,11 @@ pub struct OnionTcpStream {
 pub struct Unimplemented;
 
 #[async_trait]
-impl<S: TunnelScaffolding> TcpProvider for OnionTunnelArtiTcpProvider<S> {
-    type TcpStream = OnionTcpStream;
-    type TcpListener = Unimplemented;
+impl<S: TunnelScaffolding> NetStreamProvider for OnionTunnelArtiNetStreamProvider<S> {
+    type Stream = OnionTcpStream;
+    type Listener = Unimplemented;
 
-    async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::TcpStream> {
+    async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::Stream> {
         trace!("New Arti TCP connection to {}", addr);
         let socket = if addr.is_ipv4() {
             TcpSocket::new_v4()?
@@ -95,8 +97,8 @@ impl<S: TunnelScaffolding> TcpProvider for OnionTunnelArtiTcpProvider<S> {
         Ok(OnionTcpStream { inner })
     }
 
-    async fn listen(&self, _: &SocketAddr) -> IoResult<Self::TcpListener> {
-        panic!("attempted to call OnionTunnelTcpProvider::listen()!")
+    async fn listen(&self, _: &SocketAddr) -> IoResult<Self::Listener> {
+        panic!("attempted to call OnionTunnelNetStreamProvider::listen()!")
     }
 }
 
@@ -168,13 +170,9 @@ impl AsyncWrite for OnionTcpStream {
     }
 }
 #[async_trait]
-impl TcpListener for Unimplemented {
-    type TcpStream = OnionTcpStream;
+impl NetStreamListener for Unimplemented {
+    type Stream = OnionTcpStream;
     type Incoming = Unimplemented;
-
-    async fn accept(&self) -> IoResult<(Self::TcpStream, SocketAddr)> {
-        unimplemented!()
-    }
 
     fn incoming(self) -> Self::Incoming {
         unimplemented!()
