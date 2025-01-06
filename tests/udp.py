@@ -27,15 +27,17 @@ def client():
     print("creating UDP client socket ... ", end="", flush=True)
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, 0)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, str(INTERFACE + "\0").encode("utf-8"))
+    s.bind(("169.254.42.1", 0))
+    s.connect(SERVER)
     print("ok")
 
     datagram = str(uuid.uuid4()).encode("utf-8")
     print("sending datagram ... ", end="", flush=True)
-    assert s.sendto(datagram, SERVER) == len(datagram)
+    assert s.send(datagram) == len(datagram)
     print("ok")
 
     print("receiving datagram ... ", end="", flush=True)
-    assert s.recvfrom(1024) == (datagram, SERVER)
+    assert s.recv(1024) == datagram
     print("ok")
 
 serverThread = threading.Thread(target=server)
