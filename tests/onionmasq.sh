@@ -47,6 +47,7 @@ echo "ok (pid: \\\$onionmasq)"
 ./tests/dns.sh
 ./tests/http.sh
 ./tests/udp.py
+./tests/isolation_cookie.py
 
 # Terminate the inner onionmasq, that is the command spawned by with_coverage,
 # but now the with_coverage command itself, which is needed for coverage report
