@@ -12,7 +12,7 @@ use futures::{AsyncRead, AsyncWrite, Stream};
 use tokio::net::{TcpSocket, TcpStream};
 use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
-use tor_rtcompat::{CompoundRuntime, NetStreamListener, NetStreamProvider};
+use tor_rtcompat::{CompoundRuntime, NetStreamListener, NetStreamProvider, StreamOps};
 
 use crate::accounting::BandwidthCounter;
 use crate::scaffolding::TunnelScaffolding;
@@ -169,6 +169,9 @@ impl AsyncWrite for OnionTcpStream {
         AsyncWrite::poll_close(Pin::new(&mut this.compat()), cx)
     }
 }
+
+impl StreamOps for OnionTcpStream {}
+
 #[async_trait]
 impl NetStreamListener for Unimplemented {
     type Stream = OnionTcpStream;
