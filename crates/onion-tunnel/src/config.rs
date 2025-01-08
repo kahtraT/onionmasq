@@ -269,4 +269,20 @@ mod tests {
 
         assert_eq!(arti_cfg, default_arti_cfg);
     }
+
+    #[test]
+    #[cfg(feature = "udp-tunnel")]
+    fn turn_config() {
+        assert_eq!(
+            TurnConfig::new("127.0.0.1").unwrap(),
+            TurnConfig {
+                tor_addr: ("127.0.0.1", DEFAULT_TURN_PORT).into_tor_addr().unwrap(),
+                auth: TurnAuth::None,
+            }
+        );
+        assert_eq!(
+            TurnConfig::new("").unwrap_err(),
+            TorAddrError::InvalidHostname
+        );
+    }
 }
