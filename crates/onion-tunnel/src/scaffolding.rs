@@ -315,3 +315,57 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
 }
 
 impl TunnelScaffolding for () {}
+
+#[cfg(test)]
+mod test {
+    use smoltcp::wire::IpAddress;
+
+    use super::*;
+
+    struct DummyScaffolding;
+    impl TunnelScaffolding for DummyScaffolding {}
+
+    #[test]
+    fn default() {
+        let dummy = DummyScaffolding {};
+        assert_eq!(
+            dummy.protect(-1, &"127.0.0.1:80".parse().unwrap()).unwrap(),
+            ()
+        );
+        assert_eq!(
+            dummy
+                .isolate(
+                    IpEndpoint::new(IpAddress::v4(127, 0, 0, 1), 80),
+                    IpEndpoint::new(IpAddress::v4(127, 0, 0, 1), 80),
+                    17
+                )
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            dummy.locate(
+                IpEndpoint::new(IpAddress::v4(127, 0, 0, 1), 80),
+                IpEndpoint::new(IpAddress::v4(127, 0, 0, 1), 80),
+                17
+            ),
+            None
+        );
+
+        dummy.on_bootstrapped();
+        dummy.on_directory(HashMap::new());
+        //dummy.on_established(...);
+        //dummy.on_arti_failure(...);
+        dummy.on_socket_close(
+            IpEndpoint::new(IpAddress::v4(127, 0, 0, 1), 80),
+            IpEndpoint::new(IpAddress::v4(127, 0, 0, 1), 80),
+            None,
+        );
+
+        assert!(dummy.command_stream().is_none());
+        assert_eq!(dummy.get_bandwidth_counter(0), None);
+
+        //dummy.udp_tunnel(...);
+        #[cfg(feature = "udp-tunnel")]
+        assert_eq!(dummy.udp_prebuild(0), HashMap::new());
+    }
+}
