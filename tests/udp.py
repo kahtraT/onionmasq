@@ -9,11 +9,11 @@ import os
 import time
 
 INTERFACE = "onion0"
-SERVER = ("127.0.0.1", 8080)
+SERVER = (os.environ["DUMMY0_IP4"], 8080)
 
 # A stupid UDP echo server.
 def server():
-    print("creating UDP server socket ... ", end="", flush=True)
+    print("creating IPv4 UDP server socket ... ", end="", flush=True)
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, 0)
     s.bind(SERVER)
     print("ok")
@@ -24,7 +24,7 @@ def server():
 
 # A stupid UDP client.
 def client():
-    print("creating UDP client socket ... ", end="", flush=True)
+    print("creating IPv4 UDP client socket ... ", end="", flush=True)
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, 0)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, str(INTERFACE + "\0").encode("utf-8"))
     s.bind(("169.254.42.1", 0))
@@ -32,11 +32,11 @@ def client():
     print("ok")
 
     datagram = str(uuid.uuid4()).encode("utf-8")
-    print("sending datagram ... ", end="", flush=True)
+    print("sending IPv4 datagram ... ", end="", flush=True)
     assert s.send(datagram) == len(datagram)
     print("ok")
 
-    print("receiving datagram ... ", end="", flush=True)
+    print("receiving IPv4 datagram ... ", end="", flush=True)
     assert s.recv(1024) == datagram
     print("ok")
 
@@ -50,6 +50,6 @@ except Exception as e:
     print(e)
     os._exit(1)
 
-print("udp test was successful")
+print("udp IPv4 test was successful")
 
 os._exit(0)
