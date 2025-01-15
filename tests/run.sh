@@ -14,14 +14,30 @@ if [ ! -f "./target/debug/onionmasq" ]; then
 fi
 # TODO: Check if binary has CAP_NET_ADMIN capability and was compiled with instructions.
 
+export DUMMY0_IP4="192.168.0.1"
+export DUMMY0_IP6="fd5b:955e:ad4d::"
+
 echo -n "creating pid and net namespace ... "
 unshare --pid --net --fork --mount-proc bash <<:
 echo "ok"
 
 set -euo pipefail
 
-echo -n "setting up the loopback interface ... "
+echo -n "setting up networking ... "
 ip link set lo up
+
+ip link add dummy0 type dummy
+ip link set dummy0 up
+ip addr add $DUMMY0_IP4/16 dev dummy0
+ip addr add $DUMMY0_IP6/48 dev dummy0
+
+ip tuntap add name onion0 mode tun user $SUDO_USER
+ip link set onion0 up
+ip addr add 169.254.42.1/24 dev onion0
+ip addr add fe80::/64 dev onion0
+ip route add 10.0.0.0/8 dev onion0
+ip -6 route add ::/0 dev onion0
+sysctl net.ipv4.conf.onion0.accept_local=1 &> /dev/null
 echo "ok"
 
 ./tests/chutney.sh &

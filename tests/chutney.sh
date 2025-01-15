@@ -27,8 +27,8 @@ set -euo pipefail
 
 export CHUTNEY_START_TIME=300
 echo -n "starting chutney ... "
-$CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/basic &> /dev/null
-$CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/basic &> /dev/null
+$CHUTNEY_PATH/chutney configure $CHUTNEY_PATH/networks/ipv6-exit-min &> /dev/null
+$CHUTNEY_PATH/chutney start $CHUTNEY_PATH/networks/ipv6-exit-min &> /dev/null
 echo "ok"
 
 # Endless loop here, terminate when above PID namespace ceases to exist.

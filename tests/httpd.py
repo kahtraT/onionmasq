@@ -5,18 +5,21 @@
 
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import sys
+import socket
 
-host = "127.0.0.1"
+host = "::"
 port = 8080
 
-class Server(BaseHTTPRequestHandler):
+class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        (client_addr, _) = self.client_address
 
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.end_headers()
-        self.wfile.write(bytes(client_addr, "utf-8"))
+        self.wfile.write(bytes(self.client_address[0], "utf-8"))
 
-server = HTTPServer((host, port), Server)
+class Server(HTTPServer):
+    address_family = socket.AF_INET6
+
+server = Server((host, port), Handler)
 server.serve_forever()
