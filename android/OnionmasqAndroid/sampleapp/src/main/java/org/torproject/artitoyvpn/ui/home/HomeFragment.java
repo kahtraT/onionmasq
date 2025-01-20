@@ -1,5 +1,7 @@
 package org.torproject.artitoyvpn.ui.home;
 
+import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
+
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
@@ -22,6 +24,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Transformations;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
@@ -40,14 +44,11 @@ public class HomeFragment extends Fragment {
     private FragmentHomeBinding binding;
 
     ActivityResultLauncher<Intent> startForResult = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
-            new ActivityResultCallback<ActivityResult>() {
-                @Override
-                public void onActivityResult(ActivityResult result) {
-                    if (result.getResultCode() == Activity.RESULT_OK) {
-                        VpnServiceCommand.startVpn(getContext());
-                    } else {
-                        VpnStatusObservable.update(Status.ERROR);
-                    }
+            result -> {
+                if (result.getResultCode() == Activity.RESULT_OK) {
+                    VpnServiceCommand.startVpn(getContext());
+                } else {
+                    VpnStatusObservable.update(Status.ERROR);
                 }
             });
 
@@ -67,13 +68,29 @@ public class HomeFragment extends Fragment {
         View root = binding.getRoot();
 
         final TextView textView = binding.textVpnState;
-        homeViewModel.getText().observe(getViewLifecycleOwner(), s -> textView.setText(s));
+        homeViewModel.getText().observe(getViewLifecycleOwner(), textView::setText);
 
-        OnionMasq.getEventObservable().observe(getViewLifecycleOwner(), event -> homeViewModel.update(event, getContext()));
+        // Create a LiveData to combine VPN status, internet connectivity and OnionMasq events
+        LiveData<VpnStatusObservable.VpnConnectionStatus> vpnConnectionStatus = Transformations.switchMap(
+                VpnStatusObservable.getStatus(),
+                status -> Transformations.switchMap(
+                        VpnStatusObservable.hasInternetConnectivity(),
+                        hasInternet -> Transformations.map(
+                                OnionMasq.getEventObservable(),
+                                event -> new VpnStatusObservable.VpnConnectionStatus(status, event, hasInternet)
+                        )
+                )
+        );
+        vpnConnectionStatus.observe(getViewLifecycleOwner(), vpnStatus -> {
+            homeViewModel.update(vpnStatus.event, getContext(), vpnStatus.status, vpnStatus.hasInternet);
+        });
         final TextView progressTextView = binding.textProgress;
-        homeViewModel.getProgressText().observe(getViewLifecycleOwner(), s -> progressTextView.setText(s));
+        homeViewModel.getProgressText().observe(getViewLifecycleOwner(), progressTextView::setText);
 
-        VpnStatusObservable.getDataUsage().observe(getViewLifecycleOwner(), dataUsage -> homeViewModel.updateDataUsage(root.getContext(), dataUsage));
+        VpnStatusObservable.getDataUsage().observe(getViewLifecycleOwner(), dataUsage -> {
+            boolean hasInet = Boolean.TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
+            homeViewModel.updateDataUsage(root.getContext(), dataUsage, hasInet);
+        });
         homeViewModel.getOverallThroughputText().observe(getViewLifecycleOwner(), s -> binding.textBandwidth.setText(s));
         homeViewModel.getThroughputText().observe(getViewLifecycleOwner(), s -> binding.textBandwidthPerSec.setText(s));
 
@@ -89,8 +106,11 @@ public class HomeFragment extends Fragment {
         });
 
         final Button vpnButton = binding.buttonMain;
-        VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> homeViewModel.update(status, getContext()));
-        homeViewModel.getButtonText().observe(getViewLifecycleOwner(), text -> vpnButton.setText(text));
+        VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> {
+            boolean hasInet = Boolean.TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
+            homeViewModel.update(status, getContext(),hasInet);
+        });
+        homeViewModel.getButtonText().observe(getViewLifecycleOwner(), vpnButton::setText);
         vpnButton.setOnClickListener(view -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     homeViewModel.askForNotificationPermission()) {
@@ -107,7 +127,7 @@ public class HomeFragment extends Fragment {
     private void handleVpnButton(Context context) {
         Status status = VpnStatusObservable.getStatus().getValue();
         Log.d("HANDLE_VPN_BTN", "handle " + status);
-        switch (status) {
+        switch (status != null ? status : STOPPED) {
             case STOPPING:
             case STARTING:
             case RUNNING:
@@ -138,7 +158,7 @@ public class HomeFragment extends Fragment {
         try {
             vpnIntent = VpnService.prepare(getContext().getApplicationContext()); // stops the VPN connection created by another application.
         } catch (NullPointerException npe) {
-            VpnStatusObservable.update(VpnStatusObservable.Status.ERROR);
+            VpnStatusObservable.update(Status.ERROR);
         }
         if (vpnIntent != null) {
             startForResult.launch(vpnIntent);

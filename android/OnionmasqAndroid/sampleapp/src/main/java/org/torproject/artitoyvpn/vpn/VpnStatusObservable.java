@@ -7,7 +7,10 @@ import android.util.Log;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
+import org.torproject.artitoyvpn.R;
+
 import org.torproject.artitoyvpn.utils.Utils;
+import org.torproject.onionmasq.events.OnionmasqEvent;
 import org.torproject.onionmasq.logging.LogObservable;
 
 public class VpnStatusObservable {
@@ -18,20 +21,32 @@ public class VpnStatusObservable {
         RUNNING,
         STOPPING_UI,
         STOPPING,
-        ERROR
+        ERROR;
+
+        public int getStateDescriptionResId() {
+            return switch (this) {
+                case STARTING -> R.string.state_description_starting;
+                case RUNNING -> R.string.state_description_running;
+                case STOPPING -> R.string.state_description_stopping;
+                case STOPPED -> R.string.state_description_off;
+                case ERROR -> R.string.state_description_error;
+                default -> 0;
+            };
+        }
     }
 
     private final MutableLiveData<DataUsage> dataUsage;
 
-    private final MutableLiveData<VpnStatusObservable.Status> statusLiveData;
+    private final MutableLiveData<Status> statusLiveData;
 
-    private boolean hasInternetConnectivity;
+    private final MutableLiveData<Boolean> hasInternetConnectivity;
 
     private static VpnStatusObservable instance;
 
     private VpnStatusObservable() {
         statusLiveData = new MutableLiveData<>(STOPPED);
         dataUsage = new MutableLiveData<>(new DataUsage());
+        hasInternetConnectivity = new MutableLiveData<>(false);
     }
 
     public static VpnStatusObservable getInstance() {
@@ -52,7 +67,7 @@ public class VpnStatusObservable {
     }
 
     public static void updateConnectivity(boolean hasInternetConnectivity) {
-        instance.hasInternetConnectivity = hasInternetConnectivity;
+        instance.hasInternetConnectivity.postValue(hasInternetConnectivity);
     }
 
     public static void updateDataUsage(long downstream, long upstream) {
@@ -86,6 +101,20 @@ public class VpnStatusObservable {
         return instance.statusLiveData;
     }
 
-    public static boolean hasInternetConnectivity() { return instance.hasInternetConnectivity; }
+    public static LiveData<Boolean> hasInternetConnectivity() {
+        return instance.hasInternetConnectivity;
+    }
+
+    public static class VpnConnectionStatus {
+        public final Status status;
+        public final OnionmasqEvent event;
+        public final boolean hasInternet;
+
+        public VpnConnectionStatus(Status status, OnionmasqEvent event, boolean hasInternet) {
+            this.status = status;
+            this.event = event;
+            this.hasInternet = hasInternet;
+        }
+    }
 
 }

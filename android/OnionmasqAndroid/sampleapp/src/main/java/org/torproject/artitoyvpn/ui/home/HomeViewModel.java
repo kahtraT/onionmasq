@@ -66,8 +66,7 @@ public class HomeViewModel extends AndroidViewModel {
         return throughputTextOverall;
     }
 
-    public void updateDataUsage(Context context, DataUsage dataUsage) {
-        boolean hasInet = VpnStatusObservable.hasInternetConnectivity();
+    public void updateDataUsage(Context context, DataUsage dataUsage, boolean hasInet) {
         String received = Formatter.formatFileSize(context, hasInet ? dataUsage.downstreamDataPerSec : 0);
         String sent = Formatter.formatFileSize(context, hasInet ? dataUsage.upstreamDataPerSec : 0);
         throughputText.postValue(context.getString(R.string.bandwidth_stats_per_sec, received, sent));
@@ -78,15 +77,15 @@ public class HomeViewModel extends AndroidViewModel {
             throughputTextOverall.postValue(context.getString(R.string.bandwidth_stats, receivedOverall, sentOverall));
         }
     }
-    public void update(OnionmasqEvent onionmasqEvent, Context context) {
+
+    public void update(OnionmasqEvent onionmasqEvent, Context context, VpnStatusObservable.Status status, boolean hasInternetConnectivity) {
         if (onionmasqEvent instanceof BootstrapEvent event) {
-            if (VpnStatusObservable.getStatus().getValue() != STARTING) {
+            if (status != STARTING) {
                 return;
             }
 
-            if(!VpnStatusObservable.hasInternetConnectivity()) {
-                VpnStatusObservable.Status status = VpnStatusObservable.getStatus().getValue();
-                update(status, context);
+            if (!hasInternetConnectivity) {
+                update(status, context, false);
                 return;
             }
 
@@ -96,50 +95,33 @@ public class HomeViewModel extends AndroidViewModel {
                 progressText.postValue(context.getString(R.string.bootstrap_at, (event.bootstrapPercent + "%")));
             }
         } else if (onionmasqEvent instanceof ConnectivityEvent) {
-            VpnStatusObservable.Status status = VpnStatusObservable.getStatus().getValue();
-            update(status, context);
+            update(status, context, hasInternetConnectivity);
         }
     }
 
-    public void update(VpnStatusObservable.Status status, Context context) {
+    public void update(VpnStatusObservable.Status status, Context context, boolean hasInternetConnectivity) {
         switch (status) {
-            case STARTING -> {
-                stateText.postValue(context.getString(R.string.state_description_starting));
+            case STARTING:
+            case RUNNING:
+            case STOPPING:
+                stateText.postValue(context.getString(status.getStateDescriptionResId())); // See point 2
                 buttonText.postValue(context.getString(R.string.stop));
-                if (VpnStatusObservable.hasInternetConnectivity()) {
-                    progressText.postValue(null);
-                } else {
-                    progressText.postValue(context.getString(R.string.connectivity_changed_no_internet));
-                }
-            }
-            case RUNNING -> {
-                stateText.postValue(context.getString(R.string.state_description_running));
-                buttonText.postValue(context.getString(R.string.stop));
-                if (VpnStatusObservable.hasInternetConnectivity()) {
-                    progressText.postValue(null);
-                } else {
-                    progressText.postValue(context.getString(R.string.connectivity_changed_no_internet));
-                }
-            }
-            case STOPPING -> {
-                stateText.postValue(context.getString(R.string.state_description_stopping));
-                buttonText.postValue(context.getString(R.string.stop));
-                if (VpnStatusObservable.hasInternetConnectivity()) {
-                    progressText.postValue(null);
-                } else {
-                    progressText.postValue(context.getString(R.string.connectivity_changed_no_internet));
-                }
-            }
-            case STOPPED -> {
-                stateText.postValue(context.getString(R.string.state_description_off));
+                updateConnectivityStatus(context, hasInternetConnectivity);
+                break;
+            case STOPPED:
+            case ERROR:
+                stateText.postValue(context.getString(status.getStateDescriptionResId())); // See point 2
                 buttonText.postValue(context.getString(R.string.start));
                 progressText.postValue(null);
-            }
-            case ERROR -> {
-                stateText.postValue(context.getString(R.string.state_description_error));
-                buttonText.postValue(context.getString(R.string.start));
-                progressText.postValue(null);
-            }
+                break;
+        }
+    }
+
+    private void updateConnectivityStatus(Context context, boolean hasInternetConnectivity) {
+        if (hasInternetConnectivity) {
+            progressText.postValue(null);
+        } else {
+            progressText.postValue(context.getString(R.string.connectivity_changed_no_internet));
         }
     }
 
