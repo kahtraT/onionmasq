@@ -118,14 +118,20 @@ rust-latest-test:
 rust-coverage-aggregated:
   stage: test_rust
   image: rust:latest
+  tags:
+    - privileged
   script:
     - apt update && apt upgrade -y
-    - apt install -y python3 python3-bs4
+    - apt install -y python3 python3-pip git coturn uuid dnsmasq sudo libcap2-bin iproute2 dnsutils tor
+    - pip install --break-system-packages typing-extensions typeguard beautifulsoup4
+    - git clone https://gitlab.torproject.org/tpo/core/chutney.git
+    - export CHUTNEY_PATH=./chutney
     - rustup component add llvm-tools
     - cargo install grcov
-    - ./maint/with_coverage cargo test -p onionmasq -p onion-tunnel --all-features
+    - ./maint/coverage all
   artifacts:
     paths:
+      - log
       - coverage
 
 # deploy onionmasq
