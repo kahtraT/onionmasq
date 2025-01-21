@@ -27,7 +27,7 @@ turn=\\\$!
 echo "ok (pid: \\\$turn)"
 
 echo -n "starting onionmasq with coverage ... "
-./maint/with_coverage -o coverage/integration -c ./target/debug/onionmasq -a $CHUTNEY_PATH/net/nodes/arti.toml --turn-server 127.0.0.1:3478 --turn-secret foobar --verbose &> log &
+./maint/with_coverage -o coverage/integration -c ./target/debug/onionmasq -a $CHUTNEY_PATH/net/nodes/arti.toml --disable-fs-permission-checks --turn-server 127.0.0.1:3478 --turn-secret foobar --verbose &> log &
 onionmasq=\\\$!
 # Wait for a few seconds to let onionmasq start properly.
 sleep 5

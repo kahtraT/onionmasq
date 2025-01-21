@@ -15,6 +15,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
+use tor_config::mistrust::BuilderExt;
 use tor_config::ConfigurationSources;
 #[cfg(feature = "pluggable-transports")]
 use tor_linkspec::PtTransportName;
@@ -54,6 +55,8 @@ pub struct TunnelConfig {
     /// Having this option set, other arti configuration options,
     /// such as [`state_dir`] are fully ignored.
     pub arti_cfg_path: Option<PathBuf>,
+    /// Do not check permissions on the files we use.
+    pub disable_fs_permission_checks: bool,
     /// Where to store Arti's persistent state.
     pub state_dir: Option<PathBuf>,
     /// Where to store Arti's cache.
@@ -92,6 +95,11 @@ impl TunnelConfig {
                 tor_config::sources::MustRead::MustRead,
             );
 
+            if self.disable_fs_permission_checks {
+                sources.set_mistrust(fs_mistrust::Mistrust::new_dangerously_trust_everyone());
+                sources.push_option("storage.permissions.dangerously_trust_everyone=true");
+            }
+
             let cfg = sources.load().map_err(TunnelError::ArtiConfig)?;
             let tcc = tor_config::resolve::<TorClientConfig>(cfg)
                 .map_err(TunnelError::ArtiConfigResolve)?;
@@ -100,6 +108,10 @@ impl TunnelConfig {
         }
 
         let mut builder = TorClientConfigBuilder::default();
+
+        if self.disable_fs_permission_checks {
+            builder.storage().permissions().dangerously_trust_everyone();
+        }
 
         if let Some(ref state_dir) = self.state_dir {
             builder
