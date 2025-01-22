@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 
-echo -n "creating mount namespace for chutney ... "
-unshare --mount --mount-proc --fork bash <<:
+if [ -z "$CI" ]; then
+	NAMESPACES="--mount --mount-proc --fork"
+else
+	NAMESPACES=""
+fi
+
+echo -n "executing unveil $NAMESPACES ... "
+unshare $NAMESPACES bash <<:
 echo "ok"
 
 set -euo pipefail

@@ -192,6 +192,12 @@ async fn main() -> anyhow::Result<()> {
             .help("Path to a manual arti.toml configuration")
         )
         .arg(
+            Arg::new("disable-fs-permission-checks")
+            .long("disable-fs-permission-checks")
+            .help("Don't check permissions on the files we use")
+            .action(clap::ArgAction::SetTrue),
+        )
+        .arg(
             Arg::new("tun-device")
                 .short('d')
                 .long("device")
@@ -250,6 +256,8 @@ async fn main() -> anyhow::Result<()> {
     onion_cfg.arti_cfg_path = matches
         .get_one::<String>("arti-config")
         .map(|p| PathBuf::from_str(p).expect("invalid path supplied"));
+
+    onion_cfg.disable_fs_permission_checks = matches.get_flag("disable-fs-permission-checks");
 
     let filter = if matches.get_flag("debug") {
         ENV_FILTER_VERBOSE
