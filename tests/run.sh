@@ -14,11 +14,17 @@ if [ ! -f "./target/debug/onionmasq" ]; then
 fi
 # TODO: Check if binary has CAP_NET_ADMIN capability and was compiled with instructions.
 
+if [ -z "$CI" ]; then
+	NAMESPACES="--pid --net --fork --mount-proc"
+else
+	NAMESPACES=""
+fi
+
 export DUMMY0_IP4="172.23.39.177"
 export DUMMY0_IP6="fd5b:955e:ad4d::"
 
-echo -n "creating pid and net namespace ... "
-unshare --pid --net --fork --mount-proc bash <<:
+echo -n "executing unveil $NAMESPACES ... "
+unshare $NAMESPACES bash <<:
 echo "ok"
 
 set -euo pipefail
