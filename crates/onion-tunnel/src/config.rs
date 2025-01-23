@@ -15,7 +15,6 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
-use tor_config::mistrust::BuilderExt;
 use tor_config::ConfigurationSources;
 #[cfg(feature = "pluggable-transports")]
 use tor_linkspec::PtTransportName;
