@@ -13,7 +13,7 @@ pcap = []
 async-trait = "0.1"
 bimap = "0.6.3"
 bytes = "1.6"
-dns-message-parser = "0.7"
+dns-message-parser = "0.8"
 futures = "0.3"
 libc = "0.2"
 onionmasq-device-testing = { path = "../onionmasq-device-testing" }
