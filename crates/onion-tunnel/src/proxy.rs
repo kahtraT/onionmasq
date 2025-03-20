@@ -235,7 +235,7 @@ where
             proxy_dst: self.dest,
             tor_dst: &tor_addr,
             isolation_key: self.isolation_key.app_id,
-            tor_circuit: tor_circuit,
+            tor_circuit,
         });
 
         let (arti_r, arti_w) = arti_stream.split();
