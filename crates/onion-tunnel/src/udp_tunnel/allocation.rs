@@ -19,6 +19,7 @@ use tokio::{
     task::JoinHandle,
 };
 use tor_geoip::CountryCode;
+use tor_proto::stream::ClientStreamCtrl;
 use turn_tcp_client::{
     allocation::{ChannelBindAction, TurnAllocation, TurnAllocationRead, TurnReaderSignal},
     channel::ChannelNumber,
@@ -361,12 +362,19 @@ impl AllocationReaderWriter {
             context.isolation,
             context.instigator
         );
+
+        let tor_circuit = &arti_stream
+            .client_stream_ctrl()
+            .ok_or(())?
+            .circuit()
+            .ok_or(())?;
+
         context.scaffolding.on_established(ConnectionDetails {
             proxy_src: context.instigator.proxy_src,
             proxy_dst: context.instigator.proxy_dst,
             tor_dst: &context.config.tor_addr,
             isolation_key: context.isolation.app_id,
-            tor_circuit: arti_stream.circuit(),
+            tor_circuit: tor_circuit,
         });
 
         // Complete the "Allocation" handshake, authenticating to the server if requested
