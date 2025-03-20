@@ -12,6 +12,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tor_proto::stream::ClientStreamCtrl;
 use tracing::trace;
 
 use crate::dns::LockedDnsCookies;
@@ -219,12 +220,22 @@ where
 
         trace!("Got Arti stream for {:?}", tor_addr);
         self.socket.pause_synack(false);
+
+        let tor_circuit = &arti_stream
+            .client_stream_ctrl()
+            .ok_or(Error::new(
+                ErrorKind::Other,
+                "failed to obtain client_stream_ctrl",
+            ))?
+            .circuit()
+            .ok_or(Error::new(ErrorKind::Other, "failed to obtain circuits"))?;
+
         self.scaffolding.on_established(ConnectionDetails {
             proxy_src: self.source,
             proxy_dst: self.dest,
             tor_dst: &tor_addr,
             isolation_key: self.isolation_key.app_id,
-            tor_circuit: arti_stream.circuit(),
+            tor_circuit: tor_circuit,
         });
 
         let (arti_r, arti_w) = arti_stream.split();
