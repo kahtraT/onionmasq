@@ -374,7 +374,7 @@ impl AllocationReaderWriter {
             proxy_dst: context.instigator.proxy_dst,
             tor_dst: &context.config.tor_addr,
             isolation_key: context.isolation.app_id,
-            tor_circuit: tor_circuit,
+            tor_circuit,
         });
 
         // Complete the "Allocation" handshake, authenticating to the server if requested
