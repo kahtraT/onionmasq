@@ -15,6 +15,6 @@ turn = "0.9"
 arti-client = { version = "0.28.0" }
 clap = { version = "4.5", features = [ "derive" ] }
 dns-message-parser = "0.8"
-env_logger = "0.11.3"
+env_logger = "0.11.7"
 tokio = { version = "1.37.0", features = ["net", "rt", "sync", "io-util"] }
 tor-rtcompat = { version = "0.28.0" }
