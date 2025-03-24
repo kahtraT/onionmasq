@@ -13,7 +13,7 @@ export DUMMY0_IP4="172.23.39.177"
 export DUMMY0_IP6="fd5b:955e:ad4d::"
 export PATH="/sbin:$PATH"
 
-unshare --user --pid --net --fork --mount-proc --map-root bash <<:
+unshare --user --pid --net --mount --fork --mount-proc --map-root bash <<:
 set -euo pipefail
 
 echo -n "setting up networking ... "
