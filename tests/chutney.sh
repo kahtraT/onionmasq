@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
 
-if [ -z "$CI" ]; then
-	NAMESPACES="--mount --mount-proc --fork"
-else
-	NAMESPACES=""
-fi
-
-echo -n "executing unveil $NAMESPACES ... "
-unshare $NAMESPACES bash <<:
-echo "ok"
-
+unshare --mount --mount-proc --fork bash <<:
 set -euo pipefail
 
 echo -n "mounting /tmp ... "
@@ -22,14 +13,8 @@ mount --bind /tmp/resolv.conf /etc/resolv.conf
 echo "ok"
 
 echo -n "starting dnsmasq ... "
-dnsmasq -C ./tests/dnsmasq.conf
+dnsmasq -C ./tests/dnsmasq.conf --no-daemon &> /dev/null &
 echo "ok"
-
-echo -n "dropping root privileges ... "
-su $SUDO_USER -p -c bash <<::
-echo "ok"
-
-set -euo pipefail
 
 export CHUTNEY_START_TIME=300
 echo -n "starting chutney ... "
@@ -39,6 +24,4 @@ echo "ok"
 
 # Endless loop here, terminate when above PID namespace ceases to exist.
 while :; do sleep 1; done
-
-::
 :

@@ -85,12 +85,8 @@ if [ "$INTEGRATION" = yes ] ; then
         exit 1
     fi
 
-    # Compile and give capabilities.
     ./maint/with_coverage -o coverage/integration -s cargo build -p onionmasq --all-features
-    sudo setcap cap_net_admin+ep ./target/debug/onionmasq
-
-    # Run the actual integration tests.
-    sudo -E PATH="$PATH:/usr/sbin" ./tests/run.sh
+    ./tests/run.sh
 
     mv coverage_meta coverage_meta_integration
     echo '<a href="integration">integration</a><br/>' >> coverage/index.html

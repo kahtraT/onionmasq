@@ -118,8 +118,6 @@ rust-latest-test:
 rust-coverage-aggregated:
   stage: test_rust
   image: rust:latest
-  tags:
-    - privileged
   script:
     - apt update && apt upgrade -y
     - apt install -y python3 python3-pip git coturn uuid dnsmasq sudo libcap2-bin iproute2 dnsutils tor
