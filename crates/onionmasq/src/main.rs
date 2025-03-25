@@ -1,157 +1,16 @@
 use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
-use log::{info, trace, warn};
+use log::{info, warn};
 use onion_tunnel::config::{TunnelConfig, TurnAuth, TurnConfig};
-use onion_tunnel::scaffolding::{
-    ConnectionDetails, FailedConnectionDetails, UdpTunnelChoice, UdpTunnelContext,
-};
-use onion_tunnel::{CountryCode, IpEndpoint, OnionTunnel, TunnelScaffolding};
-use simple_proc_net::ProcNetEntry;
-use std::collections::HashMap;
-use std::ffi::c_void;
-use std::mem::size_of;
-use std::net::SocketAddr;
-use std::os::fd::AsRawFd;
-use std::os::fd::RawFd;
+#[cfg(target_os = "linux")]
+use onion_tunnel::scaffolding::LinuxScaffolding;
+use onion_tunnel::scaffolding::UdpTunnelChoice;
+use onion_tunnel::{CountryCode, OnionTunnel};
+use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::{fs, io};
-use tokio::net::TcpSocket;
 use tracing_subscriber::FmtSubscriber;
-
-struct LinuxScaffolding {
-    cc: Option<CountryCode>,
-    can_mark: bool,
-    log_connections: bool,
-    udp_config: UdpTunnelChoice,
-}
-
-impl LinuxScaffolding {
-    /// The fwmark to set on arti connections (so policy routing can avoid them being routed
-    /// recursively back into the tunnel).
-    ///
-    /// This is just a randomly generated set of 2 bytes that hopefully won't conflict with
-    /// anything else.
-    pub const FWMARK: libc::c_int = 0xc185;
-
-    /// Mark the provided socket file descriptor with the `FWMARK`.
-    #[cfg(target_os = "linux")]
-    fn mark_fd(fd: RawFd) -> io::Result<()> {
-        let ret = unsafe {
-            libc::setsockopt(
-                fd,
-                libc::SOL_SOCKET,
-                libc::SO_MARK,
-                &Self::FWMARK as *const libc::c_int as *const c_void,
-                size_of::<libc::c_int>() as _,
-            )
-        };
-        if ret != 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
-    }
-}
-
-impl TunnelScaffolding for LinuxScaffolding {
-    fn protect(&self, fd: RawFd, _: &SocketAddr) -> io::Result<()> {
-        #[cfg(target_os = "linux")]
-        if self.can_mark {
-            Self::mark_fd(fd)?;
-        }
-        Ok(())
-    }
-
-    fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {
-        self.cc
-    }
-
-    fn on_bootstrapped(&self) {
-        info!("Connection to Tor complete!");
-    }
-
-    fn on_established(&self, details: ConnectionDetails<'_>) {
-        if self.log_connections {
-            let exit_identity = details
-                .circuit_relays()
-                .last()
-                .map(|x| {
-                    let cc = match x.country_code {
-                        Some(v) => v.to_string(),
-                        None => "??".into(),
-                    };
-                    if let Some(i) = x.ed_identity {
-                        format!("{} ({})", i, cc)
-                    } else if let Some(i) = x.rsa_identity {
-                        format!("{} ({})", i, cc)
-                    } else {
-                        "???".into()
-                    }
-                })
-                .unwrap_or_else(|| "???".into());
-
-            info!(
-                "New connection to '{}' (uid {}) via exit {}",
-                details.tor_dst, details.isolation_key, exit_identity
-            );
-        }
-    }
-
-    fn on_arti_failure(&self, details: FailedConnectionDetails) {
-        if self.log_connections {
-            warn!(
-                "Failed to connect to '{}': {}",
-                details.tor_dst, details.error
-            );
-        }
-    }
-
-    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
-        let iter = match ip_proto {
-            6 => ProcNetEntry::tcp4()?.chain(ProcNetEntry::tcp6()?),
-            17 => ProcNetEntry::udp4()?.chain(ProcNetEntry::udp6()?),
-            x => panic!("unknown ip_proto {x}"),
-        };
-        for entry in iter {
-            match entry? {
-                Ok(v) => {
-                    if IpEndpoint::from(v.local_addr) == src
-                        && IpEndpoint::from(v.remote_addr) == dst
-                    {
-                        trace!("isolated {src} -> {dst} proto {ip_proto} as {}", v.uid);
-                        return Ok(v.uid as u64);
-                    }
-                }
-                Err(e) => {
-                    warn!("Failed to parse /proc line: {}", e.offending_line);
-                    warn!("Error encountered: {}", e.error);
-                }
-            }
-        }
-        warn!("no isolation found for {src} -> {dst} proto {ip_proto}");
-        Ok(0)
-    }
-
-    fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
-        info!("requesting new UDP tunnel for {:?}", context);
-        self.udp_config.clone()
-    }
-
-    fn udp_prebuild(&self, isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
-        const NUM_EXTRA_TUNNELS: usize = 2;
-        trace!(
-            "maintaining pre-built UDP tunnels, request {:?} for isolation {:?}",
-            NUM_EXTRA_TUNNELS,
-            isolation_key
-        );
-        let choice = self.udp_config.clone();
-        let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
-        result.insert(choice, NUM_EXTRA_TUNNELS);
-        result
-    }
-}
 
 /// Obtain the TURN shared secret in the following fashion:
 /// 1. If given, read the file at `turn-secret-file`
@@ -305,47 +164,44 @@ async fn main() -> anyhow::Result<()> {
 
     // Check whether we can call setsockopt(). If we can't, don't bother doing so in future, since
     // we probably don't have the capabilities; just print an explanatory warning instead.
+
     #[cfg(target_os = "linux")]
-    let dummy_socket = TcpSocket::new_v4()?;
+    let can_mark = LinuxScaffolding::can_mark();
+    #[cfg(not(target_os = "linux"))]
+    let can_mark = false;
+
     #[cfg(target_os = "linux")]
-    let can_mark = match LinuxScaffolding::mark_fd(dummy_socket.as_raw_fd()) {
-        Ok(_) => {
+    {
+        if can_mark {
             info!(
                 "Outgoing connections (to the Tor network) will use fwmark {:#x}.",
                 LinuxScaffolding::FWMARK
             );
-            true
-        }
-        Err(e) => {
-            warn!("Calling setsockopt() failed: {e}");
+        } else {
+            warn!("Calling setsockopt() failed");
             warn!("Setting fwmarks on outgoing sockets will be disabled.");
             warn!("Make the onionmasq binary CAP_NET_ADMIN to fix this problem.");
-            false
         }
-    };
 
-    #[cfg(not(target_os = "linux"))]
-    let can_mark = false;
+        let scaffolding = LinuxScaffolding {
+            can_mark,
+            cc: country_code,
+            log_connections,
+            udp_config,
+        };
 
-    let scaffolding = LinuxScaffolding {
-        can_mark,
-        cc: country_code,
-        log_connections,
-        udp_config,
-    };
+        let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", onion_cfg).await?;
 
-    #[cfg(target_os = "linux")]
-    let mut onion_tunnel = OnionTunnel::new(scaffolding, "onion0", onion_cfg).await?;
+        info!("Connecting to Tor...");
 
-    info!("Connecting to Tor...");
-
-    #[cfg(target_os = "linux")]
-    tokio::select! {
-        _ = onion_tunnel.run() => (),
-        _ = tokio::signal::ctrl_c() => {
-            info!("Received ^C; stopping tunnel.");
-        }
-    };
+        #[cfg(target_os = "linux")]
+        tokio::select! {
+            _ = onion_tunnel.run() => (),
+            _ = tokio::signal::ctrl_c() => {
+                info!("Received ^C; stopping tunnel.");
+            }
+        };
+    }
 
     Ok(())
 }

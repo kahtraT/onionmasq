@@ -2350,6 +2350,7 @@ dependencies = [
  "lzma-sys",
  "onionmasq-device-testing",
  "rand",
+ "simple-proc-net",
  "smoltcp",
  "thiserror 1.0.69",
  "tokio",
@@ -2376,7 +2377,6 @@ dependencies = [
  "libc",
  "log",
  "onion-tunnel",
- "simple-proc-net",
  "tokio",
  "tracing-subscriber",
 ]
