@@ -9,23 +9,30 @@ use crate::CountryCode;
 pub use arti_client::IsolationToken;
 pub use arti_client::TorAddr;
 use futures::Stream;
+#[cfg(target_os = "linux")]
 use simple_proc_net::ProcNetEntry;
 use smoltcp::wire::IpEndpoint;
 use std::collections::HashMap;
+#[cfg(target_os = "linux")]
 use std::ffi::c_void;
 use std::io;
 use std::net::SocketAddr;
+#[cfg(target_os = "linux")]
 use std::os::fd::AsRawFd;
 use std::os::fd::RawFd;
 use std::sync::Arc;
+#[cfg(target_os = "linux")]
 use tokio::net::TcpSocket;
 use tor_geoip::GeoipDb;
 use tor_linkspec::{HasAddrs, HasRelayIds};
 use tor_llcrypto::pk::ed25519::Ed25519Identity;
 use tor_llcrypto::pk::rsa::RsaIdentity;
 use tor_proto::circuit::ClientCirc;
+#[cfg(target_os = "linux")]
 use tracing::info;
+#[cfg(target_os = "linux")]
 use tracing::trace;
+#[cfg(target_os = "linux")]
 use tracing::warn;
 
 /// Information about a failed connection.

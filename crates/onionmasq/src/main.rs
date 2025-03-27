@@ -1,14 +1,25 @@
+#[cfg(target_os = "linux")]
 use anyhow::Context;
-use clap::{Arg, ArgMatches, Command};
+#[cfg(target_os = "linux")]
+use clap::ArgMatches;
+use clap::{Arg, Command};
 use log::{info, warn};
-use onion_tunnel::config::{TunnelConfig, TurnAuth, TurnConfig};
+use onion_tunnel::config::TunnelConfig;
+#[cfg(target_os = "linux")]
+use onion_tunnel::config::TurnAuth;
+#[cfg(target_os = "linux")]
+use onion_tunnel::config::TurnConfig;
 #[cfg(target_os = "linux")]
 use onion_tunnel::scaffolding::LinuxScaffolding;
+#[cfg(target_os = "linux")]
 use onion_tunnel::scaffolding::UdpTunnelChoice;
+#[cfg(target_os = "linux")]
 use onion_tunnel::{CountryCode, OnionTunnel};
+#[cfg(target_os = "linux")]
 use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
+#[cfg(target_os = "linux")]
 use std::sync::Arc;
 use tracing_subscriber::FmtSubscriber;
 
@@ -16,6 +27,7 @@ use tracing_subscriber::FmtSubscriber;
 /// 1. If given, read the file at `turn-secret-file`
 /// 2. If given, use `turn-secret`
 /// 3. Return [`TurnAuth::None`]
+#[cfg(target_os = "linux")]
 fn get_turn_secret(matches: &ArgMatches) -> anyhow::Result<TurnAuth> {
     if let Some(turn_secret_path) = matches.get_one::<String>("turn-secret-file") {
         // TODO: Consider checking the permissions of `turn_secret_path`,
@@ -123,33 +135,9 @@ async fn main() -> anyhow::Result<()> {
     } else {
         ENV_FILTER_TAME
     };
-
-    let log_connections = matches.get_flag("verbose");
-
-    let country_code = matches
-        .get_one("country-code")
-        .map(|x: &String| CountryCode::from_str(x))
-        .transpose()
-        .context("invalid country code provided")?;
+    FmtSubscriber::builder().with_env_filter(filter).init();
 
     let tun_device: &String = matches.get_one("tun-device").unwrap();
-
-    // We obtain this information regardless of the presence of a turn-server,
-    // because we always want to inform about security warnings related to the
-    // `turn-secret` option.
-    let turn_auth = get_turn_secret(&matches)?;
-
-    let udp_config = match matches.get_one::<String>("turn-server") {
-        None => Default::default(),
-        Some(server) => {
-            let mut config =
-                TurnConfig::new(server).context("TURN server isn't a valid Tor address")?;
-            config.auth = turn_auth;
-            UdpTunnelChoice::Turn(Arc::new(config))
-        }
-    };
-
-    FmtSubscriber::builder().with_env_filter(filter).init();
 
     info!(
         "Starting onionmasq {} on device '{}'...",
@@ -162,16 +150,9 @@ async fn main() -> anyhow::Result<()> {
         warn!("Providing --turn-secret opens a security vulnerability, consider using --turn-secret-file exclusively");
     }
 
-    // Check whether we can call setsockopt(). If we can't, don't bother doing so in future, since
-    // we probably don't have the capabilities; just print an explanatory warning instead.
-
-    #[cfg(target_os = "linux")]
-    let can_mark = LinuxScaffolding::can_mark();
-    #[cfg(not(target_os = "linux"))]
-    let can_mark = false;
-
     #[cfg(target_os = "linux")]
     {
+        let can_mark = LinuxScaffolding::can_mark();
         if can_mark {
             info!(
                 "Outgoing connections (to the Tor network) will use fwmark {:#x}.",
@@ -182,6 +163,25 @@ async fn main() -> anyhow::Result<()> {
             warn!("Setting fwmarks on outgoing sockets will be disabled.");
             warn!("Make the onionmasq binary CAP_NET_ADMIN to fix this problem.");
         }
+
+        let country_code = matches
+            .get_one("country-code")
+            .map(|x: &String| CountryCode::from_str(x))
+            .transpose()
+            .context("invalid country code provided")?;
+
+        let log_connections = matches.get_flag("verbose");
+
+        let turn_auth = get_turn_secret(&matches)?;
+        let udp_config = match matches.get_one::<String>("turn-server") {
+            None => Default::default(),
+            Some(server) => {
+                let mut config =
+                    TurnConfig::new(server).context("TURN server isn't a valid Tor address")?;
+                config.auth = turn_auth;
+                UdpTunnelChoice::Turn(Arc::new(config))
+            }
+        };
 
         let scaffolding = LinuxScaffolding {
             can_mark,
