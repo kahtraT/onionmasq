@@ -341,10 +341,7 @@ impl LinuxScaffolding {
             Ok(s) => s,
             Err(_) => return false,
         };
-        match Self::mark_fd(dummy_socket.as_raw_fd()) {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        Self::mark_fd(dummy_socket.as_raw_fd()).is_ok()
     }
 
     /// The fwmark to set on arti connections (so policy routing can avoid them being routed
