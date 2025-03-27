@@ -198,9 +198,6 @@ impl Hash for TurnConfig {
 
 #[cfg(test)]
 mod tests {
-    use arti_client::config::pt::TransportConfigBuilder;
-    use tor_linkspec::PtTransportName;
-
     use super::*;
 
     #[test]
@@ -259,7 +256,9 @@ mod tests {
     #[test]
     #[cfg(feature = "pluggable-transports")]
     fn pluggable_transports() {
+        use arti_client::config::pt::TransportConfigBuilder;
         use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+        use tor_linkspec::PtTransportName;
 
         let mut cfg = TunnelConfig::default();
         cfg.unmanaged_pt_port = Some(4242);

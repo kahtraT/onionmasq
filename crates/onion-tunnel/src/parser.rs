@@ -509,8 +509,7 @@ mod test {
             ParseResult::NewTcpSocket {
                 source,
                 dest,
-                #[allow(unused)]
-                socket,
+                socket: _,
             } => {
                 assert_eq!(
                     source,
@@ -535,8 +534,7 @@ mod test {
             ParseResult::NewTcpSocket {
                 source,
                 dest,
-                #[allow(unused)]
-                socket,
+                socket: _,
             } => {
                 assert_eq!(
                     source,
