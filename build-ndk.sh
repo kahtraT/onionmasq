@@ -42,7 +42,7 @@ if test -z "$ANDROID_NDK_ROOT"; then
     quit "Please set \$ANDROID_NDK environment variable"
 fi
 
-if [[ ! "${ANDROID_NDK_ROOT##*/}" == $EXPECTED_NDK_VERSION ]]; then
+if [[ ! $(basename $ANDROID_NDK_ROOT) == $EXPECTED_NDK_VERSION ]]; then
     quit "Error: Please set ANDROID_NDK to the NDK file path of version $EXPECTED_NDK_VERSION"
 fi
 

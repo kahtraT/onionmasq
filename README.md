@@ -33,6 +33,9 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
     (note, your ndk version may be different from the example below):
     `export ANDROID_HOME=~/Android/Sdk`
     `export ANDROID_NDK_HOME=~/Android/Sdk/ndk/25.2.9519653/`
+    `export ANDROID_NDK=~/Android/Sdk/ndk/25.2.9519653/`
+   Further note: if you have set `ANDROID_NDK_ROOT`, then the `ANDROID_NDK_HOME` will not override
+   it in scripts and you will need to set that directly.
 
     (alternatively, place these in your shell environment initialization files)
 
