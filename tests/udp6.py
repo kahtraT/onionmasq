@@ -50,6 +50,4 @@ except Exception as e:
     print(e)
     os._exit(1)
 
-print("udp IPv6 test was successful")
-
 os._exit(0)

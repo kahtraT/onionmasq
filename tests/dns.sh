@@ -57,5 +57,3 @@ for rtype in "${unsupported[@]}"; do
 	fi
 done
 echo "ok"
-
-echo "dns integration test was successful"
