@@ -77,3 +77,6 @@ RUN echo no | avdmanager create avd --force --name "testApi${ANDROID_COMPILE_SDK
 
 # Install cargo-ndk
 RUN cargo install cargo-ndk --version 2.12.6
+
+# Install bindgen-cli
+RUN cargo install bindgen-cli --version 0.71.1
