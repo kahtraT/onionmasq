@@ -8,3 +8,5 @@ rustup install "stable"
 rustup target add $TARGETS
 rustup default stable
 
+# needed tool and the version is what we're using in CI and matches well with the current supply chain of deps
+cargo install bindgen-cli --version 0.71.1
