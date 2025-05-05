@@ -14,7 +14,8 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ANDROID_CLT_SHA256="8919e8752979db73d8321e9babe2caedcc393750817c1a5f56c128ec442fb540" \
     ANDROID_NDK_RELNAME="r25c" \
     GOLANG_VERSION="1.21.1" \
-    GOLANG_SHA256="b3075ae1ce5dab85f89bc7905d1632de23ca196bd8336afd93fa97434cfa55ae"
+    GOLANG_SHA256="b3075ae1ce5dab85f89bc7905d1632de23ca196bd8336afd93fa97434cfa55ae" \
+    VENV_HOME="${PWD}/venv"
 
 # Computed NDK paths based on ANDROID_NDK_VERSION
 ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
@@ -31,11 +32,12 @@ RUN mkdir -p /usr/share/man/man1
 
 # Install remaining package dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
-    apt-utils unzip curl git pkg-config \
+    apt-utils unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutil tor \
     build-essential openjdk-17-jdk cmake \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
     mesa-utils \
-    openjdk-17-jre-headless && \
+    openjdk-17-jre-headless \
+    python3 python3-venv python3-pip && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Get Rust
@@ -44,6 +46,7 @@ RUN curl https://sh.rustup.rs -sSf | bash -s -- -y
 RUN rustup install "stable" \
     && rustup default stable \
     && rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
+    && rustup component add llvm-tools \
     && rustup show
 
 # Get Android ndk
@@ -80,3 +83,9 @@ RUN cargo install cargo-ndk --version 2.12.6
 
 # Install bindgen-cli
 RUN cargo install bindgen-cli --version 0.71.1
+
+# Create and enter virtual environment
+RUN python3 -m venv ${VENV_HOME}
+RUN source ${VENV_HOME}/bin/activate
+RUN pip install beautifulsoup4
+RUN pip install git+https://gitlab.torproject.org/tpo/core/chutney.git
