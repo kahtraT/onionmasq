@@ -47,6 +47,8 @@ We are hanging out on `#tor-vpn` on the IRC network OFTC. You can also reach thi
    If you want more detailed logging (for development only!), specify `VERBOSE=1 ./build_ndk.sh`. (This is disabled by
    default to avoid sending potentially sensitive connection logs to the system logcat.)
 
+   You may need to install gcc-multilib with `apt install  gcc-multilib`.
+
 7. Create the onionmasq aar lib:
 
     `$ cd android/OnionmasqAndroid`
