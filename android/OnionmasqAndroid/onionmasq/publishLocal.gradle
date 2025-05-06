@@ -44,6 +44,16 @@ project.afterEvaluate {
                                             dep -> dep.name == it.artifactId.text()
                                         }
                             }.each { it.scope*.value = 'compile'}
+
+                    // Add external dependency as metadata
+                    def dependenciesNode = asNode().dependencies
+                    dependenciesNode.appendNode('dependency') {
+                        appendNode('groupId', 'com.netzarchitekten:IPtProxy')
+                        appendNode('artifactId', 'IPtProxy')
+                        appendNode('version', '3.8.2')
+                        appendNode('scope', 'compile')
+                    }
+
                 }
             }
 
