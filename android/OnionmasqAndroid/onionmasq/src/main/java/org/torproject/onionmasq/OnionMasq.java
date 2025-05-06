@@ -32,9 +32,11 @@ import org.torproject.onionmasq.logging.LogObservable;
 import java.io.File;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
 
+import IPtProxy.Controller;
 import IPtProxy.IPtProxy;
 
 public class OnionMasq {
@@ -52,12 +54,14 @@ public class OnionMasq {
     private BridgeLineParser.IPtConfig selectedIPtConfig;
     private final static Object BRIDGE_CONFIG_LOCK = new Object();
 
+    private Controller iptController;
+
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName className,
                                        IBinder service) {
             if (service instanceof ISocketProtect) {
-                serviceBinder =  (ISocketProtect) service;
+                serviceBinder = (ISocketProtect) service;
             } else {
                 throw new IllegalArgumentException("Bound service needs to implement ISocketProtect interface");
             }
@@ -137,40 +141,78 @@ public class OnionMasq {
                     config == null ? 0 : config.getPtClientPort(),
                     config == null ? null : config.getBridgeLines()
             );
+        } catch (Exception e) {
+            throw new OnionmasqException(e.getMessage());
         } finally {
             getInstance().isRunning = false;
         }
     }
 
-    private static void startIPtProxy(BridgeLineParser.IPtConfig iPtConfig) {
+    private static void startIPtProxy(BridgeLineParser.IPtConfig iPtConfig) throws Exception {
         synchronized (BRIDGE_CONFIG_LOCK) {
             if (iPtConfig == null || iPtConfig.getBridgeConfigs().isEmpty()) {
+                Log.e(TAG, "No valid bridge configuration provided.");
                 return;
             }
-            File ptDir = new File(getInstance().appContext.getCacheDir().getAbsolutePath(), "pt_state");
-            IPtProxy.setStateLocation(ptDir.getAbsolutePath());
-            long port = -1;
-            switch (iPtConfig.getBridgeType()) {
-                case OBFS4 -> port = IPtProxy.startLyrebird("DEBUG", true, false, null);
-                case SNOWFLAKE -> {
-                    port = IPtProxy.startSnowflake(iPtConfig.getOption(ICE),
-                            iPtConfig.getOption(URL),
-                            iPtConfig.getOption(FRONTS),
-                            iPtConfig.getOption(AMP_CACHE),
-                            iPtConfig.getOption(SQS_QUEUE_URL),
-                            iPtConfig.getOption(SQS_CREDS_STR),
-                            "snowflake.log",
-                            true,
-                            true,
-                            false,
-                            5);
-                }
-                default -> Log.e(TAG, "unknown bridge type");
-            }
-            iPtConfig.setPtClientPort(port);
 
-            getInstance().selectedIPtConfig = iPtConfig;
+            try {
+                initializeController();
+
+                switch (iPtConfig.getBridgeType()) {
+                    case OBFS4 -> startObfs4Proxy();
+                    case SNOWFLAKE -> startSnowflakeProxy(iPtConfig);
+                    default -> Log.e(TAG, "Unknown bridge type: " + iPtConfig.getBridgeType());
+                }
+
+                iPtConfig.setPtClientPort((new URL("https://"+getInstance().iptController.localAddress(iPtConfig.getBridgeType()))).getPort());
+                getInstance().selectedIPtConfig = iPtConfig;
+
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to start IPtProxy: " + e.getMessage(), e);
+                throw e;
+            }
         }
+    }
+
+
+    private static void initializeController() throws Exception {
+        File ptDir = new File(getInstance().appContext.getCacheDir().getAbsolutePath(), "pt_state");
+        getInstance().iptController = IPtProxy.newController(ptDir.getAbsolutePath(), true, false, "DEBUG", (name, error) -> {
+            Log.e(TAG, "IPtProxy error: " + name, error);
+        });
+    }
+
+    private static void startObfs4Proxy() throws Exception {
+        getInstance().iptController.start(IPtProxy.Obfs4, "");
+    }
+
+    /**
+     * Starts the Snowflake proxy with the given configuration.
+     * See <a href="https://github.com/tladesignz/IPtProxy/blob/4.1.2/IPtProxy.go/controller.go#L115-L136">Controller documentation</a>
+     *
+     * @param iPtConfig The IPtConfig containing the Snowflake configuration.
+     * @throws Exception If an error occurs while starting the proxy.
+     */
+    private static void startSnowflakeProxy(BridgeLineParser.IPtConfig iPtConfig) throws Exception {
+        Controller controller = getInstance().iptController;
+        final int MAX_PEERS = 5;
+
+        String iceServers = iPtConfig.getOption(ICE);
+        String brokerUrl = iPtConfig.getOption(URL);
+        String frontDomains = iPtConfig.getOption(FRONTS);
+        String ampCacheUrl = iPtConfig.getOption(AMP_CACHE);
+        String sqsUrl = iPtConfig.getOption(SQS_QUEUE_URL);
+        String sqsCredentials = iPtConfig.getOption(SQS_CREDS_STR);
+
+        if (iceServers != null) controller.setSnowflakeIceServers(iceServers);
+        if (brokerUrl != null) controller.setSnowflakeBrokerUrl(brokerUrl);
+        if (frontDomains != null) controller.setSnowflakeFrontDomains(frontDomains);
+        if (ampCacheUrl != null) controller.setSnowflakeAmpCacheUrl(ampCacheUrl);
+        if (sqsUrl != null) controller.setSnowflakeSqsUrl(sqsUrl);
+        if (sqsCredentials != null) controller.setSnowflakeSqsCreds(sqsCredentials);
+
+        controller.setSnowflakeMaxPeers(MAX_PEERS);
+        controller.start(IPtProxy.Snowflake, "");
     }
 
     private static void stopIPtProxy() {
@@ -180,9 +222,9 @@ public class OnionMasq {
                 return;
             }
             if (SNOWFLAKE.equals(config.getBridgeType())) {
-                IPtProxy.stopSnowflake();
-            } else if (OBFS4.equals(config.getBridgeType())){
-                IPtProxy.stopLyrebird();
+                getInstance().iptController.stop(IPtProxy.Snowflake);
+            } else if (OBFS4.equals(config.getBridgeType())) {
+                getInstance().iptController.stop(IPtProxy.Obfs4);
             } else {
                 throw new IllegalStateException("Trying to stop invalid pluggable transport type.");
             }
@@ -208,16 +250,16 @@ public class OnionMasq {
 
     public static void refreshCircuitsForApp(long appId) throws ProxyStoppedException {
         OnionMasqJni.refreshCircuitsForApp(appId);
-        getInstance().circuitStore.removeCircuitCountryCodes((int)appId);
+        getInstance().circuitStore.removeCircuitCountryCodes((int) appId);
     }
 
-    static boolean protect(int socket)  {
+    static boolean protect(int socket) {
         if (getInstance().serviceBinder == null) {
             LogObservable.getInstance().addLog("Cannot protect Socket " + socket + ". VpnService is not registered.");
             return false;
         }
 
-        return  getInstance().serviceBinder.protect(socket);
+        return getInstance().serviceBinder.protect(socket);
     }
 
     public static MutableLiveData<OnionmasqEvent> getEventObservable() {
@@ -233,19 +275,25 @@ public class OnionMasq {
         return OnionMasqJni.getBytesReceived();
     }
 
-    public static long getBytesReceivedForApp(long appId) { return OnionMasqJni.getBytesReceivedForApp(appId); };
+    public static long getBytesReceivedForApp(long appId) {
+        return OnionMasqJni.getBytesReceivedForApp(appId);
+    }
 
     public static long getBytesSent() {
         return OnionMasqJni.getBytesSent();
     }
 
-    public static long getBytesSentForApp(long appId) { return OnionMasqJni.getBytesSentForApp(appId); };
+    public static long getBytesSentForApp(long appId) {
+        return OnionMasqJni.getBytesSentForApp(appId);
+    }
 
     public static void resetCounters() {
         OnionMasqJni.resetCounters();
     }
 
-    public static void setCountryCode(String cc) throws CountryCodeException { OnionMasqJni.setCountryCode(cc); }
+    public static void setCountryCode(String cc) throws CountryCodeException {
+        OnionMasqJni.setCountryCode(cc);
+    }
 
     public static void setTurnServerConfig(String host, long port, String auth) {
         OnionMasqJni.setTurnServerConfig(host, port, auth);
