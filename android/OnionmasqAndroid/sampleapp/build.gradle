@@ -43,7 +43,8 @@ dependencies {
     implementation 'androidx.navigation:navigation-ui:2.7.7'
     // if onionmasq was built locally, the lib can be integrated in a real-world app like this
     // implementation fileTree(dir: "../onionmasq/build/outputs/aar", include: ["onionmasq-release.aar"])
-    implementation project(path: ':onionmasq')
+    debugImplementation project(path: ':onionmasq')
+    releaseImplementation 'org.torproject:onionmasq:main-branch-debug' // Replace with the actual version of onionmasq
     testImplementation 'androidx.test.ext:junit:1.2.0'
     androidTestImplementation 'androidx.test.ext:junit:1.2.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.0'

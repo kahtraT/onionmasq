@@ -97,7 +97,7 @@ android-build-release-aar:
     - rust-android-crosscompile
   script:
     - pushd android/OnionmasqAndroid
-    - ./gradlew build
+    - ./gradlew :onionmasq:build
     - popd
   after_script:
     - rm -fr ./android/OnionmasqAndroid/{onionmasq,sampleapp}/build/intermediates
