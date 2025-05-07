@@ -2,7 +2,7 @@ stages:
   - build_image
   - build_rust
   - build_android
-  - test_rust
+  - test
   - deploy
 
 cache:
@@ -24,12 +24,14 @@ build-container-image:
     - export TMPDIR=$(pwd)/.tmp
     - podman login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
     - podman build -t ${CI_REGISTRY_IMAGE}:${TAG} .
+    - date +"%T.%3N"
     - podman push ${CI_REGISTRY_IMAGE}:${TAG}
-  rules:
-    - if: $CI_COMMIT_REF_NAME == "main"
-      when: always
-    - if: $CI_COMMIT_TAG
-      when: always
+  when: manual
+  #rules:
+  #  - if: $CI_COMMIT_REF_NAME == "main"
+  #    when: always
+  #  - if: $CI_COMMIT_TAG
+  #    when: always
 
 # Rust build steps
 rust-latest:
@@ -68,7 +70,7 @@ rust-android-crosscompile:
     expire_in: 12h
     paths:
       - build/
-    
+
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
@@ -107,8 +109,18 @@ android-build-release-aar:
     paths:
       - android/OnionmasqAndroid/onionmasq/build/outputs/aar/
 
+android-instrumentation-test:
+  image: containers.torproject.org/tpo/core/onionmasq:latest
+  stage: test
+  script:
+    - pushd android/OnionmasqAndroid/
+    - ./sampleapp/scripts/start_emulator.sh
+    - ./gradlew connectedAndroidTest
+    - adb -e emu kill
+    - popd
+
 rust-latest-test:
-  stage: test_rust
+  stage: test
   image: rust:latest
   script:
     - cargo test -p onionmasq -p onion-tunnel --verbose --all-features
@@ -116,7 +128,7 @@ rust-latest-test:
     - cargo clean
 
 rust-coverage-aggregated:
-  stage: test_rust
+  stage: test
   image: rust:latest
   tags:
     - privileged

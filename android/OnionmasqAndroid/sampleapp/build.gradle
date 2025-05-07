@@ -44,7 +44,13 @@ dependencies {
     // if onionmasq was built locally, the lib can be integrated in a real-world app like this
     // implementation fileTree(dir: "../onionmasq/build/outputs/aar", include: ["onionmasq-release.aar"])
     implementation project(path: ':onionmasq')
-    testImplementation 'androidx.test.ext:junit:1.2.0'
-    androidTestImplementation 'androidx.test.ext:junit:1.2.0'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.0'
+    testImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-contrib:3.6.1'
+    androidTestImplementation "androidx.test.espresso:espresso-intents:3.6.1";
 }
