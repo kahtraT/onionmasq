@@ -37,13 +37,30 @@ project.afterEvaluate {
             // so that all transitive dependencies are available on compile time
             publications.all {
                 pom.withXml {
-                    asNode().dependencies.'*'
-                            .findAll() {
-                                it.scope.text() == 'runtime' &&
-                                        project.configurations.implementation.allDependencies.find {
-                                            dep -> dep.name == it.artifactId.text()
-                                        }
-                            }.each { it.scope*.value = 'compile'}
+                    def root = asNode()
+
+                    // Ensure dependencies are added
+                    if (!root.dependencies) {
+                        root.appendNode('dependencies')
+                    }
+
+                    // Add all dependencies to POM
+                    configurations.implementation.allDependencies.each {
+                        def dep = root.dependencies[0].appendNode('dependency')
+                        dep.appendNode('groupId', it.group)
+                        dep.appendNode('artifactId', it.name)
+                        dep.appendNode('version', it.version)
+                        dep.appendNode('scope', 'compile')
+                    }
+
+                    configurations.runtimeOnly.allDependencies.each {
+                        def dep = root.dependencies[0].appendNode('dependency')
+                        dep.appendNode('groupId', it.group)
+                        dep.appendNode('artifactId', it.name)
+                        dep.appendNode('version', it.version)
+                        dep.appendNode('scope', 'runtime')
+                    }
+
                 }
             }
 
