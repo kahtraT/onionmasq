@@ -32,7 +32,7 @@ RUN mkdir -p /usr/share/man/man1
 
 # Install remaining package dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
-    apt-utils unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutil tor \
+    apt-utils unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
     build-essential openjdk-17-jdk cmake \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
     mesa-utils \
