@@ -14,8 +14,7 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ANDROID_CLT_SHA256="8919e8752979db73d8321e9babe2caedcc393750817c1a5f56c128ec442fb540" \
     ANDROID_NDK_RELNAME="r25c" \
     GOLANG_VERSION="1.21.1" \
-    GOLANG_SHA256="b3075ae1ce5dab85f89bc7905d1632de23ca196bd8336afd93fa97434cfa55ae" \
-    VENV_HOME="${PWD}/venv"
+    GOLANG_SHA256="b3075ae1ce5dab85f89bc7905d1632de23ca196bd8336afd93fa97434cfa55ae"
 
 # Computed NDK paths based on ANDROID_NDK_VERSION
 ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
@@ -37,7 +36,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
     mesa-utils \
     openjdk-17-jre-headless \
-    python3 python3-venv python3-pip && \
+    python3 python3-pip && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Get Rust
@@ -87,6 +86,6 @@ RUN cargo install bindgen-cli --version 0.71.1
 # Install grcov
 RUN cargo install grcov --version 0.9.1
 
-# Create and enter virtual environment
-RUN python3 -m venv ${VENV_HOME}
-RUN bash -c "source ${VENV_HOME}/bin/activate && pip install beautifulsoup4 && pip install git+https://gitlab.torproject.org/tpo/core/chutney.git"
+# Install python dependencies
+RUN python3 -m pip install --break-system-packages beautifulsoup4
+RUN python3 -m pip install --break-system-packages git+https://gitlab.torproject.org/tpo/core/chutney.git
