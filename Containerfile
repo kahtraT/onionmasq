@@ -84,6 +84,9 @@ RUN cargo install cargo-ndk --version 2.12.6
 # Install bindgen-cli
 RUN cargo install bindgen-cli --version 0.71.1
 
+# Install grcov
+RUN cargo install grcov --version 0.9.1
+
 # Create and enter virtual environment
 RUN python3 -m venv ${VENV_HOME}
 RUN bash -c "source ${VENV_HOME}/bin/activate && pip install beautifulsoup4 && pip install git+https://gitlab.torproject.org/tpo/core/chutney.git"
