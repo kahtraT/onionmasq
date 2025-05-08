@@ -32,7 +32,7 @@ RUN mkdir -p /usr/share/man/man1
 
 # Install remaining package dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
-    apt-utils unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
+    apt-utils bash unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
     build-essential openjdk-17-jdk cmake \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
     mesa-utils \
@@ -86,6 +86,4 @@ RUN cargo install bindgen-cli --version 0.71.1
 
 # Create and enter virtual environment
 RUN python3 -m venv ${VENV_HOME}
-RUN source ${VENV_HOME}/bin/activate
-RUN pip install beautifulsoup4
-RUN pip install git+https://gitlab.torproject.org/tpo/core/chutney.git
+RUN bash -c "source ${VENV_HOME}/bin/activate && pip install beautifulsoup4 && pip install git+https://gitlab.torproject.org/tpo/core/chutney.git"
