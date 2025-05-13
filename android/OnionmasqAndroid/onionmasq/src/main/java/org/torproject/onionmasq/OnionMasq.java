@@ -55,7 +55,7 @@ public class OnionMasq {
     private final HashSet<String> runningIPtTransports = new HashSet<>();
     private final static Object BRIDGE_CONFIG_LOCK = new Object();
 
-    private Controller iptController;
+    private final Controller iptController;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -93,6 +93,10 @@ public class OnionMasq {
         this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         this.eventObservable = new OnionmasqEventObservable();
         this.circuitStore = new CircuitStore();
+        File ptDir = new File(this.appContext.getCacheDir().getAbsolutePath(), "pt_state");
+        this.iptController = IPtProxy.newController(ptDir.getAbsolutePath(), true, false, "DEBUG", (name, error) -> {
+            Log.e(TAG, "IPtProxy transport: " + name + ". " + (error != null ? "Error: " + error.getMessage() : "Stopped."));
+        });
         OnionMasqJni.init();
     }
 
@@ -193,8 +197,6 @@ public class OnionMasq {
             }
 
             try {
-                initializeController();
-
                 switch (iPtConfig.getBridgeType()) {
                     case OBFS4 -> startObfs4Proxy();
                     case SNOWFLAKE -> startSnowflakeProxy(iPtConfig);
@@ -209,14 +211,6 @@ public class OnionMasq {
                 throw e;
             }
         }
-    }
-
-
-    private static void initializeController() throws Exception {
-        File ptDir = new File(getInstance().appContext.getCacheDir().getAbsolutePath(), "pt_state");
-        getInstance().iptController = IPtProxy.newController(ptDir.getAbsolutePath(), true, false, "DEBUG", (name, error) -> {
-            Log.e(TAG, "IPtProxy error: " + name, error);
-        });
     }
 
     private static void startObfs4Proxy() throws Exception {
