@@ -644,7 +644,7 @@ where
                     match cmd {
                         Some(cmd) => {
                             self.handle_command(cmd).await;
-                            if self.stopped == true {
+                            if self.stopped {
                                 return Ok(());
                             }
                         }
