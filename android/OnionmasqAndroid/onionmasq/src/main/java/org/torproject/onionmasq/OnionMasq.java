@@ -35,6 +35,7 @@ import java.net.InetSocketAddress;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.HashSet;
 
 import IPtProxy.Controller;
 import IPtProxy.IPtProxy;
@@ -51,7 +52,7 @@ public class OnionMasq {
 
     private volatile boolean isRunning;
 
-    private BridgeLineParser.IPtConfig selectedIPtConfig;
+    private final HashSet<String> runningIPtTransports = new HashSet<>();
     private final static Object BRIDGE_CONFIG_LOCK = new Object();
 
     private Controller iptController;
@@ -148,6 +149,42 @@ public class OnionMasq {
         }
     }
 
+    /**
+     * Updates bridge lines if Onionmasq is running
+     * @param bridgeLines
+     * @throws OnionmasqException if Onionmasq is not running or starting IptProxy fails
+     */
+    public static void updateBridgeLines(String bridgeLines) throws OnionmasqException {
+        if (!getInstance().isRunning) {
+            throw new OnionmasqException("Failed to update bridge settings, since Onionmasq is not running.");
+        }
+
+        //update IPtProxies bridge lines
+        BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(bridgeLines);
+        try {
+            if (!getInstance().runningIPtTransports.isEmpty()) {
+                stopIPtProxy();
+                Log.d(">>>>>", "stopped running IPtProxy");
+            }
+            startIPtProxy(config);
+            Log.d(">>>>>", "restarted IPtProxy");
+
+        } catch (Exception e) {
+            throw new OnionmasqException("Failed to update bridge settings. " + e.getMessage());
+        }
+
+        // update onionamsq-rust's bridge lines
+        setBridgeLines(bridgeLines);
+        Log.d(">>>>>", "set bridgeLines");
+
+        // uodate IPtProxy port in onionmasq
+        setPtClientPort(config.getPtClientPort());
+        Log.d(">>>>>", "updated pt client port: " + config.getPtClientPort());
+
+        refreshCircuits();
+        Log.d(">>>>>", "refreshed circuits");
+    }
+
     private static void startIPtProxy(BridgeLineParser.IPtConfig iPtConfig) throws Exception {
         synchronized (BRIDGE_CONFIG_LOCK) {
             if (iPtConfig == null || iPtConfig.getBridgeConfigs().isEmpty()) {
@@ -165,8 +202,8 @@ public class OnionMasq {
                 }
 
                 iPtConfig.setPtClientPort((new URL("https://"+getInstance().iptController.localAddress(iPtConfig.getBridgeType()))).getPort());
-                getInstance().selectedIPtConfig = iPtConfig;
-
+                getInstance().runningIPtTransports.add(iPtConfig.getBridgeType());
+                Log.d(TAG, "startIPtProxy at port: " + iPtConfig.getPtClientPort());
             } catch (Exception e) {
                 Log.e(TAG, "Failed to start IPtProxy: " + e.getMessage(), e);
                 throw e;
@@ -183,6 +220,7 @@ public class OnionMasq {
     }
 
     private static void startObfs4Proxy() throws Exception {
+        Log.d(">>>>>", "start IPtProxy");
         getInstance().iptController.start(IPtProxy.Obfs4, "");
     }
 
@@ -217,18 +255,17 @@ public class OnionMasq {
 
     private static void stopIPtProxy() {
         synchronized (BRIDGE_CONFIG_LOCK) {
-            BridgeLineParser.IPtConfig config = getInstance().selectedIPtConfig;
-            if (config == null) {
+            HashSet<String> transports = getInstance().runningIPtTransports;
+            if (transports.isEmpty()) {
                 return;
             }
-            if (SNOWFLAKE.equals(config.getBridgeType())) {
+            if (transports.remove(SNOWFLAKE)) {
                 getInstance().iptController.stop(IPtProxy.Snowflake);
-            } else if (OBFS4.equals(config.getBridgeType())) {
-                getInstance().iptController.stop(IPtProxy.Obfs4);
-            } else {
-                throw new IllegalStateException("Trying to stop invalid pluggable transport type.");
             }
-            getInstance().selectedIPtConfig = null;
+            if (transports.remove(OBFS4)) {
+                getInstance().iptController.stop(IPtProxy.Obfs4);
+            }
+            transports.clear();
         }
     }
 
@@ -301,6 +338,10 @@ public class OnionMasq {
 
     public static void setBridgeLines(String bridgeLines) {
         OnionMasqJni.setBridgeLines(bridgeLines);
+    }
+
+    public static void setPtClientPort(long port) {
+        OnionMasqJni.setPtClientPort(port);
     }
 
     public static ArrayList<Circuit> getCircuitsForAppUid(int appId) {

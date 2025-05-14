@@ -64,10 +64,19 @@ public class OnionMasqJni {
 
     /**
      * Set the bridge lines to the configuration.
-     *
+     * Use this method while onionmasq is already running, otherwise use
+     * @see #runProxy(int, String, String, String, long, String)
      * @param lines the bridge lines to set.
      */
     public static native void setBridgeLines(String lines);
+
+    /**
+     * Set the port of the unmanaged pluggable transport client.
+     * Use this method while onionmasq is already running, otherwise use
+     * @see #runProxy(int, String, String, String, long, String)
+     * @param port the port the pluggable transport client is listening on
+     */
+    public static native void setPtClientPort(long port);
 
     /**
      * Set a turn server config and enable UDP traffic via tor

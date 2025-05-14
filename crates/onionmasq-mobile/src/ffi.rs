@@ -221,3 +221,16 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setBridgeLines(
         }
     })
 }
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setPtClientPort(
+    mut env: JNIEnv,
+    _: JClass,
+    port: jlong,
+) {
+    panic_handling::capture_unwind!(env, {
+        if let Err(e) = OnionmasqMobile::get().set_unmanaged_pt_port(port) {
+            errors::throw_java_exception_for(&mut env, e).unwrap();
+        }
+    })
+}

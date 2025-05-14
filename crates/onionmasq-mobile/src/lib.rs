@@ -239,7 +239,7 @@ impl OnionmasqMobile {
         config.transport_type = if !pt_type.is_null() {
             let pt_type = env
                 .get_string(&pt_type)
-                .context("failed to get string pt_tpye")?;
+                .context("failed to get string pt_type")?;
             debug!(
                 "unmanaged PT type: {}",
                 pt_type.to_string_lossy().into_owned()
@@ -446,6 +446,27 @@ impl OnionmasqMobile {
                     .map(|x| x.to_owned())
                     .collect();
             }
+            self.send_command(TunnelCommand::UpdateConfig(cfg.clone()))?;
+        }
+        Ok(())
+    }
+
+    /// Set the unmanged pt client port in the onion tunnel configuration.
+    fn set_unmanaged_pt_port(&self, pt_port: jlong) -> Result<()> {
+        let mut guard = self.tunnel_config.write().unwrap();
+        if let Some(cfg) = guard.deref_mut() {
+            cfg.unmanaged_pt_port = match pt_port {
+                p if p != -1 && p != 0 => {
+                    let port = p as u64;
+                    if port <= u16::MAX as u64 {
+                        debug!("unmanaged PT port: {}", port);
+                        Some(port as u16)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
             self.send_command(TunnelCommand::UpdateConfig(cfg.clone()))?;
         }
         Ok(())
