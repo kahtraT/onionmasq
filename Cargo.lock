@@ -2647,7 +2647,6 @@ version = "0.9.0"
 dependencies = [
  "anyhow",
  "backtrace",
- "cc",
  "dashmap",
  "futures",
  "jni",
