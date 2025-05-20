@@ -84,7 +84,7 @@ RUN cargo install cargo-ndk --version 2.12.6
 RUN cargo install bindgen-cli --version 0.71.1
 
 # Install grcov
-RUN cargo install grcov --version 0.9.1
+RUN cargo install grcov --version 0.10.0
 
 # Install python dependencies
 RUN python3 -m pip install --break-system-packages beautifulsoup4
