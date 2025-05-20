@@ -25,7 +25,7 @@ Notes:
 EOF
 }
 
-set -euo pipefail
+set -eo pipefail
 
 TOPDIR=$(dirname "$0")/..
 cd "$TOPDIR"
@@ -80,18 +80,12 @@ if [ "$UNIT" = yes ] ; then
 fi
 
 if [ "$INTEGRATION" = yes ] ; then
-    if [ -z "$CHUTNEY_PATH" ]; then
-        echo "\$CHUTNEY_PATH is unset"
-        exit 1
-    fi
-
-    # Compile and give capabilities.
     ./maint/with_coverage -o coverage/integration -s cargo build -p onionmasq --all-features
-    sudo setcap cap_net_admin+ep ./target/debug/onionmasq
-
-    # Run the actual integration tests.
-    sudo -E PATH="$PATH:/usr/sbin" ./tests/run.sh
-
+    if [[ -z "${CI}" ]] ; then
+      unshare --user --map-root --net --pid --fork --mount-proc ./tests/suite.sh
+    else
+      ./tests/suite.sh
+    fi
     mv coverage_meta coverage_meta_integration
     echo '<a href="integration">integration</a><br/>' >> coverage/index.html
 fi

@@ -5,4 +5,5 @@
 .idea/
 onionmasq_apple.h
 /coverage_meta
+/coverage_meta_unit
 /coverage
