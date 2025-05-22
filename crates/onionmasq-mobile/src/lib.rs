@@ -55,8 +55,6 @@ pub(crate) type BandwidthCounterMap = Arc<DashMap<u64, Arc<BandwidthCounter>>>;
 pub struct OnionmasqMobile {
     /// A handle to the Java VM.
     jvm: JavaVM,
-    /// A tokio Runtime.
-    rt: Runtime,
     /// A reference to the `org.torproject.onionmasq.OnionMasqJni` Java class.
     class_ref: GlobalRef,
     /// If present, a path we should configure the proxy to log pcap files to.
@@ -103,9 +101,6 @@ impl OnionmasqMobile {
             warn!("Detailed debug logging enabled -- do not use in production builds!");
         }
 
-        // Make a tokio runtime.
-        let rt = Runtime::new().context("couldn't create Tokio runtime")?;
-
         // `JNIEnv` cannot be sent across thread boundaries. To be able to use JNI
         // functions in other threads, we must first obtain the `JavaVM` interface
         // which, unlike `JNIEnv` is `Send`.
@@ -124,7 +119,6 @@ impl OnionmasqMobile {
 
         let ret = Self {
             jvm,
-            rt,
             class_ref: reference,
             pcap_path: Mutex::new(None),
             command_sender: Mutex::new(None),
@@ -271,7 +265,7 @@ impl OnionmasqMobile {
         let country_code = self.country_code.clone();
         let udp_config = self.udp_config.clone();
 
-        let ret = self.rt.block_on(async move {
+        let ret = Runtime::new()?.block_on(async move {
             debug!("creating onion_tunnel...");
 
             let mut onion_tunnel = OnionTunnel::create_with_fd(
