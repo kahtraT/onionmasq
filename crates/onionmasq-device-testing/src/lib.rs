@@ -88,7 +88,7 @@ where
         // corresponding device pulls from or pushes to one of the buffers.
         this.notifier
             .check_for_notifications(cx)
-            .map_err(|_| io::Error::new(io::ErrorKind::Other, "AsyncDevice dropped"))?;
+            .map_err(|_| io::Error::other("AsyncDevice dropped"))?;
 
         // Copy packets from the transmit buffer into `inner`.
         while let Some(pkt) = this.tx_buffer.read() {
@@ -100,7 +100,7 @@ where
                         // try to split packet writes!
                         this.broken = true;
                         trace!("PollableAsyncDevice: nonconformant writer!");
-                        return Poll::Ready(Some(Err(io::Error::new(io::ErrorKind::Other, format!("PollableAsyncDevice's writer wrote only {} bytes of a {} packet in one go", n, pkt.len())))));
+                        return Poll::Ready(Some(Err(io::Error::other(format!("PollableAsyncDevice's writer wrote only {} bytes of a {} packet in one go", n, pkt.len())))));
                     }
                     // We wrote a packet. Release it to mark it done, and loop to get another.
                     pkt.release();

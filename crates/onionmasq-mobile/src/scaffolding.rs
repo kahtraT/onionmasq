@@ -49,14 +49,11 @@ impl TunnelScaffolding for AndroidScaffolding {
             Ok(_) => {
                 // 0 (or other); i.e. failed call
                 warn!("AndroidScaffolding::protect(): got error from Java side");
-                return Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    "JNI protect() returned error".to_string(),
-                ));
+                return Err(io::Error::other("JNI protect() returned error".to_string()));
             }
             Err(e) => {
                 error!("AndroidScaffolding::protect(): FFI failed: {}", e);
-                return Err(io::Error::new(io::ErrorKind::Other, e.to_string()));
+                return Err(io::Error::other(e.to_string()));
             }
         }
         Ok(())
@@ -123,8 +120,7 @@ impl TunnelScaffolding for AndroidScaffolding {
                 }
             }
 
-            Err(io::Error::new(
-                io::ErrorKind::Other,
+            Err(io::Error::other(
                 "got probably erroneous connection owner UID 0",
             ))
         }
@@ -254,13 +250,10 @@ pub fn get_connection_owner_uid(
                 JValue::from(destination_port),
             ],
         )
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("JNI call failed: {e}")))?;
+        .map_err(|e| io::Error::other(format!("JNI call failed: {e}")))?;
 
     match u64::try_from(ret) {
         Ok(v) => Ok(v),
-        Err(_) => Err(io::Error::new(
-            io::ErrorKind::Other,
-            "got negative response from JNI",
-        )),
+        Err(_) => Err(io::Error::other("got negative response from JNI")),
     }
 }
