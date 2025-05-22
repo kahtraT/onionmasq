@@ -7,7 +7,7 @@
 
 use crate::{ReaderCallback, WriterCallback};
 use std::collections::VecDeque;
-use std::io::{Error, ErrorKind};
+use std::io::Error;
 use std::pin::Pin;
 use std::slice;
 use std::sync::Mutex;
@@ -90,8 +90,7 @@ impl AsyncWrite for NePacketTunnelFlow {
         if (self.writer)(buf.as_ptr(), buf.len()) {
             Poll::Ready(Ok(buf.len()))
         } else {
-            Poll::Ready(Err(Error::new(
-                ErrorKind::Other,
+            Poll::Ready(Err(Error::other(
                 "Couldn't write to the NEPacketTunnelFlow",
             )))
         }

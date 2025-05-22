@@ -6,7 +6,7 @@ use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
 use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::future::Future;
 use std::io;
-use std::io::{Error, ErrorKind};
+use std::io::Error;
 use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -161,10 +161,9 @@ where
         let tor_addr = match tor_addr {
             Ok(v) => v,
             Err(e) => {
-                return Err(Error::new(
-                    ErrorKind::Other,
-                    format!("failed to resolve {dest:?} into a TorAddr: {e:?}"),
-                ));
+                return Err(Error::other(format!(
+                    "failed to resolve {dest:?} into a TorAddr: {e:?}"
+                )));
             }
         };
 
@@ -211,10 +210,9 @@ where
                     isolation_key: self.isolation_key.app_id,
                     error: e.clone(),
                 });
-                return Err(Error::new(
-                    ErrorKind::Other,
-                    format!("failed to connect to {tor_addr:?} via Arti: {e}"),
-                ));
+                return Err(Error::other(format!(
+                    "failed to connect to {tor_addr:?} via Arti: {e}"
+                )));
             }
         };
 
@@ -223,12 +221,9 @@ where
 
         let tor_circuit = &arti_stream
             .client_stream_ctrl()
-            .ok_or(Error::new(
-                ErrorKind::Other,
-                "failed to obtain client_stream_ctrl",
-            ))?
+            .ok_or(Error::other("failed to obtain client_stream_ctrl"))?
             .circuit()
-            .ok_or(Error::new(ErrorKind::Other, "failed to obtain circuits"))?;
+            .ok_or(Error::other("failed to obtain circuits"))?;
 
         self.scaffolding.on_established(ConnectionDetails {
             proxy_src: self.source,

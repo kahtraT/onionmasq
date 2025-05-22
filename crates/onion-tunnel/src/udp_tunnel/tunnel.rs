@@ -86,6 +86,7 @@ pub(crate) struct UdpPrebuildRequest {
 }
 
 /// Holds a ready-to-use prebuilt allocation or a slot where one is being prepared
+#[allow(clippy::large_enum_variant)]
 enum PrebuiltAllocationSlot {
     Ready(AllocationReaderWriter),
     Pending(oneshot::Receiver<Result<AllocationReaderWriter, ()>>),

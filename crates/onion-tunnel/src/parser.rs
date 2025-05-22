@@ -15,6 +15,7 @@ use tracing::{debug, trace, warn};
 
 use crate::device::Packet;
 
+#[allow(clippy::large_enum_variant)]
 pub enum ParseResult {
     Icmp,
     NewTcpSocket {

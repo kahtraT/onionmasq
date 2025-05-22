@@ -1,5 +1,6 @@
 #![warn(clippy::unwrap_used)]
 #![warn(clippy::expect_used)]
+#![allow(clippy::result_large_err)]
 
 pub mod accounting;
 pub mod config;
@@ -574,7 +575,7 @@ where
                         self.scaffolding.on_socket_close(
                             source,
                             dest,
-                            Some(io::Error::new(io::ErrorKind::Other, e.to_string())),
+                            Some(io::Error::other(e.to_string())),
                         );
                     }
                 }

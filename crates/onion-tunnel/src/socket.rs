@@ -196,10 +196,7 @@ impl AsyncRead for TcpSocket {
             true => {
                 let rbuf = s.recv_slice(buf.initialize_unfilled());
                 match rbuf {
-                    Err(e) => Poll::Ready(Err(std::io::Error::new(
-                        std::io::ErrorKind::Other,
-                        format!("smoltcp: {e:?}"),
-                    ))),
+                    Err(e) => Poll::Ready(Err(std::io::Error::other(format!("smoltcp: {e:?}")))),
                     Ok(n) => {
                         if n > 0 {
                             buf.set_filled(n);
@@ -238,10 +235,7 @@ impl AsyncWrite for TcpSocket {
                     Poll::Pending
                 }
                 Ok(n) => Poll::Ready(Ok(n)),
-                Err(e) => Poll::Ready(Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("smoltcp: {e:?}"),
-                ))),
+                Err(e) => Poll::Ready(Err(std::io::Error::other(format!("smoltcp: {e:?}")))),
             },
             false => {
                 if socket_may_send_soon(s) {
