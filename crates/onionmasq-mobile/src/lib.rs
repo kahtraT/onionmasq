@@ -455,17 +455,12 @@ impl OnionmasqMobile {
     fn set_unmanaged_pt_port(&self, pt_port: jlong) -> Result<()> {
         let mut guard = self.tunnel_config.write().unwrap();
         if let Some(cfg) = guard.deref_mut() {
-            cfg.unmanaged_pt_port = match pt_port {
-                p if p != -1 && p != 0 => {
-                    let port = p as u64;
-                    if port <= u16::MAX as u64 {
-                        debug!("unmanaged PT port: {}", port);
-                        Some(port as u16)
-                    } else {
-                        None
-                    }
-                }
-                _ => None,
+            cfg.unmanaged_pt_port = if pt_port > 0 && pt_port <= u16::MAX as jlong {
+                let port = pt_port as u16;
+                debug!("unmanaged PT port: {}", port);
+                Some(port)
+            } else {
+                None
             };
             self.send_command(TunnelCommand::UpdateConfig(cfg.clone()))?;
         }
