@@ -45,11 +45,13 @@ public class ConnectivityHandler {
             super.onLost(network);
             LogObservable.getInstance().addLog("Internet connectivity lost.");
             try {
-                OnionMasqJni.setInternetConnectivity(false);
-                OnionMasq.handleEvent(new ConnectivityEvent(false));
+                if (OnionMasq.isRunning()) {
+                    OnionMasqJni.setInternetConnectivity(false);
+                }
             } catch (ProxyStoppedException e) {
                 e.printStackTrace();
             }
+            OnionMasq.handleEvent(new ConnectivityEvent(false));
         }
 
         @Override
@@ -58,11 +60,13 @@ public class ConnectivityHandler {
             boolean hasInternetConnectivity = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
             LogObservable.getInstance().addLog("Network capabilities changed. Internet connectivity:"  + hasInternetConnectivity);
             try {
-                OnionMasqJni.setInternetConnectivity(hasInternetConnectivity);
-                OnionMasq.handleEvent(new ConnectivityEvent(hasInternetConnectivity));
+                if (OnionMasq.isRunning()) {
+                    OnionMasqJni.setInternetConnectivity(hasInternetConnectivity);
+                }
             } catch (ProxyStoppedException e) {
                 e.printStackTrace();
             }
+            OnionMasq.handleEvent(new ConnectivityEvent(hasInternetConnectivity));
         }
     };
 
