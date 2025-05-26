@@ -229,6 +229,11 @@ public class OnionMasq {
         OnionMasqJni.resetCounters();
         getInstance().circuitStore.reset();
         stopIPtProxy();
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
     }
 
     public static void refreshCircuits() throws ProxyStoppedException {
