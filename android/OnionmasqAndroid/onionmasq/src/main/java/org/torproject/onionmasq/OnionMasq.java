@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
+import androidx.annotation.WorkerThread;
 import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.onionmasq.circuit.Circuit;
@@ -120,10 +121,12 @@ public class OnionMasq {
         }
     }
 
+    @WorkerThread
     public static synchronized void start(int fileDescriptor) throws OnionmasqException {
         start(fileDescriptor, null);
     }
 
+    @WorkerThread
     public static synchronized void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
         getInstance().isRunning = true;
         try {
@@ -220,6 +223,7 @@ public class OnionMasq {
         return getInstance().isRunning;
     }
 
+    @WorkerThread
     public static void stop() {
         OnionMasqJni.closeProxy();
         OnionMasqJni.resetCounters();
