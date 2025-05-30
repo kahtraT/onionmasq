@@ -6,10 +6,10 @@ use std::net::SocketAddr;
 use std::os::unix::io::AsRawFd;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 
 use futures::{AsyncRead, AsyncWrite, Stream};
-use tokio::net::{TcpSocket, TcpStream};
+use tokio::net::{TcpSocket, TcpStream, TcpListener};
 use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, NetStreamListener, NetStreamProvider, StreamOps};
@@ -67,12 +67,22 @@ pub struct OnionTcpStream {
     inner: TcpStream,
 }
 
-pub struct Unimplemented;
+pub struct OnionTcpListener {
+    inner: TcpListener,
+}
+
+impl From<TcpListener> for OnionTcpListener {
+    fn from(listener: TcpListener) -> Self {
+        OnionTcpListener {
+            inner: listener,
+        }
+    }
+}
 
 #[async_trait]
 impl<S: TunnelScaffolding> NetStreamProvider for OnionTunnelArtiNetStreamProvider<S> {
     type Stream = OnionTcpStream;
-    type Listener = Unimplemented;
+    type Listener = OnionTcpListener;
 
     async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::Stream> {
         trace!("New Arti TCP connection to {}", addr);
@@ -173,23 +183,26 @@ impl AsyncWrite for OnionTcpStream {
 impl StreamOps for OnionTcpStream {}
 
 #[async_trait]
-impl NetStreamListener for Unimplemented {
+impl NetStreamListener for OnionTcpListener {
     type Stream = OnionTcpStream;
-    type Incoming = Unimplemented;
+    type Incoming = OnionTcpListener;
 
     fn incoming(self) -> Self::Incoming {
-        unimplemented!()
+        OnionTcpListener { inner: self.inner }
     }
 
     fn local_addr(&self) -> IoResult<SocketAddr> {
-        unimplemented!()
+        self.inner.local_addr()
     }
 }
 
-impl Stream for Unimplemented {
+impl Stream for OnionTcpListener {
     type Item = IoResult<(OnionTcpStream, SocketAddr)>;
 
-    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        unimplemented!()
+    fn poll_next(self: Pin<&mut Self>, ctx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        match ready!(self.inner.poll_accept(ctx)) {
+            Ok((inner, addr)) => Poll::Ready(Some(Ok((OnionTcpStream { inner }, addr)))),
+            Err(e) => Poll::Ready(Some(Err(e))),
+        }
     }
 }
