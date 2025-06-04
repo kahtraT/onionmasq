@@ -310,21 +310,22 @@ impl OnionmasqMobile {
         });
 
         // Make sure to clear out the command sender after a stop, even in a failure condition.
-        let _ = self.stop_proxy();
-
+        let _ = self.drop_command_sender();
         ret
     }
 
-    fn stop_proxy(&self) -> Result<()> {
-        debug!("closing proxy...");
-
+    fn drop_command_sender(&self) {
         if let Some(sender) = self.command_sender.lock().unwrap().take() {
             // This hangs up the command control channel, which should cause the proxy to quit.
             mem::drop(sender);
         } else {
             warn!("Attempted to stop proxy when it wasn't running!");
         }
+    }
 
+    fn stop_proxy(&self) -> Result<()> {
+        debug!("closing proxy...");
+        self.drop_command_sender();
         Ok(())
     }
 
