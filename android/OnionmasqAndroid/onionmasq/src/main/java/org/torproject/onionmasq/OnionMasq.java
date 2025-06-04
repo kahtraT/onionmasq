@@ -49,7 +49,6 @@ public class OnionMasq {
     private ISocketProtect serviceBinder;
     private final OnionmasqEventObservable eventObservable;
     private final CircuitStore circuitStore;
-    private volatile boolean isRunning;
     private final static Object BRIDGE_CONFIG_LOCK = new Object();
     private final Controller iptController;
 
@@ -128,7 +127,6 @@ public class OnionMasq {
 
     @WorkerThread
     public static synchronized void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
-        getInstance().isRunning = true;
         try {
             BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(bridgeLines);
             startIPtProxy(config);
@@ -143,8 +141,6 @@ public class OnionMasq {
             );
         } catch (Exception e) {
             throw new OnionmasqException(e.getMessage());
-        } finally {
-            getInstance().isRunning = false;
         }
     }
 
@@ -220,7 +216,7 @@ public class OnionMasq {
     }
 
     public static boolean isRunning() {
-        return getInstance().isRunning;
+        return OnionMasqJni.isRunning();
     }
 
     @WorkerThread

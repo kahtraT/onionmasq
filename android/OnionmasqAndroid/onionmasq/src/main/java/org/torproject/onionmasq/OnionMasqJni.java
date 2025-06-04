@@ -36,6 +36,11 @@ public class OnionMasqJni {
     public static native void closeProxy();
 
     /**
+     * Check if the control channel of the onionmasq proxy exists. If so it is indicating onionmasq is running.
+     */
+    public static native boolean isRunning();
+
+    /**
      * Initializes the logcat logging and the Java environment in Rust.
      * Call this method from the main thread and only once during the app's lifecycle.
      */

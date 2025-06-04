@@ -310,7 +310,7 @@ impl OnionmasqMobile {
         });
 
         // Make sure to clear out the command sender after a stop, even in a failure condition.
-        let _ = self.command_sender.lock().unwrap().take();
+        let _ = self.stop_proxy();
 
         ret
     }
@@ -326,6 +326,17 @@ impl OnionmasqMobile {
         }
 
         Ok(())
+    }
+
+    // Function to check if command_sender is not None, which indicates that onionmasq is running
+    fn is_running(&self) -> jboolean {
+        let binding = self.command_sender.lock().unwrap();
+        let sender_option = binding.as_ref();
+        if sender_option.is_some() {
+            1
+        } else {
+            0
+        }
     }
 
     /// Send a `TunnelCommand` to the running proxy.
