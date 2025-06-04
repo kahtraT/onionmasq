@@ -165,7 +165,13 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
 
     @WorkerThread
     private void stop() {
-        VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
+        stop(false);
+    }
+    @WorkerThread
+    private void stop(boolean isError) {
+        if (!isError) {
+            VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
+        }
         es.shutdown();
         OnionMasq.stop();
         logHelper.stopLog();
@@ -231,18 +237,14 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     // FIXME(eta): We probably want to actually show the error to the user here!
                     e.printStackTrace();
                     VpnStatusObservable.update(ERROR);
-                    stopSelf();
+                    ArtiVpnService.this.stop(true);
                 }
             });
             onionThread.start();
         } catch (Exception e) {
             // Catch any exception
-            OnionMasq.stop();
-            e.printStackTrace();
-            timer.cancel();
-            VpnStatusObservable.resetData();
             VpnStatusObservable.update(ERROR);
-            stopSelf();
+            ArtiVpnService.this.stop(true);
         }
     }
 
