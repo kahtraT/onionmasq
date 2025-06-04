@@ -348,24 +348,11 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     LogObservable.getInstance().addLog(contextRef.get().getString(R.string.connectivity_changed, event.hasInternetConnectivity));
                 } else if (onionmasqEvent instanceof VPNetworkLostEvent) {
                     // Always-on was turned off, while the VPN was running. Try to restart VPN or stop gracefully.
-                    if (OnionMasq.isRunning()) {
-                        tryToRecoverVPN();
-                    }
+                    Log.d(TAG, "onionmasq event: VPN network lost");
+                    LogObservable.getInstance().addLog("onionmasq event: VPN network lost");
                 }
             } catch (NullPointerException npe) {
                 npe.printStackTrace();
-            }
-        }
-
-        private void tryToRecoverVPN() {
-            Context c = contextRef.get();
-            if (c != null) {
-                Intent intent = VpnService.prepare(c.getApplicationContext());
-                if (intent == null) {
-                    VpnServiceCommand.startVpn(c);
-                } else {
-                    VpnServiceCommand.stopVpn(c);
-                }
             }
         }
     }
