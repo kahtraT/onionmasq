@@ -310,7 +310,7 @@ impl OnionmasqMobile {
         });
 
         // Make sure to clear out the command sender after a stop, even in a failure condition.
-        let _ = self.drop_command_sender();
+        self.drop_command_sender();
         ret
     }
 

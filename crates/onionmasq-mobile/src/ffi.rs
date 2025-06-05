@@ -60,10 +60,7 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_isRunning(
 ) -> jboolean {
     panic_handling::capture_unwind!(env, {
         let mobile = OnionmasqMobile::get();
-        mobile
-            .is_running()
-            .try_into()
-            .expect("Could not determine running state")
+        anyhow::Ok(mobile.is_running()).expect("Could not determine running state")
     })
 }
 
