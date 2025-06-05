@@ -332,11 +332,9 @@ impl OnionmasqMobile {
     // Function to check if command_sender is not None, which indicates that onionmasq is running
     fn is_running(&self) -> jboolean {
         let binding = self.command_sender.lock().unwrap();
-        let sender_option = binding.as_ref();
-        if sender_option.is_some() {
-            1
-        } else {
-            0
+        match binding.as_ref() {
+            Some(_) => 1,
+            None => 0,
         }
     }
 
