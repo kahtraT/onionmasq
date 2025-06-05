@@ -99,9 +99,15 @@ impl ConnectionDetails<'_> {
     pub fn circuit_relays(&self) -> Vec<CircuitRelayDetails> {
         // FIXME(eta): this is an unnecessary Arc clone
         let db = GeoipDb::new_embedded();
-        self.tor_circuit
-            .path_ref()
-            .iter()
+
+        // TODO: Error means closed circuit, not sure if returning an empty
+        // vector is okay then ...
+        let path = match self.tor_circuit.path_ref() {
+            Ok(p) => p,
+            Err(_) => return vec![],
+        };
+
+        path.iter()
             .map(|x| x.as_chan_target())
             .map(|x| {
                 if let Some(x) = x {
