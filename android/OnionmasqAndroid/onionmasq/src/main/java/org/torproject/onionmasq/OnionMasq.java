@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
+import androidx.annotation.WorkerThread;
 import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.onionmasq.circuit.Circuit;
@@ -48,13 +49,8 @@ public class OnionMasq {
     private ISocketProtect serviceBinder;
     private final OnionmasqEventObservable eventObservable;
     private final CircuitStore circuitStore;
-
-    private volatile boolean isRunning;
-
-    private BridgeLineParser.IPtConfig selectedIPtConfig;
     private final static Object BRIDGE_CONFIG_LOCK = new Object();
-
-    private Controller iptController;
+    private final Controller iptController;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -92,6 +88,7 @@ public class OnionMasq {
         this.connectivityManager = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         this.eventObservable = new OnionmasqEventObservable();
         this.circuitStore = new CircuitStore();
+        this.iptController = initializeController(this.appContext);
         OnionMasqJni.init();
     }
 
@@ -123,12 +120,13 @@ public class OnionMasq {
         }
     }
 
+    @WorkerThread
     public static synchronized void start(int fileDescriptor) throws OnionmasqException {
         start(fileDescriptor, null);
     }
 
+    @WorkerThread
     public static synchronized void start(int fileDescriptor, String bridgeLines) throws OnionmasqException {
-        getInstance().isRunning = true;
         try {
             BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(bridgeLines);
             startIPtProxy(config);
@@ -143,8 +141,6 @@ public class OnionMasq {
             );
         } catch (Exception e) {
             throw new OnionmasqException(e.getMessage());
-        } finally {
-            getInstance().isRunning = false;
         }
     }
 
@@ -156,7 +152,6 @@ public class OnionMasq {
             }
 
             try {
-                initializeController();
 
                 switch (iPtConfig.getBridgeType()) {
                     case OBFS4 -> startObfs4Proxy();
@@ -165,7 +160,6 @@ public class OnionMasq {
                 }
 
                 iPtConfig.setPtClientPort((new URL("https://"+getInstance().iptController.localAddress(iPtConfig.getBridgeType()))).getPort());
-                getInstance().selectedIPtConfig = iPtConfig;
 
             } catch (Exception e) {
                 Log.e(TAG, "Failed to start IPtProxy: " + e.getMessage(), e);
@@ -174,11 +168,10 @@ public class OnionMasq {
         }
     }
 
-
-    private static void initializeController() throws Exception {
-        File ptDir = new File(getInstance().appContext.getCacheDir().getAbsolutePath(), "pt_state");
-        getInstance().iptController = IPtProxy.newController(ptDir.getAbsolutePath(), true, false, "DEBUG", (name, error) -> {
-            Log.e(TAG, "IPtProxy error: " + name, error);
+    private Controller initializeController(Context context)  {
+        File ptDir = new File(context.getFilesDir().getAbsolutePath(), "pt_state");
+        return IPtProxy.newController(ptDir.getAbsolutePath(), true, false, "DEBUG", (name, error) -> {
+            Log.e(TAG, "IPtProxy transport: " + name + " error: " + error);
         });
     }
 
@@ -217,30 +210,26 @@ public class OnionMasq {
 
     private static void stopIPtProxy() {
         synchronized (BRIDGE_CONFIG_LOCK) {
-            BridgeLineParser.IPtConfig config = getInstance().selectedIPtConfig;
-            if (config == null) {
-                return;
-            }
-            if (SNOWFLAKE.equals(config.getBridgeType())) {
-                getInstance().iptController.stop(IPtProxy.Snowflake);
-            } else if (OBFS4.equals(config.getBridgeType())) {
-                getInstance().iptController.stop(IPtProxy.Obfs4);
-            } else {
-                throw new IllegalStateException("Trying to stop invalid pluggable transport type.");
-            }
-            getInstance().selectedIPtConfig = null;
+            getInstance().iptController.stop(IPtProxy.Snowflake);
+            getInstance().iptController.stop(IPtProxy.Obfs4);
         }
     }
 
     public static boolean isRunning() {
-        return getInstance().isRunning;
+        return OnionMasqJni.isRunning();
     }
 
+    @WorkerThread
     public static void stop() {
         OnionMasqJni.closeProxy();
         OnionMasqJni.resetCounters();
         getInstance().circuitStore.reset();
         stopIPtProxy();
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
     }
 
     public static void refreshCircuits() throws ProxyStoppedException {

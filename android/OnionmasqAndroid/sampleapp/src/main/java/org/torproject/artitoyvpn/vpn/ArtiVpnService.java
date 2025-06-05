@@ -165,7 +165,13 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
 
     @WorkerThread
     private void stop() {
-        VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
+        stop(false);
+    }
+    @WorkerThread
+    private void stop(boolean isError) {
+        if (!isError) {
+            VpnStatusObservable.update(VpnStatusObservable.Status.STOPPING);
+        }
         es.shutdown();
         OnionMasq.stop();
         logHelper.stopLog();
@@ -231,18 +237,14 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     // FIXME(eta): We probably want to actually show the error to the user here!
                     e.printStackTrace();
                     VpnStatusObservable.update(ERROR);
-                    stopSelf();
+                    ArtiVpnService.this.stop(true);
                 }
             });
             onionThread.start();
         } catch (Exception e) {
             // Catch any exception
-            OnionMasq.stop();
-            e.printStackTrace();
-            timer.cancel();
-            VpnStatusObservable.resetData();
             VpnStatusObservable.update(ERROR);
-            stopSelf();
+            ArtiVpnService.this.stop(true);
         }
     }
 
@@ -347,25 +349,11 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
                     VpnStatusObservable.updateConnectivity(event.hasInternetConnectivity);
                     LogObservable.getInstance().addLog(contextRef.get().getString(R.string.connectivity_changed, event.hasInternetConnectivity));
                 } else if (onionmasqEvent instanceof VPNetworkLostEvent) {
-                    // Always-on was turned off, while the VPN was running. Try to restart VPN or stop gracefully.
-                    if (OnionMasq.isRunning()) {
-                        tryToRecoverVPN();
-                    }
+                    Log.d(TAG, "onionmasq event: VPN network lost");
+                    LogObservable.getInstance().addLog("onionmasq event: VPN network lost");
                 }
             } catch (NullPointerException npe) {
                 npe.printStackTrace();
-            }
-        }
-
-        private void tryToRecoverVPN() {
-            Context c = contextRef.get();
-            if (c != null) {
-                Intent intent = VpnService.prepare(c.getApplicationContext());
-                if (intent == null) {
-                    VpnServiceCommand.startVpn(c);
-                } else {
-                    VpnServiceCommand.stopVpn(c);
-                }
             }
         }
     }

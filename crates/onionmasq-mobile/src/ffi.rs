@@ -54,6 +54,17 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_closeProxy(
 }
 
 #[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_isRunning(
+    mut env: JNIEnv,
+    _: JClass,
+) -> jboolean {
+    panic_handling::capture_unwind!(env, {
+        let mobile = OnionmasqMobile::get();
+        anyhow::Ok(mobile.is_running()).expect("Could not determine running state")
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_refreshCircuits(
     mut env: JNIEnv,
     _: JClass,
