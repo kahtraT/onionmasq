@@ -411,9 +411,9 @@ impl TunnelScaffolding for LinuxScaffolding {
                         None => "??".into(),
                     };
                     if let Some(i) = x.ed_identity {
-                        format!("{} ({})", i, cc)
+                        format!("{i} ({cc})")
                     } else if let Some(i) = x.rsa_identity {
-                        format!("{} ({})", i, cc)
+                        format!("{i} ({cc})")
                     } else {
                         "???".into()
                     }
