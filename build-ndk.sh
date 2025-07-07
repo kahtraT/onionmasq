@@ -82,6 +82,9 @@ fi
 # fix build on MacOS Catalina
 unset CPATH
 
+# Support 16k page sizes on newer Android devices.
+export RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384'
+
 if test -z $1; then
   echo Full build
 
