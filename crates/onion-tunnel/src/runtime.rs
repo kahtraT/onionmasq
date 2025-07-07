@@ -6,10 +6,10 @@ use std::net::SocketAddr;
 use std::os::unix::io::AsRawFd;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll, ready};
+use std::task::{ready, Context, Poll};
 
 use futures::{AsyncRead, AsyncWrite, Stream};
-use tokio::net::{TcpSocket, TcpStream, TcpListener};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio_util::compat::TokioAsyncReadCompatExt;
 use tor_rtcompat::tokio::TokioRustlsRuntime as ArtiRuntime;
 use tor_rtcompat::{CompoundRuntime, NetStreamListener, NetStreamProvider, StreamOps};
@@ -73,9 +73,7 @@ pub struct OnionTcpListener {
 
 impl From<TcpListener> for OnionTcpListener {
     fn from(listener: TcpListener) -> Self {
-        OnionTcpListener {
-            inner: listener,
-        }
+        OnionTcpListener { inner: listener }
     }
 }
 
