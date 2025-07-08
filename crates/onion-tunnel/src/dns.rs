@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::errors::TunnelResult;
 use crate::runtime::OnionTunnelArtiRuntime;
@@ -13,8 +14,8 @@ use crate::udp_tunnel::UdpPrebuildRequest;
 use arti_client::TorClient;
 #[cfg(feature = "udp-tunnel")]
 use arti_client::{IsolationToken, StreamPrefs};
-use bimap::BiMap;
 use bytes::Bytes;
+use cached::{Cached, TimedCache};
 use dns_message_parser::question::QType;
 use dns_message_parser::rr::RR;
 use dns_message_parser::RCode;
@@ -47,8 +48,8 @@ type ResolverResult = Result<Vec<IpAddr>, arti_client::Error>;
 struct IsolatedCookies {
     #[cfg(feature = "udp-tunnel")]
     isolation_token: IsolationToken,
-    map_v4: BiMap<Ipv4Address, String>,
-    map_v6: BiMap<Ipv6Address, String>,
+    map_v4: TimedCache<Ipv4Address, String>,
+    map_v6: TimedCache<Ipv6Address, String>,
     #[cfg(feature = "udp-tunnel")]
     resolver_map: HashMap<String, ResolverResult>,
     #[cfg(feature = "udp-tunnel")]
@@ -56,6 +57,26 @@ struct IsolatedCookies {
     #[cfg(feature = "udp-tunnel")]
     resolver_recv: mpsc::Receiver<(String, ResolverResult)>,
 }
+
+/// The time to live value returned in DNS responses.
+const TIME_TO_LIVE_IN_DNS: u64 = 60;
+
+/// The time to live of a value in the actual cache.
+///
+/// This should be larger than [`TIME_TO_LIVE_IN_DNS`] because otherwise we
+/// could get a weird race condition.
+const TIME_TO_LIVE_IN_CACHE: u64 = 70;
+
+/// The maximum amount of time on how long something can live in memory at all.
+///
+/// This is not a minimum, a clean-up may be performed anyways.  It just ensures
+/// that after this time, a clean-up will be performed.
+const REGULAR_CLEANUP: u64 = 80;
+
+// Static assertion for TTL_DNS < TTL_CACHE < REGULAR_CLEANUP.
+static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS < TIME_TO_LIVE_IN_CACHE);
+static_assertions::const_assert!(TIME_TO_LIVE_IN_CACHE < REGULAR_CLEANUP);
+static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS <= 4294967295);
 
 impl IsolatedCookies {
     fn new() -> Self {
@@ -66,8 +87,8 @@ impl IsolatedCookies {
         Self {
             #[cfg(feature = "udp-tunnel")]
             isolation_token: IsolationToken::new(),
-            map_v4: Default::default(),
-            map_v6: Default::default(),
+            map_v4: TimedCache::with_lifespan(TIME_TO_LIVE_IN_CACHE),
+            map_v6: TimedCache::with_lifespan(TIME_TO_LIVE_IN_CACHE),
             #[cfg(feature = "udp-tunnel")]
             resolver_map: Default::default(),
             #[cfg(feature = "udp-tunnel")]
@@ -104,9 +125,9 @@ impl IsolatedCookies {
         Self::canonicalize_hostname(&mut hostname);
 
         // Check if we've already generated one.
-        if let Some(a) = self.map_v4.get_by_right(&hostname) {
-            return Some(*a);
-        }
+        // Technically, we could check if we have already generated an IP for
+        // the hostname, but that would involve to query the entire cache.
+        // Instead, just generate a new one.
 
         #[cfg(feature = "udp-tunnel")]
         if let Some(arti) = arti {
@@ -117,19 +138,17 @@ impl IsolatedCookies {
         let mut ret = Ipv4Address([10, 0, 0, 0]);
 
         // 16777214 = 2^24 - 2, the total amount of IPv4 addresses in 10.0.0.0/8.
-        if self.map_v4.len() == 16777214 {
-            return None;
-        }
+        // It is unlikely that this is reached before TTL expires.
+        assert!(self.map_v4.cache_size() < 16777214);
 
         loop {
             rand::thread_rng().fill_bytes(&mut ret.0[1..]);
-            if !self.map_v4.contains_left(&ret) {
+            if self.map_v4.cache_get(&ret).is_none() {
                 break;
             }
         }
-        assert!(!self.map_v4.contains_left(&ret));
 
-        let _ = self.map_v4.insert_no_overwrite(ret, hostname);
+        self.map_v4.cache_set(ret, hostname);
         Some(ret)
     }
 
@@ -141,9 +160,9 @@ impl IsolatedCookies {
         Self::canonicalize_hostname(&mut hostname);
 
         // Check if we've already generated one.
-        if let Some(a) = self.map_v6.get_by_right(&hostname) {
-            return Some(*a);
-        }
+        // Technically, we could check if we have already generated an IP for
+        // the hostname, but that would involve to query the entire cache.
+        // Instead, just generate a new one.
 
         #[cfg(feature = "udp-tunnel")]
         if let Some(arti) = arti {
@@ -162,13 +181,12 @@ impl IsolatedCookies {
         let mut ret = Ipv6Address([0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         loop {
             rand::thread_rng().fill_bytes(&mut ret.0[2..]);
-            if !self.map_v6.contains_left(&ret) {
+            if self.map_v6.cache_get(&ret).is_none() {
                 break;
             }
         }
-        assert!(!self.map_v6.contains_left(&ret));
 
-        let _ = self.map_v6.insert_no_overwrite(ret, hostname);
+        self.map_v6.cache_set(ret, hostname);
         Some(ret)
     }
 
@@ -212,10 +230,10 @@ impl IsolatedCookies {
         self.resolver_map.get(hostname)
     }
 
-    fn lookup_address(&self, addr: &IpAddress) -> Option<String> {
+    fn lookup_address(&mut self, addr: &IpAddress) -> Option<String> {
         match addr {
-            IpAddress::Ipv4(a) => self.map_v4.get_by_left(a).cloned(),
-            IpAddress::Ipv6(a) => self.map_v6.get_by_left(a).cloned(),
+            IpAddress::Ipv4(a) => self.map_v4.cache_get(a).cloned(),
+            IpAddress::Ipv6(a) => self.map_v6.cache_get(a).cloned(),
         }
     }
 }
@@ -256,9 +274,9 @@ impl DnsCookies {
             .make_for_v6(arti, hostname)
     }
 
-    pub fn get(&self, isolation_key: Option<u64>, addr: &IpAddress) -> Option<String> {
+    pub fn get(&mut self, isolation_key: Option<u64>, addr: &IpAddress) -> Option<String> {
         self.cookies
-            .get(&isolation_key)
+            .get_mut(&isolation_key)
             .and_then(|x| x.lookup_address(addr))
     }
 
@@ -520,7 +538,7 @@ where
                     }
                     RR::A(dns_message_parser::rr::A {
                         domain_name: question.domain_name.clone(),
-                        ttl: 3600,
+                        ttl: TIME_TO_LIVE_IN_DNS as u32,
                         ipv4_addr: Ipv4Addr::from(cookie),
                     })
                 }
@@ -542,7 +560,7 @@ where
                     }
                     RR::AAAA(dns_message_parser::rr::AAAA {
                         domain_name: question.domain_name.clone(),
-                        ttl: 3600,
+                        ttl: TIME_TO_LIVE_IN_DNS as u32,
                         ipv6_addr: Ipv6Addr::from(cookie),
                     })
                 }
@@ -595,6 +613,10 @@ where
 
         loop {
             tokio::select! {
+                // In the case we did not received a DNS query at all within the
+                // past `REGULAR_CLEANUP` seconds, we will break from the select
+                // anyways, in order to trigger the cache clean-up logic.
+                _ = tokio::time::sleep(Duration::from_secs(REGULAR_CLEANUP)) => {},
                 r = self.listener_udp_v4.next() => match r {
                     Some((payload, endpoint)) => {
                         if let Some(reply) = self.decode(payload, endpoint) {
@@ -626,6 +648,15 @@ where
                     None => break,
                 }
             }
+
+            // Regularly clear the cache.
+            // TODO: Maybe abstract this more nicely.
+            if let Ok(mut lock) = self.cookies.lock() {
+                lock.cookies.iter_mut().for_each(|(_, cookies)| {
+                    cookies.map_v4.flush();
+                    cookies.map_v6.flush();
+                });
+            }
         }
     }
 }
@@ -634,8 +665,6 @@ where
 mod test {
     use crate::dns::DnsCookies;
     use smoltcp::wire::{IpAddress, Ipv4Address};
-
-    use super::IsolatedCookies;
 
     #[test]
     fn dns_cookie_basics() {
@@ -664,7 +693,7 @@ mod test {
     }
 
     #[test]
-    fn dns_cookie_addresses_stay_the_same() {
+    fn dns_cookie_addresses_are_different() {
         let mut cookies = DnsCookies::new();
 
         let hostname_4: String = "test.hostname".into();
@@ -680,18 +709,18 @@ mod test {
                 .make_for_v6::<()>(None, Some(0), hostname_6.clone())
                 .unwrap(),
         );
-        let same_v4 = IpAddress::Ipv4(
+        let different_v4 = IpAddress::Ipv4(
             cookies
                 .make_for_v4::<()>(None, Some(0), hostname_4)
                 .unwrap(),
         );
-        let same_v6 = IpAddress::Ipv6(
+        let different_v6 = IpAddress::Ipv6(
             cookies
                 .make_for_v6::<()>(None, Some(0), hostname_6)
                 .unwrap(),
         );
-        assert_eq!(v4, same_v4);
-        assert_eq!(v6, same_v6);
+        assert_ne!(v4, different_v4);
+        assert_ne!(v6, different_v6);
     }
 
     #[test]
@@ -762,27 +791,5 @@ mod test {
                 }
             }
         }
-    }
-
-    #[test]
-    fn ipv4_address_full() {
-        let mut cookies = IsolatedCookies::new();
-        // Those magic numbers are 10.0.0.1 to 10.255.255.255.
-        // This is slow.
-        for ip in 167772161..184549375u32 {
-            let a = ((ip >> 24) & 0xFF) as u8;
-            let b = ((ip >> 16) & 0xFF) as u8;
-            let c = ((ip >> 8) & 0xFF) as u8;
-            let d = (ip & 0xFF) as u8;
-
-            let addr = Ipv4Address([a, b, c, d]);
-
-            // We have to insert manually, because using the random make_for_v4
-            // could take an eternity.
-            cookies.map_v4.insert(addr, format!("{ip}.arpa"));
-        }
-
-        // Get a failure.
-        assert_eq!(cookies.make_for_v4::<()>(None, "foo.arpa".into()), None);
     }
 }
