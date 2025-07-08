@@ -144,7 +144,7 @@ where
         let dest = self.dest;
         let tor_addr = {
             #[allow(clippy::unwrap_used)]
-            let cookies = self.cookies.lock().unwrap();
+            let mut cookies = self.cookies.lock().unwrap();
             if let Some(hostname) = cookies.get(Some(self.isolation_key.app_id), &dest.addr) {
                 TorAddr::from((hostname, dest.port))
             } else if let Some(hostname) = cookies.get(None, &dest.addr) {

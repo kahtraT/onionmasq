@@ -11,7 +11,6 @@ pcap = []
 
 [dependencies]
 async-trait = "0.1"
-bimap = "0.6.3"
 bytes = "1.6"
 dns-message-parser = "0.8"
 futures = "0.3"
@@ -37,3 +36,5 @@ rand = "0.8"
 turn-tcp-client = { path = "../turn-tcp-client", optional = true }
 # Avoid having to link liblzma.
 lzma-sys = { version = "0.1", features = ["static"] }
+cached = "0.55.1"
+static_assertions = "1.1.0"
