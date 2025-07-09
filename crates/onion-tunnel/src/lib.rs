@@ -167,6 +167,13 @@ where
 
         Self::create_custom(scaffolding, tun, config).await
     }
+
+    /// Return the inner TorClient used by Onionmasq
+    ///
+    /// The returned client is isolated from any connections Onionmasq may attempt.
+    pub fn get_tor_client(&self) -> TorClient<OnionTunnelArtiRuntime<S>> {
+        self.arti.isolated_client()
+    }
 }
 
 impl<S, D> OnionTunnel<S, D>
