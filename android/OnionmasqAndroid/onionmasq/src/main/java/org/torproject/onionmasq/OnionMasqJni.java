@@ -25,6 +25,9 @@ public class OnionMasqJni {
      * @param ptType transport type of the unmanaged PT (e.g. snowflake, obfs4)
      * @param ptPort port the unmanaged PT client is listening on
      * @param bridgeLines a set of newline-separated bridge lines, or null if bridges are not to be used
+     *
+     * This function asserts ownership of `filedescriptor`. `filedescriptor` must not be used for
+     * any purpose after calling this function.
      * */
     @WorkerThread
     public static native void runProxy(int filedescriptor, String cacheDir, String dataDir,  String ptType,

@@ -27,6 +27,13 @@ impl NePacketTunnelFlow {
         NePacketTunnelFlow { reader, writer }
     }
 
+    /// Receive multiple packets and put them for processing
+    ///
+    /// # Safety
+    ///
+    /// - `packets` and `packet_lengths` must both be arrays valid for `packet_count` elements.
+    /// - for i in 0..packet_count, packets[i] must be an array valid for `packet_lengths[i]`
+    /// elements.
     pub unsafe fn receive(
         packets: *const *const u8,
         packet_lengths: *const usize,
