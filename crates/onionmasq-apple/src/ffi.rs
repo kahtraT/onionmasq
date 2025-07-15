@@ -144,6 +144,10 @@ pub extern "C" fn setCountryCode(country_code: *const c_char) {
     })
 }
 
+/// Send received packets to onionmasq
+///
+/// # Safety
+/// This function has the same contract has [`NePacketTunnelFlow::receive`]
 #[no_mangle]
 pub unsafe extern "C" fn receive(packets: *const *const u8, lens: *const usize, len: usize) {
     panic_handling::capture_unwind!({

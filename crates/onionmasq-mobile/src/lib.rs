@@ -175,8 +175,12 @@ impl OnionmasqMobile {
     /// * `bridge_lines` bridge lines
     /// * `pt_port` port the unmanaged pluggable transport client is listening on
     ///
+    /// # Safety
+    ///
+    /// This function asserts ownership of `fd`. Once it is called, `fd` should not
+    /// be used anymore for any purpose
     #[allow(clippy::too_many_arguments)] // this function has only 1 call site
-    pub fn run_proxy(
+    pub unsafe fn run_proxy(
         &self,
         env: &mut JNIEnv,
         cache_dir: JString,
