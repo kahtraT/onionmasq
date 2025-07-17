@@ -162,7 +162,12 @@ impl Parser {
     }
 
     pub fn parse(packet: &Packet) -> Option<ParseResult> {
-        let vers = packet[0] >> 4;
+        let vers = if let Some(ver_ihl) = packet.first() {
+            ver_ihl >> 4
+        } else {
+            debug!("Failed to parse packet: empty packet");
+            return None;
+        };
         let (src, dst, protocol, payload) = match vers {
             4 => {
                 let pkt = match Ipv4Packet::new_checked(packet.as_slice()) {
