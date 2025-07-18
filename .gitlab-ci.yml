@@ -143,6 +143,17 @@ rust-coverage-aggregated:
       - tests/data
       - coverage
     when: always
+  rules:
+    # Only run if it's a merge request (merged result pipelines will use this)
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: always
+
+    # Allow in direct pushes to main (e.g., maintainers pushing directly)
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: always
+
+    # Otherwise skip (e.g., forks or dev branches)
+    - when: never
 
 # deploy onionmasq
 deploy-onionmasq:
