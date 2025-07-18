@@ -131,12 +131,15 @@ rust-latest-test:
   after_script:
     - cargo clean
 
+
 rust-coverage-aggregated:
   stage: test_rust
   image: containers.torproject.org/tpo/core/onionmasq:latest
   tags:
     - privileged
   script:
+    - echo "Running in project $CI_PROJECT_PATH"
+    - echo "Pipeline source $CI_PIPELINE_SOURCE"
     - ./maint/coverage all
   artifacts:
     paths:
