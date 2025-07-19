@@ -1,3 +1,20 @@
+workflow:
+  rules:
+    # Always allow merge request pipelines (for merged result jobs)
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: always
+
+    # Allow tag pipelines (e.g., release builds)
+    - if: $CI_COMMIT_TAG
+      when: always
+
+    # Allow branch pipelines — even in forks — for developer feedback
+    - if: $CI_COMMIT_BRANCH
+      when: always
+
+    # Default fallback
+    - when: never
+
 stages:
   - build_image
   - build_rust
@@ -114,18 +131,32 @@ rust-latest-test:
   after_script:
     - cargo clean
 
+
 rust-coverage-aggregated:
   stage: test_rust
   image: containers.torproject.org/tpo/core/onionmasq:latest
   tags:
     - privileged
   script:
+    - echo "Running in project $CI_PROJECT_PATH"
+    - echo "Pipeline source $CI_PIPELINE_SOURCE"
     - ./maint/coverage all
   artifacts:
     paths:
       - tests/data
       - coverage
     when: always
+  rules:
+    # Only run if it's a merge request (merged result pipelines will use this)
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: always
+
+    # Allow in direct pushes to main (e.g., maintainers pushing directly)
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: always
+
+    # Otherwise skip (e.g., forks or dev branches)
+    - when: never
 
 # deploy onionmasq
 deploy-onionmasq:
