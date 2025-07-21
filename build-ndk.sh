@@ -100,6 +100,9 @@ else
   RELEASEFLAG=
 fi
 
+export SOURCE_DATE_EPOCH="0"
+export RUSTFLAGS="--remap-path-prefix $(pwd)=/build/ --remap-path-prefix $HOME/.cargo=/cargo/  --remap-path-prefix $HOME/.rustup=/rustup/"
+
 if test -z "$VERBOSE"; then
   FEATURES_FLAG="--features pluggable-transports"
 else
@@ -115,6 +118,7 @@ if test -z $1 || test $1 = armeabi-v7a; then
     if [[ ! -f ${BUILD_DIR}/armeabi-v7a ]]; then mkdir -p $BUILD_DIR/armeabi-v7a; fi
     cargo ndk --target armv7-linux-androideabi build $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/armv7-linux-androideabi/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/armeabi-v7a
+    llvm-strip $BUILD_DIR/armeabi-v7a/libonionmasq_mobile.so
 fi
 
 if test -z $1 || test $1 = arm64-v8a; then
@@ -122,6 +126,7 @@ if test -z $1 || test $1 = arm64-v8a; then
     if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
     cargo ndk --target aarch64-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/aarch64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/arm64-v8a
+    llvm-strip $BUILD_DIR/arm64-v8a/libonionmasq_mobile.so
 fi
 
 if test -z $1 || test $1 = x86; then
@@ -129,6 +134,7 @@ if test -z $1 || test $1 = x86; then
     if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
     cargo ndk --target i686-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/i686-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86
+    llvm-strip $BUILD_DIR/x86/libonionmasq_mobile.so
 fi
 
 if test -z $1 || test $1 = x86_64; then
@@ -136,4 +142,5 @@ if test -z $1 || test $1 = x86_64; then
     if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
     cargo ndk --target x86_64-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
     cp $CARGO_TARGET_DIR/x86_64-linux-android/$RELEASE/libonionmasq_mobile.so $BUILD_DIR/x86_64
+    llvm-strip $BUILD_DIR/x86_64/libonionmasq_mobile.so
 fi
