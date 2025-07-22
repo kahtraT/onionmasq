@@ -50,7 +50,7 @@ public class LogFragment extends Fragment {
         DividerItemDecoration dividerItemDecoration = new DividerItemDecoration(container.getContext(), layoutManager.getOrientation());
         logList.addItemDecoration(dividerItemDecoration);
 
-        logViewModel.getLogListData().observe(getViewLifecycleOwner(), logItems -> recyclerViewAdapter.updateList(logItems));
+        logViewModel.getLiveData().observe(getViewLifecycleOwner(), logItems -> recyclerViewAdapter.updateList(logViewModel.getLogList()));
         setHasOptionsMenu(true);
         return root;
     }
