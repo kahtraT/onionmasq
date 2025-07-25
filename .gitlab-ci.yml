@@ -90,8 +90,9 @@ android-build-debug-apk:
   interruptible: true
   image : containers.torproject.org/tpo/core/onionmasq:latest
   stage: build_android
-  dependencies:
-    - rust-android-crosscompile
+  needs:
+    - job: rust-android-crosscompile
+      artifacts: true
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew assembleDebug
@@ -109,8 +110,9 @@ android-build-release-aar:
   interruptible: true
   image : containers.torproject.org/tpo/core/onionmasq:latest
   stage: build_android
-  dependencies:
-    - rust-android-crosscompile
+  needs:
+    - job: rust-android-crosscompile
+      artifacts: true
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew :onionmasq:build
