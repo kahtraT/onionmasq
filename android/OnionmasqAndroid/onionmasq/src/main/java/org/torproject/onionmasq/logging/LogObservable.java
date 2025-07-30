@@ -96,7 +96,7 @@ public class LogObservable extends ViewModel {
 
     /**
      * Use this method to observe changes of the list. In order to access the list, use @method getLogList() afterwards.
-     * @return LivaData containing the List of LogItems
+     * @return LiveData containing the List of LogItems
      */
     public LiveData<LinkedList<LogItem>> getLiveData() {
         return logListData;
