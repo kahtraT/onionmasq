@@ -2,11 +2,11 @@ package org.torproject.onionmasq;
 
 import androidx.annotation.Nullable;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Random;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -78,7 +78,7 @@ class BridgeLineParser {
             if (bridgeConfigs.isEmpty()) {
                 return;
             }
-            Random random = new Random();
+            SecureRandom random = new SecureRandom();
             selectedBridgeConfig = random.nextInt(bridgeConfigs.size());
         }
 
@@ -201,7 +201,7 @@ class BridgeLineParser {
             return null;
         } else if (bridgeTypeConfigsMap.size() > 1){
             // we have more than 1 bridge type, let's randomize which type of bridgelines to use
-            Random random = new Random();
+            SecureRandom random = new SecureRandom();
             index = random.nextInt(bridgeTypeConfigsMap.size());
         }
 
