@@ -1,0 +1,9 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:context="chat.delta.androidyggmail.chat.delta.AndroidYggmail.MainActivity">
+    <item android:id="@+id/action_show_ips"
+        android:orderInCategory="99"
+        android:title="@string/show_ips"
+        app:showAsAction="never" />
+</menu>

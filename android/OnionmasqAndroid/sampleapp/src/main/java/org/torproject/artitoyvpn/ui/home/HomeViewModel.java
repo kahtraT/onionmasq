@@ -17,6 +17,7 @@ import androidx.lifecycle.MutableLiveData;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.artitoyvpn.vpn.DataUsage;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.onionmasq.events.BootstrapEvent;
@@ -27,6 +28,8 @@ import java.util.Locale;
 
 public class HomeViewModel extends AndroidViewModel {
 
+    final MutableLiveData<String> ipAddresses;
+    final MutableLiveData<Boolean> showIPs;
     final MutableLiveData<String> stateText;
     final MutableLiveData<String> buttonText;
     final MutableLiveData<String> progressText;
@@ -44,6 +47,8 @@ public class HomeViewModel extends AndroidViewModel {
         throughputText = new MutableLiveData<>();
         throughputTextOverall = new MutableLiveData<>();
         preferenceHelper = new PreferenceHelper(application);
+        ipAddresses = new MutableLiveData<>();
+        showIPs = new MutableLiveData<>(false);
     }
 
     public LiveData<String> getText() {
@@ -52,6 +57,14 @@ public class HomeViewModel extends AndroidViewModel {
 
     public LiveData<String> getButtonText() {
         return buttonText;
+    }
+
+    public LiveData<String> getIPAdresses() {
+        return ipAddresses;
+    }
+
+    public LiveData<Boolean> getShowIPs() {
+        return showIPs;
     }
 
     public LiveData<String> getProgressText() {
@@ -115,6 +128,7 @@ public class HomeViewModel extends AndroidViewModel {
                 progressText.postValue(null);
                 break;
         }
+        ipAddresses.postValue(Utils.getIPAddresses(context));
     }
 
     private void updateConnectivityStatus(Context context, boolean hasInternetConnectivity) {

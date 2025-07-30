@@ -1,6 +1,11 @@
 package org.torproject.artitoyvpn.ui.home;
 
+import static android.view.View.GONE;
+import static android.view.View.VISIBLE;
 import static org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status.STOPPED;
+
+import static java.lang.Boolean.FALSE;
+import static java.lang.Boolean.TRUE;
 
 import android.Manifest;
 import android.app.Activity;
@@ -11,19 +16,23 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.activity.result.ActivityResult;
-import androidx.activity.result.ActivityResultCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.view.menu.MenuPresenter;
+import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Transformations;
 import androidx.lifecycle.ViewModelProvider;
@@ -32,13 +41,14 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.databinding.FragmentHomeBinding;
+import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.artitoyvpn.vpn.VpnServiceCommand;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable;
 import org.torproject.artitoyvpn.vpn.VpnStatusObservable.Status;
 import org.torproject.onionmasq.OnionMasq;
 import org.torproject.onionmasq.errors.ProxyStoppedException;
 
-public class HomeFragment extends Fragment {
+public class HomeFragment extends Fragment implements MenuProvider {
 
     private HomeViewModel homeViewModel;
     private FragmentHomeBinding binding;
@@ -88,7 +98,7 @@ public class HomeFragment extends Fragment {
         homeViewModel.getProgressText().observe(getViewLifecycleOwner(), progressTextView::setText);
 
         VpnStatusObservable.getDataUsage().observe(getViewLifecycleOwner(), dataUsage -> {
-            boolean hasInet = Boolean.TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
+            boolean hasInet = TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
             homeViewModel.updateDataUsage(root.getContext(), dataUsage, hasInet);
         });
         homeViewModel.getOverallThroughputText().observe(getViewLifecycleOwner(), s -> binding.textBandwidth.setText(s));
@@ -107,7 +117,7 @@ public class HomeFragment extends Fragment {
 
         final Button vpnButton = binding.buttonMain;
         VpnStatusObservable.getStatus().observe(getViewLifecycleOwner(), status -> {
-            boolean hasInet = Boolean.TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
+            boolean hasInet = TRUE.equals(VpnStatusObservable.hasInternetConnectivity().getValue());
             homeViewModel.update(status, getContext(),hasInet);
         });
         homeViewModel.getButtonText().observe(getViewLifecycleOwner(), vpnButton::setText);
@@ -118,6 +128,12 @@ public class HomeFragment extends Fragment {
                 return;
             }
             handleVpnButton(view.getContext());
+        });
+        homeViewModel.getIPAdresses().observe(getViewLifecycleOwner(), ips -> {
+            binding.ipAddresses.setText(ips);
+        } );
+        homeViewModel.getShowIPs().observe(getViewLifecycleOwner(), show -> {
+            binding.ipAddresses.setVisibility(show ? VISIBLE : GONE);
         });
 
         binding.exitNodeCountry.setText(homeViewModel.getExitNodeCountry());
@@ -151,6 +167,8 @@ public class HomeFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         homeViewModel.stateText.setValue(getContext().getString(R.string.state_description_off));
         homeViewModel.buttonText.setValue(getContext().getString(R.string.start));
+        homeViewModel.ipAddresses.setValue(Utils.getIPAddresses(view.getContext()));
+        requireActivity().addMenuProvider(this, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
     }
 
     public void prepareToStartVPN() {
@@ -170,6 +188,23 @@ public class HomeFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        requireActivity().removeMenuProvider(this);
         binding = null;
+    }
+
+    @Override
+    public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
+        menuInflater.inflate(R.menu.menu_main, menu);
+    }
+
+    @Override
+    public boolean onMenuItemSelected(@NonNull MenuItem menuItem) {
+        if (menuItem.getItemId() == R.id.action_show_ips) {
+            boolean showIPs = TRUE.equals(homeViewModel.showIPs.getValue());
+            homeViewModel.showIPs.setValue(FALSE.equals(showIPs));
+            menuItem.setTitle(showIPs ? R.string.show_ips : R.string.hide_ips);
+            return true;
+        }
+        return false;
     }
 }

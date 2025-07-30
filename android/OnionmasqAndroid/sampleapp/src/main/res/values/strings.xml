@@ -47,6 +47,8 @@
     <string name="turn_server_secret_hint">optional</string>
     <string name="connectivity_changed">"Internet connectivity changed. Has connectivity: %1$b"</string>
     <string name="connectivity_changed_no_internet">"No internet connectivity."</string>
+    <string name="show_ips">Show IPs</string>
+    <string name="hide_ips">Hide IPs</string>
     <string-array translatable="false" name="countries">
         <item>(any)</item>
         <item>DE</item>
