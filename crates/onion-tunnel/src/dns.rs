@@ -1,4 +1,11 @@
 //! Implementing a DNS resolver for proxied Tor traffic.
+//!
+//! TODO: This entire module reached a level of complexity where it is no longer
+//! really pleasent to work with ...  Functions returning [`Option`] where they
+//! should return a [`Result`] instead, methods that do not need a reference
+//! to `self`, a function named `decode` that not just decodes a query but also
+//! builds a reply already, ...  At some point, a larger refactoring is
+//! definitely required.
 
 use std::collections::HashMap;
 #[cfg(feature = "udp-tunnel")]
@@ -29,6 +36,7 @@ use smoltcp::{
 };
 #[cfg(feature = "udp-tunnel")]
 use tokio::sync::mpsc;
+use tokio::time::timeout;
 use tracing::{info, trace, warn};
 
 use crate::socket::UdpSocket;
@@ -67,15 +75,17 @@ const TIME_TO_LIVE_IN_DNS: u64 = 60;
 /// could get a weird race condition.
 const TIME_TO_LIVE_IN_CACHE: u64 = 70;
 
-/// The maximum amount of time on how long something can live in memory at all.
-///
-/// This is not a minimum, a clean-up may be performed anyways.  It just ensures
-/// that after this time, a clean-up will be performed.
-const REGULAR_CLEANUP: u64 = 80;
+/// The amount in seconds on how long a rate limit window is open.
+const RATE_LIMIT_WINDOW: u64 = 180;
+
+/// The amount of requests that are processed in the time span of one rate limit
+/// window.  Once this limit has been reached, all further requests are ignored
+/// until the rate limit gets reset.
+const RATE_LIMIT_MAX_REQS: u64 = 65535;
 
 // Static assertion for TTL_DNS < TTL_CACHE < REGULAR_CLEANUP.
 static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS < TIME_TO_LIVE_IN_CACHE);
-static_assertions::const_assert!(TIME_TO_LIVE_IN_CACHE < REGULAR_CLEANUP);
+static_assertions::const_assert!(TIME_TO_LIVE_IN_CACHE < RATE_LIMIT_WINDOW);
 static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS <= 4294967295);
 
 impl IsolatedCookies {
@@ -612,45 +622,57 @@ where
         info!("Starting DNS manager");
 
         loop {
-            tokio::select! {
-                // In the case we did not received a DNS query at all within the
-                // past `REGULAR_CLEANUP` seconds, we will break from the select
-                // anyways, in order to trigger the cache clean-up logic.
-                _ = tokio::time::sleep(Duration::from_secs(REGULAR_CLEANUP)) => {},
-                r = self.listener_udp_v4.next() => match r {
-                    Some((payload, endpoint)) => {
-                        if let Some(reply) = self.decode(payload, endpoint) {
-                            match reply.encode() {
-                                Ok(v) => {
-                                    if let Err(e) = self.listener_udp_v4.send(&v, endpoint) {
-                                        warn!("Failed to send DNS reply: {e:?}");
-                                    }
-                                },
-                                Err(e) => warn!("Failed to encode DNS reply: {e}")
+            let _ = timeout(Duration::from_secs(RATE_LIMIT_WINDOW), async {
+            // Process at most `RATE_LIMIT_MAX_REQS` requests.
+            for _ in 0..RATE_LIMIT_MAX_REQS {
+                tokio::select! {
+                    r = self.listener_udp_v4.next() => match r {
+                        Some((payload, endpoint)) => {
+                            if let Some(reply) = self.decode(payload, endpoint) {
+                                match reply.encode() {
+                                    Ok(v) => {
+                                        if let Err(e) = self.listener_udp_v4.send(&v, endpoint) {
+                                            warn!("Failed to send DNS reply: {e:?}");
+                                        }
+                                    },
+                                    Err(e) => warn!("Failed to encode DNS reply: {e}")
+                                }
                             }
                         }
-                    }
-                    None => break,
-                },
-                r = self.listener_udp_v6.next() => match r {
-                    Some((payload, endpoint)) => {
-                        if let Some(reply) = self.decode(payload, endpoint) {
-                            match reply.encode() {
-                                Ok(v) => {
-                                    if let Err(e) = self.listener_udp_v6.send(&v, endpoint) {
-                                        warn!("Failed to send DNS reply: {e:?}");
-                                    }
-                                },
-                                Err(e) => warn!("Failed to encode DNS reply: {e}")
+                        None => unreachable!(),
+                    },
+                    r = self.listener_udp_v6.next() => match r {
+                        Some((payload, endpoint)) => {
+                            if let Some(reply) = self.decode(payload, endpoint) {
+                                match reply.encode() {
+                                    Ok(v) => {
+                                        if let Err(e) = self.listener_udp_v6.send(&v, endpoint) {
+                                            warn!("Failed to send DNS reply: {e:?}");
+                                        }
+                                    },
+                                    Err(e) => warn!("Failed to encode DNS reply: {e}")
+                                }
                             }
                         }
+                        None => unreachable!(),
                     }
-                    None => break,
                 }
             }
 
-            // Regularly clear the cache.
-            // TODO: Maybe abstract this more nicely.
+            // We have reached the limit; until tokio terminates us due to the
+            // `RATE_LIMIT_WINDOW` being reached, lets endlessly read on the
+            // sockets and discard all incoming datagrams.
+            loop {
+                tokio::select! {
+                    _ = self.listener_udp_v4.next() => {},
+                    _ = self.listener_udp_v6.next() => {},
+                }
+            }
+        })
+        .await;
+
+            // Flush the cache at the end of the rate limit window to save
+            // space.
             if let Ok(mut lock) = self.cookies.lock() {
                 lock.cookies.iter_mut().for_each(|(_, cookies)| {
                     cookies.map_v4.flush();
