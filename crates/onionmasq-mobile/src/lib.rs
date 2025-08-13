@@ -516,7 +516,7 @@ impl OnionmasqMobile {
 
     /// Get a JNI environment by attaching the current thread to the JVM, if it isn't
     /// already attached.
-    pub fn get_jni_env(&self) -> Result<AttachGuard> {
+    pub fn get_jni_env(&self) -> Result<AttachGuard<'_>> {
         let guard = self
             .jvm
             .attach_current_thread()
