@@ -437,7 +437,7 @@ where
         let mut bootstrap_task = Box::pin(
             tokio::time::timeout(
                 // TODO: Might worth adding this as a config parameter?
-                std::time::Duration::new(30, 0),
+                std::time::Duration::new(180, 0),
                 tokio::spawn(async move {
                     tc.bootstrap().await?;
                     let mut events = tc.chanmgr().bootstrap_events();
@@ -697,7 +697,7 @@ where
                         }
                         // The bootstrap task timed out.
                         Err(_) => {
-                            warn!("Arti bootstrap timed out after 30 seconds");
+                            warn!("Arti bootstrap timed out after 180 seconds");
                             return Err(TunnelError::ArtiBootstrapFailure("timed out".to_string()));
                         }
                     }
