@@ -116,6 +116,8 @@ This code is licensed under either of
 
 at your option.
 
+See [doc/OPEN_SOURCE_LICENSES.md](doc/OPEN_SOURCE_LICENSES.md) for third-party license notices.
+
 ## Contribution
 
 Unless you explicitly state otherwise, any contribution intentionally
