@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Usage: scripts/gen_licenses.sh [OUTPUT_MD] [GEN_SCRIPT]
 # Defaults:
-#   OUTPUT_MD = OPEN_SOURCE_LICENSES.md
+#   OUTPUT_MD = doc/OPEN_SOURCE_LICENSES.md
 #   GEN_SCRIPT = gen_licenses_file.py
 
 OUT_MD="${1:-OPEN_SOURCE_LICENSES.md}"
