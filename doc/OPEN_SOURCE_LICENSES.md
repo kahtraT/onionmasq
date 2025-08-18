@@ -1,6 +1,6 @@
 # Open Source Licenses
 
-**Onionmasq** is licensed under the [BSD 3-Clause License](https://opensource.org/licenses/BSD-3-Clause).
+**Onionmasq** is dual licensed under both [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) and [MIT](https://spdx.org/licenses/MIT.html)
 
 Below is a list of third-party libraries bundled in this app, grouped by license.
 

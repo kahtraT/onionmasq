@@ -376,7 +376,7 @@ def main(out_md: str, *attr_dirs: str) -> None:
     # Emit markdown
     out: list[str] = []
     out.append("# Open Source Licenses\n\n")
-    out.append("_Generated with cargo-attribution and a custom formatter._\n\n")
+    out.append("**Onionmasq** is dual licensed under both [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) and [MIT](https://spdx.org/licenses/MIT.html)\n\n")
     out.append("Below is a list of third-party Rust libraries bundled in this app, grouped by license.\n\n")
     out.append("_Note: License texts below are the official SPDX canonical versions and may include placeholders (e.g., YEAR/OWNER). Actual attributions appear in the bullets above._\n\n")
 
