@@ -4,7 +4,7 @@
 #
 set -e
 TARGETS="armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android"
-rustup install "stable"
+rustup install "1.87.0"
 rustup target add $TARGETS
 rustup default stable
 

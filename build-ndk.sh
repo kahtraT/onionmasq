@@ -69,7 +69,6 @@ TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
 ROOT_DIR=$PWD
 BUILD_DIR=$ROOT_DIR/build
 CARGO_TARGET_DIR=$ROOT_DIR/target
-CARGO_TOOLCHAIN=+stable-$ARCH-${DATE_SPECIFIER}${TOOLCHAIN_HOST}
 
 LLVM_PREBUILD=$TOOLCHAIN/bin
 export PATH=$LLVM_PREBUILD:$PATH
@@ -101,7 +100,7 @@ else
 fi
 
 export SOURCE_DATE_EPOCH="0"
-export RUSTFLAGS="--remap-path-prefix $(pwd)=/build/ --remap-path-prefix $HOME/.cargo=/cargo/  --remap-path-prefix $HOME/.rustup=/rustup/"
+export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix $(pwd)=/build/ --remap-path-prefix $HOME/.cargo=/cargo/  --remap-path-prefix $HOME/.rustup=/rustup/"
 
 if test -z "$VERBOSE"; then
   FEATURES_FLAG="--features pluggable-transports"
