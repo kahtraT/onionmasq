@@ -19,7 +19,7 @@ use tokio::{
     task::JoinHandle,
 };
 use tor_geoip::CountryCode;
-use tor_proto::stream::ClientStreamCtrl;
+use tor_proto::client::stream::ClientStreamCtrl;
 use turn_tcp_client::{
     allocation::{ChannelBindAction, TurnAllocation, TurnAllocationRead, TurnReaderSignal},
     channel::ChannelNumber,
@@ -366,8 +366,9 @@ impl AllocationReaderWriter {
         let tor_circuit = &arti_stream
             .client_stream_ctrl()
             .ok_or(())?
-            .circuit()
+            .tunnel()
             .ok_or(())?;
+        let tor_circuit = tor_circuit.as_single_circ().map_err(|_| ())?;
 
         context.scaffolding.on_established(ConnectionDetails {
             proxy_src: context.instigator.proxy_src,
