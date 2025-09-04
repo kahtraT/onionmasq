@@ -27,7 +27,7 @@ use tor_geoip::GeoipDb;
 use tor_linkspec::{HasAddrs, HasRelayIds};
 use tor_llcrypto::pk::ed25519::Ed25519Identity;
 use tor_llcrypto::pk::rsa::RsaIdentity;
-use tor_proto::circuit::ClientCirc;
+use tor_proto::client::circuit::ClientCirc;
 #[cfg(target_os = "linux")]
 use tracing::info;
 #[cfg(target_os = "linux")]
@@ -102,7 +102,7 @@ impl ConnectionDetails<'_> {
 
         // TODO: Error means closed circuit, not sure if returning an empty
         // vector is okay then ...
-        let path = match self.tor_circuit.path_ref() {
+        let path = match self.tor_circuit.single_path() {
             Ok(p) => p,
             Err(_) => return vec![],
         };

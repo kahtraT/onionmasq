@@ -12,7 +12,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tor_proto::stream::ClientStreamCtrl;
+use tor_proto::client::stream::ClientStreamCtrl;
 use tracing::trace;
 
 use crate::dns::LockedDnsCookies;
@@ -222,8 +222,9 @@ where
         let tor_circuit = &arti_stream
             .client_stream_ctrl()
             .ok_or(Error::other("failed to obtain client_stream_ctrl"))?
-            .circuit()
+            .tunnel()
             .ok_or(Error::other("failed to obtain circuits"))?;
+        let tor_circuit = tor_circuit.as_single_circ()?;
 
         self.scaffolding.on_established(ConnectionDetails {
             proxy_src: self.source,
