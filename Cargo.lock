@@ -1276,9 +1276,9 @@ dependencies = [
 
 [[package]]
 name = "dns-message-parser"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8b17fa2fb1d729451fbd7210a2b555713ad3c44dd150bf2319fe868cdac2895"
+checksum = "2b7668abb61ae38907f7f6b9fa6396818448b2bc566e1a869c1631d70724e3f9"
 dependencies = [
  "base64",
  "bytes",
