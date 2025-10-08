@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-class BridgeLineParser {
+public class BridgeLineParser {
     private static final String TAG = BridgeLineParser.class.getSimpleName();
 
     static class BridgeConfig {
