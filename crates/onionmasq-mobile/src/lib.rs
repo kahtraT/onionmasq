@@ -13,7 +13,7 @@ use anyhow::{Context, Ok, Result};
 use dashmap::DashMap;
 use ffi_event::TunnelEvent;
 use futures::StreamExt;
-use jni::objects::{GlobalRef, JString};
+use jni::objects::{GlobalRef, JLongArray, JString};
 use jni::objects::{JValue, JValueOwned};
 use jni::sys::jboolean;
 use jni::sys::jlong;
@@ -23,6 +23,7 @@ use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::config::{IntoTorAddr, TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{TunnelCommand, UdpTunnelChoice};
 use onion_tunnel::{CountryCode, OnionTunnel};
+use std::collections::HashSet;
 use std::mem;
 use std::ops::DerefMut;
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -69,6 +70,8 @@ pub struct OnionmasqMobile {
     country_code: Arc<RwLock<Option<CountryCode>>>,
     /// Current global UDP TURN tunnel configuration (shared with the scaffolding).
     udp_config: Arc<RwLock<UdpTunnelChoice>>,
+    /// List of UIDs whose sockets are allowed to leak, that is, not being protected.
+    leak_set: Arc<RwLock<HashSet<u64>>>,
     /// Our tunnel configuration. We keep it because we allow it to change such as bridge lines for
     /// instance.
     tunnel_config: Arc<RwLock<Option<TunnelConfig>>>,
@@ -125,6 +128,7 @@ impl OnionmasqMobile {
             bandwidth_counters: Arc::new(DashMap::new()),
             country_code: Arc::new(RwLock::new(Default::default())),
             udp_config: Arc::new(RwLock::new(Default::default())),
+            leak_set: Arc::new(RwLock::new(Default::default())),
             tunnel_config: Arc::new(RwLock::new(Default::default())),
         };
         if ONIONMASQ_MOBILE_SINGLETON.set(ret).is_err() {
@@ -268,6 +272,7 @@ impl OnionmasqMobile {
         let counters = self.bandwidth_counters.clone();
         let country_code = self.country_code.clone();
         let udp_config = self.udp_config.clone();
+        let leak_set = self.leak_set.clone();
 
         let ret = Runtime::new()?.block_on(async move {
             debug!("creating onion_tunnel...");
@@ -279,7 +284,7 @@ impl OnionmasqMobile {
                     counters,
                     country_code,
                     udp_config,
-                    leak_set: Default::default(),
+                    leak_set,
                 },
                 fd,
                 config,
@@ -431,6 +436,32 @@ impl OnionmasqMobile {
         debug!("updating country code to {parsed:?}");
 
         *self.country_code.write().unwrap() = parsed;
+
+        Ok(())
+    }
+
+    /// Set the list of UIDs that are allowed to leak, i.e. be protected.
+    ///
+    /// You can clear it back by passing in `null`.
+    fn set_exclude_uids(&self, uids: JLongArray) -> Result<()> {
+        let leak_set = if uids.is_null() {
+            HashSet::new()
+        } else {
+            let local_env = self
+                .jvm
+                .attach_current_thread()
+                .context("failed to attach current thread")?;
+
+            let mut buf = vec![0; local_env.get_array_length(&uids)? as usize];
+            local_env.get_long_array_region(&uids, 0, &mut buf)?;
+            let buf = buf
+                .iter()
+                .map(|x| (*x).try_into())
+                .collect::<Result<HashSet<u64>, _>>()?;
+            buf
+        };
+
+        *self.leak_set.write().unwrap() = leak_set;
 
         Ok(())
     }

@@ -27,7 +27,7 @@ pub struct AndroidScaffolding {
     pub(crate) counters: super::BandwidthCounterMap,
     pub(crate) country_code: Arc<RwLock<Option<CountryCode>>>,
     pub(crate) udp_config: Arc<RwLock<UdpTunnelChoice>>,
-    pub(crate) leak_set: Arc<HashSet<u64>>,
+    pub(crate) leak_set: Arc<RwLock<HashSet<u64>>>,
 }
 
 impl AndroidScaffolding {
@@ -61,7 +61,7 @@ impl TunnelScaffolding for AndroidScaffolding {
     }
 
     fn should_protect(&self, isolation_key: u64) -> bool {
-        self.leak_set.contains(&isolation_key)
+        self.leak_set.read().unwrap().contains(&isolation_key)
     }
 
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
