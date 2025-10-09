@@ -3,17 +3,18 @@ use arti_client::config::BoolOrAuto;
 use arti_client::TorClient;
 use arti_client::{CountryCode, TorAddr};
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
-use smoltcp::wire::{IpAddress, IpEndpoint};
+use smoltcp::wire::{IpAddress, IpEndpoint, IpVersion};
 use std::future::Future;
 use std::io;
 use std::io::Error;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
+use std::os::fd::{AsFd, AsRawFd};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tor_proto::client::stream::ClientStreamCtrl;
-use tracing::trace;
+use tracing::{trace, warn};
 
 use crate::dns::LockedDnsCookies;
 use crate::isolation::OnionIsolationKey;
@@ -142,6 +143,58 @@ where
 {
     pub async fn start(&mut self) -> io::Result<()> {
         let dest = self.dest;
+
+        // Follow a completely different code path if we should leak, aka. protect.
+        //
+        // TODO: It might be better if we branch this method into `start_leak` and
+        // `start_arti` instead of having a separate branch at the top that returns
+        // early.
+        if self.scaffolding.should_protect(self.isolation_key.app_id) {
+            trace!("Initating leaking connection to {:?}", dest.addr);
+
+            let socket = match dest.addr.version() {
+                IpVersion::Ipv4 => tokio::net::TcpSocket::new_v4()?,
+                IpVersion::Ipv6 => tokio::net::TcpSocket::new_v6()?,
+            };
+            let fd = socket.as_fd().as_raw_fd();
+            let sa = SocketAddr::new(dest.addr.into(), dest.port);
+            trace!("protecting fd {fd} for socket to {}", dest.addr);
+            self.scaffolding.protect(fd, &sa)?;
+            let mut leak = match socket.connect(sa).await {
+                Ok(s) => {
+                    trace!("Leaking connection to {sa} successful");
+                    s
+                }
+                Err(e) => {
+                    warn!("Failed to connect leakingly to {sa}: {e}");
+                    return Err(e);
+                }
+            };
+
+            self.socket.pause_synack(false);
+
+            // No need to call self.scaffolding.on_established() because it
+            // expects a Tor circuit; something we obviously do not have here.
+
+            // TODO: This is lots of shared code with everything below the
+            // if-statement, it would be nice to share the code instead of having
+            // it duplicate.
+            let (leak_r, leak_w) = leak.split();
+            let counter = self
+                .scaffolding
+                .get_bandwidth_counter(self.isolation_key.app_id);
+            let leak_to_tun =
+                InteractiveCopier::new(leak_r, self.socket.clone(), false, counter.clone());
+            let tun_to_leak = InteractiveCopier::new(self.socket.clone(), leak_w, true, counter);
+
+            // IMPORTANT!  We need to return early here, everything below is
+            // pointless here.
+            return tokio::select! {
+                result = leak_to_tun => result,
+                result = tun_to_leak => result,
+            };
+        }
+
         let tor_addr = {
             #[allow(clippy::unwrap_used)]
             let mut cookies = self.cookies.lock().unwrap();
