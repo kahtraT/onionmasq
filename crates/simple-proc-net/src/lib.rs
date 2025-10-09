@@ -144,7 +144,7 @@ impl FromStr for ProcNetEntry {
 }
 
 fn hex_to_vec(s: &str) -> Result<Vec<u8>, &'static str> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         Err("hex string odd number of characters")
     } else {
         (0..s.len())
