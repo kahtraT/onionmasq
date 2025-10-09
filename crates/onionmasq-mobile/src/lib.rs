@@ -279,6 +279,7 @@ impl OnionmasqMobile {
                     counters,
                     country_code,
                     udp_config,
+                    leak_set: Default::default(),
                 },
                 fd,
                 config,

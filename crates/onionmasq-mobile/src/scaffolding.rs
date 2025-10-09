@@ -11,7 +11,7 @@ use onion_tunnel::scaffolding::{
 };
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
 use simple_proc_net::ProcNetEntry;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::RawFd;
@@ -27,6 +27,7 @@ pub struct AndroidScaffolding {
     pub(crate) counters: super::BandwidthCounterMap,
     pub(crate) country_code: Arc<RwLock<Option<CountryCode>>>,
     pub(crate) udp_config: Arc<RwLock<UdpTunnelChoice>>,
+    pub(crate) leak_set: Arc<HashSet<u64>>,
 }
 
 impl AndroidScaffolding {
@@ -57,6 +58,10 @@ impl TunnelScaffolding for AndroidScaffolding {
             }
         }
         Ok(())
+    }
+
+    fn should_protect(&self, isolation_key: u64) -> bool {
+        self.leak_set.contains(&isolation_key)
     }
 
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
