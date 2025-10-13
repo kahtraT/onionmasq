@@ -443,7 +443,7 @@ impl OnionmasqMobile {
     /// Set the list of UIDs that are allowed to leak, i.e. be protected.
     ///
     /// You can clear it back by passing in `null`.
-    fn set_exclude_uids(&self, uids: JLongArray) -> Result<()> {
+    fn set_excluded_uids(&self, uids: JLongArray) -> Result<()> {
         let leak_set = if uids.is_null() {
             HashSet::new()
         } else {

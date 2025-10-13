@@ -195,13 +195,13 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setCountryCode(
 }
 
 #[no_mangle]
-pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_set_exclude_uids(
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setExcludedUids(
     mut env: JNIEnv,
     _: JClass,
     uids: JLongArray,
 ) {
     panic_handling::capture_unwind!(env, {
-        if let Err(e) = OnionmasqMobile::get().set_exclude_uids(uids) {
+        if let Err(e) = OnionmasqMobile::get().set_excluded_uids(uids) {
             errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })

@@ -62,7 +62,6 @@ public class OnionMasqJni {
 
     /**
      * Make traffic appear to come from a given country.
-     *
      * Passing null will unset the country code and make traffic come from any country again.
      * Throws an exception if the passed country code is invalid.
      *
@@ -76,6 +75,11 @@ public class OnionMasqJni {
      * @param lines the bridge lines to set.
      */
     public static native void setBridgeLines(String lines);
+
+    /**
+     * Set application UIDs that will be excluded from the VPN.
+     */
+    public static native void setExcludedUids(long[] uids);
 
     /**
      * Set a turn server config and enable UDP traffic via tor

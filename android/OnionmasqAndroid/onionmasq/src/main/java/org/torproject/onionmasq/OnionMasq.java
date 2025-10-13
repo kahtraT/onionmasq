@@ -292,6 +292,10 @@ public class OnionMasq {
         OnionMasqJni.setBridgeLines(bridgeLines);
     }
 
+    public static void setExcludedUids(long[] uids) {
+        OnionMasqJni.setExcludedUids(uids);
+    }
+
     public static ArrayList<Circuit> getCircuitsForAppUid(int appId) {
         return getInstance().circuitStore.getCircuitsForAppUid(appId);
     }
