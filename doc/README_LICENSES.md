@@ -53,26 +53,6 @@ version, license expr, authors, repo)
 - `attribution-<triple>/self.toml`
 - `attribution-<triple>/licenses/<SPDX-ID>.txt`: (canonical SPDX license texts fetched)
 
-**NOTE:** one dependency, `bounded-vec-deque` declares a license, "GPL-3.0+ OR
-BSD-3-Clause", but the SPDX parser used by cargo-attribution rejects the old +
-suffix for GNU licenses (SPDX 3.0 replaced it with explicit forms), so it errors
-with `GnuNoPlus`. The modern, valid spellings are GPL-3.0-or-later or
-GPL-3.0-only. The right way that this is supposed to be put into the
-`bounded-vec-dequeue` license is, "GPL-3.0-or-later OR BSD-3-Clause".
-
-Irritatingly, there is no way to override this with `cargo-attribution`, one has
-to either fix it upstream, vendor the library, or patch the file locally so the
-script can run. `cargo-attribution` parses the license from Cargo metadata, so
-it chokes before any external override could apply. `cargo-attribution` gets
-each crate’s license from your local Cargo checkout (via cargo metadata),
-i.e. from the crate's own Cargo.toml on disk. The `bounded-vec-dequeue` project
-source link on docs.rs points to a gitlab.com repository that no longer exists,
-indeed the entire user on gitlab.com doesn't exist any longer
-(cf. https://gitlab.com/Moongoodboy/bounded-vec-deque and
-https://gitlab.com/Moongoodboy), so submitting a bug or MR upstream is
-difficult. As a result, in order to proceed, I changed the local cargo
-checkout's metadata of the project to be able to continue.
-
 Once `cargo-attribution` has successfully run, then we generate one Markdown
 file (grouped by SPDX) from the per-target outputs by reading all the
 dependencies.toml files from the per-target folders, de-duplicating crates by
@@ -92,5 +72,3 @@ attributions inline, along with exceptions captured once under the relevant
 license (eg. the LLVM exception sits under Apache-2.0 as a single expandable
 block), and finally version collapsing should be clear so we avoid repetition,
 while still maintaining precision. 
-
-

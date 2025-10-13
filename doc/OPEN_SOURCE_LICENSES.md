@@ -121,7 +121,6 @@ limitations under the License.
 ## [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html)
 
 - **[bindgen](https://crates.io/crates/bindgen)** v0.69.5 — © Jyun-Yan You <jyyou.tw@gmail.com>, Emilio Cobos Álvarez <emilio@crisal.io>, Nick Fitzgerald <fitzgen@gmail.com>, The Servo project developers
-- **[bounded-vec-deque](https://crates.io/crates/bounded-vec-deque)** v0.1.1 — © Moongoodboy <moongoodboy@shadowbolts.org> — used under BSD-3-Clause
 - **[curve25519-dalek](https://crates.io/crates/curve25519-dalek)** v4.1.3 — © 2012 The Go Authors. All rights reserved; 2016-2021 Henry de Valence. All rights reserved; 2016-2021 isis agora lovecruft. All rights reserved
 - **[dns-message-parser](https://crates.io/crates/dns-message-parser)** v0.8.0 — © LinkTed <link.ted@mailbox.org>
 - **[ed25519-dalek](https://crates.io/crates/ed25519-dalek)** v2.1.1 — © 2017-2019 isis agora lovecruft. All rights reserved
