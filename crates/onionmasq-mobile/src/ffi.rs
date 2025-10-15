@@ -4,7 +4,7 @@
 #![allow(clippy::blocks_in_conditions)]
 
 use crate::{errors, panic_handling, OnionmasqMobile};
-use jni::objects::{JClass, JString};
+use jni::objects::{JClass, JLongArray, JString};
 use jni::sys::{jboolean, jlong};
 use jni::JNIEnv;
 use onion_tunnel::accounting::BandwidthCounter;
@@ -189,6 +189,19 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setCountryCode(
 ) {
     panic_handling::capture_unwind!(env, {
         if let Err(e) = OnionmasqMobile::get().set_country_code(country_code) {
+            errors::throw_java_exception_for(&mut env, e).unwrap();
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setExcludedUids(
+    mut env: JNIEnv,
+    _: JClass,
+    uids: JLongArray,
+) {
+    panic_handling::capture_unwind!(env, {
+        if let Err(e) = OnionmasqMobile::get().set_excluded_uids(uids) {
             errors::throw_java_exception_for(&mut env, e).unwrap();
         }
     })

@@ -197,6 +197,25 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
         Ok(())
     }
 
+    /// Indicate to the underlying OS that all sockets having a particular
+    /// `isolation_key` to not go via the TUN device, in other words, get
+    /// "protected" using [`TunnelScaffolding::protect()`].
+    ///
+    /// This function is called shortly before the code would usually create the
+    /// arti [`DataStream`](arti_client::DataStream) and associate the internal
+    /// socket with it.
+    ///
+    /// The default implementation returns `false` by default because this is a
+    /// rather scary/dangerous option that *WILL* leak if used the wrong way.
+    /// The main idea behind this is to leak on applications that already include
+    /// Tor themselves, such as the Tor Browser, for which it would not make sense
+    /// to go through the Tor network twice, which in fact might even pose a larger
+    /// security risk.
+    fn should_protect(&self, isolation_key: u64) -> bool {
+        let _ = isolation_key;
+        false
+    }
+
     /// Return an 'isolation key' to be used for a new connection between the provided
     /// endpoints. `ip_proto` is an IP protocol number (e.g. 6 for TCP)
     ///
@@ -390,6 +409,11 @@ impl TunnelScaffolding for LinuxScaffolding {
             Self::mark_fd(fd)?;
         }
         Ok(())
+    }
+
+    fn should_protect(&self, _: u64) -> bool {
+        // On normal Linux we will never leak.
+        false
     }
 
     fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {

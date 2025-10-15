@@ -24,6 +24,7 @@ import androidx.lifecycle.Observer;
 
 import org.torproject.artitoyvpn.R;
 import org.torproject.artitoyvpn.utils.PreferenceHelper;
+import org.torproject.artitoyvpn.utils.Utils;
 import org.torproject.artitoyvpn.utils.VpnNotificationManager;
 import org.torproject.onionmasq.ConnectivityHandler;
 import org.torproject.onionmasq.ISocketProtect;
@@ -232,6 +233,7 @@ public class ArtiVpnService extends VpnService implements ISocketProtect {
             ParcelFileDescriptor fd = builder.establish();
             Thread onionThread = new Thread(() -> {
                 try {
+                    OnionMasq.setExcludedUids(Utils.getTorPoweredApps(this));
                     OnionMasq.start(fd.detachFd(), preferenceHelper.getBridgeLines());
                 } catch (OnionmasqException e) {
                     // FIXME(eta): We probably want to actually show the error to the user here!
