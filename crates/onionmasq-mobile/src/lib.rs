@@ -70,7 +70,7 @@ pub struct OnionmasqMobile {
     country_code: Arc<RwLock<Option<CountryCode>>>,
     /// Current global UDP TURN tunnel configuration (shared with the scaffolding).
     udp_config: Arc<RwLock<UdpTunnelChoice>>,
-    /// List of UIDs whose sockets are allowed to leak, that is, not being protected.
+    /// List of UIDs whose sockets are allowed to leak.
     leak_set: Arc<RwLock<HashSet<u64>>>,
     /// Our tunnel configuration. We keep it because we allow it to change such as bridge lines for
     /// instance.
