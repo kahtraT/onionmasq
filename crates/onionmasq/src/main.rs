@@ -116,11 +116,6 @@ async fn main() -> anyhow::Result<()> {
             .help("Enable detailed debug logging. Off by default.")
             .action(clap::ArgAction::SetTrue)
         )
-        .arg(Arg::new("verbose")
-            .short('v')
-            .long("verbose")
-            .help("Print information about successful and failed connections. Off by default.")
-            .action(clap::ArgAction::SetTrue))
         .get_matches();
 
     let mut onion_cfg: TunnelConfig = Default::default();
@@ -170,8 +165,6 @@ async fn main() -> anyhow::Result<()> {
             .transpose()
             .context("invalid country code provided")?;
 
-        let log_connections = matches.get_flag("verbose");
-
         let turn_auth = get_turn_secret(&matches)?;
         let udp_config = match matches.get_one::<String>("turn-server") {
             None => Default::default(),
@@ -186,7 +179,6 @@ async fn main() -> anyhow::Result<()> {
         let scaffolding = LinuxScaffolding {
             can_mark,
             cc: country_code,
-            log_connections,
             udp_config,
         };
 

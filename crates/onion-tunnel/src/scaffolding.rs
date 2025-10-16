@@ -359,7 +359,6 @@ impl TunnelScaffolding for () {}
 pub struct LinuxScaffolding {
     pub cc: Option<CountryCode>,
     pub can_mark: bool,
-    pub log_connections: bool,
     #[cfg(feature = "udp-tunnel")]
     pub udp_config: UdpTunnelChoice,
 }
@@ -422,42 +421,6 @@ impl TunnelScaffolding for LinuxScaffolding {
 
     fn on_bootstrapped(&self) {
         info!("Connection to Tor complete!");
-    }
-
-    fn on_established(&self, details: ConnectionDetails<'_>) {
-        if self.log_connections {
-            let exit_identity = details
-                .circuit_relays()
-                .last()
-                .map(|x| {
-                    let cc = match x.country_code {
-                        Some(v) => v.to_string(),
-                        None => "??".into(),
-                    };
-                    if let Some(i) = x.ed_identity {
-                        format!("{i} ({cc})")
-                    } else if let Some(i) = x.rsa_identity {
-                        format!("{i} ({cc})")
-                    } else {
-                        "???".into()
-                    }
-                })
-                .unwrap_or_else(|| "???".into());
-
-            info!(
-                "New connection to '{}' (uid {}) via exit {}",
-                details.tor_dst, details.isolation_key, exit_identity
-            );
-        }
-    }
-
-    fn on_arti_failure(&self, details: FailedConnectionDetails) {
-        if self.log_connections {
-            warn!(
-                "Failed to connect to '{}': {}",
-                details.tor_dst, details.error
-            );
-        }
     }
 
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
