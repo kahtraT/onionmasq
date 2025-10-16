@@ -124,9 +124,10 @@ impl FromStr for ProcNetEntry {
         if line.len() < 9 {
             return Err("tcp4 line doesn't have enough parts".into());
         }
-        let local_addr = parse_address(line[1]).map_err(|_| format!("while parsing local_addr"))?;
+        let local_addr =
+            parse_address(line[1]).map_err(|_| "while parsing local_addr".to_string())?;
         let remote_addr =
-            parse_address(line[2]).map_err(|_| format!("while parsing remote_addr"))?;
+            parse_address(line[2]).map_err(|_| "while parsing remote_addr".to_string())?;
         let state = u16::from_str_radix(line[3], 16)
             .map_err(|x| format!("while parsing state ({}): {}", line[3], x))?;
         let uid: u32 = line[7]
