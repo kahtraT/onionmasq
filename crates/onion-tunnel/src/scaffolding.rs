@@ -424,6 +424,8 @@ impl TunnelScaffolding for LinuxScaffolding {
     }
 
     fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
+        use safelog::sensitive;
+
         let iter = match ip_proto {
             6 => ProcNetEntry::tcp4()?.chain(ProcNetEntry::tcp6()?),
             17 => ProcNetEntry::udp4()?.chain(ProcNetEntry::udp6()?),
@@ -435,7 +437,14 @@ impl TunnelScaffolding for LinuxScaffolding {
                     if IpEndpoint::from(v.local_addr) == src
                         && IpEndpoint::from(v.remote_addr) == dst
                     {
-                        trace!("isolated {src} -> {dst} proto {ip_proto} as {}", v.uid);
+                        use safelog::sensitive;
+
+                        trace!(
+                            "isolated {} -> {} proto {ip_proto} as {}",
+                            sensitive(src),
+                            sensitive(dst),
+                            sensitive(v.uid)
+                        );
                         return Ok(v.uid as u64);
                     }
                 }
@@ -445,23 +454,31 @@ impl TunnelScaffolding for LinuxScaffolding {
                 }
             }
         }
-        warn!("no isolation found for {src} -> {dst} proto {ip_proto}");
+        warn!(
+            "no isolation found for {} -> {} proto {ip_proto}",
+            sensitive(src),
+            sensitive(dst)
+        );
         Ok(0)
     }
 
     #[cfg(feature = "udp-tunnel")]
     fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
-        info!("requesting new UDP tunnel for {:?}", context);
+        use safelog::sensitive;
+
+        info!("requesting new UDP tunnel for {:?}", sensitive(context));
         self.udp_config.clone()
     }
 
     #[cfg(feature = "udp-tunnel")]
     fn udp_prebuild(&self, isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
+        use safelog::sensitive;
+
         const NUM_EXTRA_TUNNELS: usize = 2;
         trace!(
             "maintaining pre-built UDP tunnels, request {:?} for isolation {:?}",
             NUM_EXTRA_TUNNELS,
-            isolation_key
+            sensitive(isolation_key)
         );
         let choice = self.udp_config.clone();
         let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();

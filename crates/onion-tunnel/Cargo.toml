@@ -38,3 +38,4 @@ turn-tcp-client = { path = "../turn-tcp-client", optional = true }
 lzma-sys = { version = "0.1", features = ["static"] }
 cached = "0.55.1"
 static_assertions = "1.1.0"
+safelog = "0.6.0"

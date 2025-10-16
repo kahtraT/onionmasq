@@ -28,6 +28,7 @@ use futures::stream::StreamExt;
 use onionmasq_device_testing::{AsyncDevice, PollableAsyncDevice};
 use proxy::ArtiProxy;
 use runtime::OnionTunnelArtiRuntime;
+use safelog::sensitive;
 use smoltcp::{
     iface::Interface,
     phy::Medium,
@@ -291,10 +292,10 @@ where
         trace!(
             "socket {}: new proxied connection {}->{}, isolation {:?}, country {:?}",
             handle,
-            source,
-            dest,
-            isolation,
-            country_code
+            sensitive(source),
+            sensitive(dest),
+            sensitive(isolation),
+            sensitive(country_code)
         );
         // When new TCP connections start, use this as one opportunity to maintain pre-built UDP tunnels
         #[cfg(feature = "udp-tunnel")]
@@ -394,7 +395,7 @@ where
                 }
             }
             TunnelCommand::RefreshCircuitsForApp { isolation_key } => {
-                trace!("Refreshing circuits for app {isolation_key}.");
+                trace!("Refreshing circuits for app {}.", sensitive(isolation_key));
                 let entry = self.app_epochs.entry(isolation_key).or_insert(0);
                 *entry = entry.wrapping_add(1);
                 #[cfg(feature = "udp-tunnel")]
@@ -572,12 +573,18 @@ where
                             // Let's just log this for now.
                             error!(
                                 "{}->{}: displaced an older socket in proxy_handles!",
-                                source, dest
+                                sensitive(source),
+                                sensitive(dest)
                             );
                         }
                     }
                     Err(e) => {
-                        trace!("{}->{}: failed to proxy: {}", source, dest, e);
+                        trace!(
+                            "{}->{}: failed to proxy: {}",
+                            sensitive(source),
+                            sensitive(dest),
+                            e
+                        );
                         // TODO(eta): maybe this error type should be `TunnelError`
                         self.scaffolding.on_socket_close(
                             source,

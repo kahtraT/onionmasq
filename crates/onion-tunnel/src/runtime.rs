@@ -1,6 +1,7 @@
 //! A custom Arti runtime that lets us "protect" TCP sockets.
 
 use async_trait::async_trait;
+use safelog::sensitive;
 use std::io::{IoSlice, IoSliceMut, Result as IoResult};
 use std::net::SocketAddr;
 use std::os::unix::io::AsRawFd;
@@ -83,22 +84,22 @@ impl<S: TunnelScaffolding> NetStreamProvider for OnionTunnelArtiNetStreamProvide
     type Listener = OnionTcpListener;
 
     async fn connect(&self, addr: &SocketAddr) -> IoResult<Self::Stream> {
-        trace!("New Arti TCP connection to {}", addr);
+        trace!("New Arti TCP connection to {}", sensitive(addr));
         let socket = if addr.is_ipv4() {
             TcpSocket::new_v4()?
         } else {
             TcpSocket::new_v6()?
         };
         let fd = socket.as_raw_fd();
-        trace!("protecting fd {} for socket to {}", fd, addr);
+        trace!("protecting fd {} for socket to {}", fd, sensitive(addr));
         self.scaffolding.protect(fd, addr)?;
         let inner = match socket.connect(*addr).await {
             Ok(x) => {
-                trace!("Arti connection to {} successful", addr);
+                trace!("Arti connection to {} successful", sensitive(addr));
                 x
             }
             Err(e) => {
-                warn!("Arti failed to connect to {}: {}", addr, e);
+                warn!("Arti failed to connect to {}: {}", sensitive(addr), e);
                 return Err(e);
             }
         };

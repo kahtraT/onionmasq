@@ -2652,6 +2652,7 @@ dependencies = [
  "lzma-sys",
  "onionmasq-device-testing",
  "rand 0.8.5",
+ "safelog",
  "simple-proc-net",
  "smoltcp",
  "static_assertions",

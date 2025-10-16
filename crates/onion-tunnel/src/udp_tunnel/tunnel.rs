@@ -14,6 +14,7 @@ use crate::{
     },
     TunnelScaffolding,
 };
+use safelog::sensitive;
 use smoltcp::wire::IpEndpoint;
 use std::{
     collections::HashMap,
@@ -301,7 +302,10 @@ impl UdpTunnel {
 
                     // Add more allocations if needed to reach the requested number
                     while number_of_allocations_needed > prebuilt.len() {
-                        tracing::debug!("Starting to pre-build a UDP allocation for {:?}", request);
+                        tracing::debug!(
+                            "Starting to pre-build a UDP allocation for {:?}",
+                            sensitive(request)
+                        );
                         prebuilt.push(PrebuiltAllocationSlot::new(NewAllocationContext {
                             arti: context.arti.clone(),
                             scaffolding: context.scaffolding.clone(),
@@ -358,7 +362,7 @@ impl UdpTunnel {
         context: &UdpSendContext<'_, '_, '_, '_, S>,
         data: UdpData,
     ) -> UdpTrySendResult {
-        tracing::trace!("Trying to send UDP datagram, {:?}", data);
+        tracing::trace!("Trying to send UDP datagram, {:?}", sensitive(&data));
 
         // Look up app ID and country code, necessary to locate the proper already-open tunnel
         let app_id = match context.isolate(&data) {
@@ -375,9 +379,9 @@ impl UdpTunnel {
         };
         tracing::trace!(
             "Starting to send UDP datagram with app_id: {:?} country_code: {:?} mapped_addr: {:?}",
-            app_id,
-            country_code,
-            mapped_addr,
+            sensitive(app_id),
+            sensitive(country_code),
+            sensitive(mapped_addr),
         );
 
         // Maintain related pre-built allocations, without indirection through the queue

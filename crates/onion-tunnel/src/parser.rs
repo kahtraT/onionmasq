@@ -1,3 +1,4 @@
+use safelog::sensitive;
 #[cfg(feature = "udp-tunnel")]
 use smoltcp::wire::UdpPacket;
 use smoltcp::wire::{
@@ -51,16 +52,16 @@ impl Parser {
                 #[cfg(feature = "very-verbose")]
                 trace!(
                     "pkt tcp {}:{} -> {}:{}{}{}{}{}{}{}",
-                    src_addr,
-                    tcp_packet.src_port(),
-                    dst_addr,
-                    tcp_packet.dst_port(),
-                    if tcp_packet.syn() { " syn" } else { "" },
-                    if tcp_packet.ack() { " ack" } else { "" },
-                    if tcp_packet.fin() { " fin" } else { "" },
-                    if tcp_packet.rst() { " rst" } else { "" },
-                    if tcp_packet.psh() { " psh" } else { "" },
-                    if tcp_packet.urg() { " urg" } else { "" },
+                    sensitive(src_addr),
+                    sensitive(tcp_packet.src_port()),
+                    sensitive(dst_addr),
+                    sensitive(tcp_packet.dst_port()),
+                    sensitive(if tcp_packet.syn() { " syn" } else { "" }),
+                    sensitive(if tcp_packet.ack() { " ack" } else { "" }),
+                    sensitive(if tcp_packet.fin() { " fin" } else { "" }),
+                    sensitive(if tcp_packet.rst() { " rst" } else { "" }),
+                    sensitive(if tcp_packet.psh() { " psh" } else { "" }),
+                    sensitive(if tcp_packet.urg() { " urg" } else { "" }),
                 );
                 if let Some(mut socket) = Self::maybe_make_tcp_socket(&tcp_packet) {
                     let src_port = tcp_packet.src_port();
@@ -68,10 +69,10 @@ impl Parser {
 
                     trace!(
                         "New incoming TCP connection: {}:{} -> {}:{}",
-                        src_addr,
-                        src_port,
-                        dst_addr,
-                        dst_port
+                        sensitive(src_addr),
+                        sensitive(src_port),
+                        sensitive(dst_addr),
+                        sensitive(dst_port)
                     );
 
                     assert!(!socket.is_open());
@@ -113,10 +114,10 @@ impl Parser {
                 #[cfg(feature = "very-verbose")]
                 trace!(
                     "pkt udp {}:{} -> {}:{}",
-                    src_addr,
-                    udp_packet.src_port(),
-                    dst_addr,
-                    udp_packet.dst_port(),
+                    sensitive(src_addr),
+                    sensitive(udp_packet.src_port()),
+                    sensitive(dst_addr),
+                    sensitive(udp_packet.dst_port()),
                 );
 
                 // This could use std::net::IpAddr::is_global once that
