@@ -29,6 +29,7 @@ tracing-subscriber = { version = "0.3.18", features = ["fmt", "tracing-log", "en
 tracing-android = "0.2.0"
 dashmap = "6.0"
 simple-proc-net = { path = "../simple-proc-net" }
+safelog = "0.6.0"
 
 # dependancies specific to Android
 [target.'cfg(target_os = "android")'.dependencies]

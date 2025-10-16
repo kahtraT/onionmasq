@@ -23,6 +23,7 @@ use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::config::{IntoTorAddr, TunnelConfig, TurnAuth, TurnConfig};
 use onion_tunnel::scaffolding::{TunnelCommand, UdpTunnelChoice};
 use onion_tunnel::{CountryCode, OnionTunnel};
+use safelog::sensitive;
 use std::collections::HashSet;
 use std::mem;
 use std::ops::DerefMut;
@@ -433,7 +434,7 @@ impl OnionmasqMobile {
             })
             .transpose()?;
 
-        debug!("updating country code to {parsed:?}");
+        debug!("updating country code to {:?}", sensitive(&parsed));
 
         *self.country_code.write().unwrap() = parsed;
 

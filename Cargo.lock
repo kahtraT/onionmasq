@@ -2733,6 +2733,7 @@ dependencies = [
  "libc",
  "once_cell",
  "onion-tunnel",
+ "safelog",
  "serde",
  "serde_json",
  "simple-proc-net",

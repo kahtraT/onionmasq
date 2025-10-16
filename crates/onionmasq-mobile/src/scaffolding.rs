@@ -10,6 +10,7 @@ use onion_tunnel::scaffolding::{
     ConnectionDetails, FailedConnectionDetails, TunnelCommand, UdpTunnelChoice, UdpTunnelContext,
 };
 use onion_tunnel::{CountryCode, IpEndpoint, TunnelScaffolding};
+use safelog::sensitive;
 use simple_proc_net::ProcNetEntry;
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -68,7 +69,11 @@ impl TunnelScaffolding for AndroidScaffolding {
         // NOTE: using trace level logging here to avoid exposing `src` and `dst` to logcat
 
         if OnionmasqMobile::get().get_android_api().unwrap() >= 29 {
-            trace!("isolate(): calling getConnectionOwnerUid({ip_proto}, {src:?}, {dst:?})");
+            trace!(
+                "isolate(): calling getConnectionOwnerUid({ip_proto}, {:?}, {:?})",
+                sensitive(src),
+                sensitive(dst)
+            );
 
             let ret = get_connection_owner_uid(
                 ip_proto as i32,
@@ -78,13 +83,17 @@ impl TunnelScaffolding for AndroidScaffolding {
                 dst.port.into(),
             );
 
-            trace!("isolate(): got connection result of {:?}", ret);
+            trace!("isolate(): got connection result of {:?}", sensitive(&ret));
             ret
         } else {
             // Android API levels < 29 can't use ConnectivityManager#getConnectionOwnerUid, so we
             // read `/proc` instead.
 
-            trace!("isolate(): reading /proc for {src} -> {dst} proto {ip_proto}");
+            trace!(
+                "isolate(): reading /proc for {} -> {} proto {ip_proto}",
+                sensitive(src),
+                sensitive(dst)
+            );
 
             let iter = match ip_proto {
                 6 => ProcNetEntry::tcp4()?.chain(ProcNetEntry::tcp6()?),
@@ -107,8 +116,10 @@ impl TunnelScaffolding for AndroidScaffolding {
                                 continue;
                             }
                             trace!(
-                                "isolate(): isolated {src} -> {dst} proto {ip_proto} as {}",
-                                v.uid
+                                "isolate(): isolated {} -> {} proto {ip_proto} as {}",
+                                sensitive(src),
+                                sensitive(dst),
+                                sensitive(v.uid)
                             );
                             return Ok(v.uid as u64);
                         }
@@ -202,7 +213,7 @@ impl TunnelScaffolding for AndroidScaffolding {
         if let UdpTunnelChoice::Reject = &choice {
             warn!(
                 "Rejecting UDP traffic, no tunnel is configured. {:?}",
-                context
+                sensitive(context)
             );
         }
         choice
