@@ -20,6 +20,7 @@ use onion_tunnel::accounting::BandwidthCounter;
 use onion_tunnel::config::TunnelConfig;
 use onion_tunnel::scaffolding::TunnelCommand;
 use onion_tunnel::{CountryCode, OnionTunnel};
+use safelog::sensitive;
 use std::ffi::{c_char, CStr, CString};
 use std::mem;
 use std::str::FromStr;
@@ -251,7 +252,7 @@ impl OnionmasqApple {
             })
             .transpose()?;
 
-        debug!("updating country code to {parsed:?}");
+        debug!("updating country code to {:?}", sensitive(&parsed));
 
         *self.country_code.write().unwrap() = parsed;
 

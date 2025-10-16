@@ -2696,6 +2696,7 @@ dependencies = [
  "lazy_static",
  "once_cell",
  "onion-tunnel",
+ "safelog",
  "serde",
  "serde_json",
  "tokio",
