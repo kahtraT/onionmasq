@@ -5443,6 +5443,7 @@ dependencies = [
  "futures",
  "log",
  "rand 0.8.5",
+ "safelog",
  "stun",
  "thiserror 1.0.69",
  "tokio",
