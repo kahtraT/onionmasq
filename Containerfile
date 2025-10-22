@@ -53,8 +53,8 @@ RUN install -d $ANDROID_HOME \
     && mv ndk/android-ndk-${ANDROID_NDK_RELNAME}/ ndk/${ANDROID_NDK_VERSION}/ \
     && cd ..
 
-# Get Android sdk
-RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CLT_TOOLS}_latest.zip \
+# Get Android command line tools
+RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CLT}_latest.zip \
     && cd $ANDROID_HOME \
     && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum --strict -c - \
     && unzip -qq -d cmdline-tools cmdline-tools.zip \
