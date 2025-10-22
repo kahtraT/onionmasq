@@ -20,7 +20,7 @@ ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
 ENV ANDROID_NDK="${ANDROID_NDK_HOME}"
 
 # Search paths
-ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/cmdline-tools/bin/:${PATH}"
+ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/bin/:${PATH}"
 
 # Workaround for a dpkg configuration failure (openjdk-17-jre-headless without manpage directory)
 RUN mkdir -p /usr/share/man/man1
@@ -55,7 +55,7 @@ RUN install -d $ANDROID_HOME \
 RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CLT}_latest.zip \
     && cd $ANDROID_HOME \
     && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum --strict -c - \
-    && unzip -qq -d cmdline-tools cmdline-tools.zip \
+    && unzip -qq cmdline-tools.zip -d ${ANDROID_HOME}/ \
     && rm -f cmdline-tools.zip \
     && cd ..
 
