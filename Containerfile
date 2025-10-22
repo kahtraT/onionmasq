@@ -18,8 +18,6 @@ ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
 ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
     LLVM_PREBUILD="${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ENV ANDROID_NDK="${ANDROID_NDK_HOME}"
-# ensure GL compatibility
-ENV ANDROID_EMULATOR_USE_SYSTEM_LIBS=1
 
 # Search paths
 ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/cmdline-tools/bin/:${PATH}"
@@ -32,7 +30,6 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     apt-utils bash unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
     build-essential openjdk-21-jdk cmake \
     lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
-    mesa-utils \
     openjdk-21-jre-headless \
     python3 python3-pip && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
@@ -64,16 +61,13 @@ RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/and
     && rm -f cmdline-tools.zip \
     && cd ..
 
+RUN rm -rf ${ANDROID_HOME}/.android
+
 # Accepting licences before using sdkmanager
 RUN yes | ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} --licenses \
     && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
     && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
-    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}" \
-    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "emulator" \
-    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
-
-# Create Emulator
-RUN echo no | ${ANDROID_HOME}/cmdline-tools/bin/avdmanager create avd --force --name "testApi${ANDROID_COMPILE_SDK}" --abi google_apis/x86_64 --package "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
 
 RUN cargo install cargo-ndk --version 3.4.0
 
