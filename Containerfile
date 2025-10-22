@@ -1,5 +1,5 @@
-# Build a build-environment image which is used by CI, and optionally by developers.
-# The output of this build ends up at "registry.0xacab.org/leap/tor/onionmasq".
+# Build a build-environment image in CI
+# The output of this build ends up at containers.torproject.org/tpo/core/onionmasq
 # This does not build the onionmasq project itself.
 
 FROM containers.torproject.org/tpo/tpa/base-images/golang:trixie

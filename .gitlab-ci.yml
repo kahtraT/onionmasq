@@ -22,6 +22,9 @@ stages:
   - test_rust
   - deploy
 
+variables:
+  IMAGE_TAG: 'main'
+
 cache:
   paths:
     # - ./android/OnionmasqAndroid/gradle/wrapper
@@ -35,21 +38,57 @@ build-container-image:
   image:
     name: "containers.torproject.org/tpo/tpa/base-images/podman:trixie"
   script:
-    - if [ $CI_COMMIT_REF_NAME == "main" ]; then export TAG='latest'; fi
+    - set -euo pipefail
     - export TMPDIR=$(pwd)/.tmp
-    - podman login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-    - podman build -t ${CI_REGISTRY_IMAGE}:${TAG} .
-    - podman push ${CI_REGISTRY_IMAGE}:${TAG}
+    - export BRANCH_TAG="${CI_COMMIT_REF_SLUG}"
+    # Always try to build; fail fast on build errors
+    - podman build --pull=always -f Containerfile -t ${CI_REGISTRY_IMAGE}:${BRANCH_TAG} .
+    # We want branch pipelines (same project) and downstream jobs run in the new
+    # image.
+    # Pipelines that run in a forked project push to the fork's registry, and
+    # downstream jobs in the fork use the new image so it is tested
+    # MRs that are from forked jobs should run in the target project
+    # (merged-results/parent project MR pipelines), but skip push
+    - |
+      # Default: do not push in MR pipelines
+      SHOULD_PUSH=false
+
+      echo "Project path: $CI_PROJECT_PATH"
+      if [ "${CI_PIPELINE_SOURCE:-}" != "merge_request_event" ]; then
+         echo "Not a merge request pipeline: safe to push."
+         SHOULD_PUSH=true
+      elif [ "${CI_PROJECT_PATH:-}" != "tpo/applications/vpn" ]; then
+           # We’re in a fork (source project), so CI_REGISTRY_IMAGE is the fork’s registry
+           echo "MR pipeline running in fork project: safe to push to fork registry."
+           SHOULD_PUSH=true
+      else
+         echo "MR pipeline running in target project, or merged result: skipping push"
+      fi
+      # Always create the dotenv file; only populate it when we pushed, GitLab may
+      # otherwise complain about the missing artifact
+      echo -n > image_tag.env
+
+      if [ "$SHOULD_PUSH" = "true" ]; then
+        echo "Pushing image ${CI_REGISTRY_IMAGE}:${BRANCH_TAG}"
+        podman login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
+        podman push "${CI_REGISTRY_IMAGE}:${BRANCH_TAG}"
+        echo "IMAGE_TAG=${BRANCH_TAG}" > image_tag.env
+      else
+        echo "Skipping push."
+      fi
+  artifacts:
+    reports:
+      dotenv: image_tag.env
   rules:
-    - if: $CI_COMMIT_REF_NAME == "main"
-      when: always
-    - if: $CI_COMMIT_TAG
-      when: always
+    - if: '$CI_PIPELINE_SOURCE != "schedule"'
+      changes: [ "Containerfile" ]
+      when: on_success
+    - when: never
 
 # Rust build steps
 rust-latest:
   stage: build_rust
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - cargo build -p onionmasq --verbose
     - cargo fmt -- --check
@@ -60,7 +99,7 @@ rust-clippy:
   interruptible: true
   allow_failure: true
   stage: build_rust
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - rustup show
     - cargo clippy -p onionmasq -- -D warnings
@@ -72,7 +111,7 @@ rust-clippy:
 rust-android-crosscompile:
   interruptible: true
   stage: build_rust
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - rustup show
     - ./build-ndk.sh
@@ -86,7 +125,7 @@ rust-android-crosscompile:
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
-  image : containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: build_android
   needs:
     - job: rust-android-crosscompile
@@ -106,7 +145,7 @@ android-build-debug-apk:
 
 android-build-release-aar:
   interruptible: true
-  image : containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: build_android
   needs:
     - job: rust-android-crosscompile
@@ -125,7 +164,7 @@ android-build-release-aar:
 
 rust-latest-test:
   stage: test_rust
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - cargo test -p onionmasq -p onion-tunnel --verbose --all-features
   after_script:
@@ -134,7 +173,7 @@ rust-latest-test:
 
 rust-coverage-aggregated:
   stage: test_rust
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   tags:
     - privileged
   script:
@@ -160,7 +199,7 @@ rust-coverage-aggregated:
 
 # deploy onionmasq
 deploy-onionmasq:
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: deploy
   dependencies:
     - android-build-release-aar
@@ -174,7 +213,7 @@ deploy-onionmasq:
 
   # deploy onionmasq
 deploy-onionmasq-debug:
-  image: containers.torproject.org/tpo/core/onionmasq:latest
+  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: deploy
   dependencies:
     - android-build-release-aar
