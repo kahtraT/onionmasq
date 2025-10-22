@@ -65,26 +65,24 @@ RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/and
     && cd ..
 
 # Accepting licences before using sdkmanager
-RUN yes | sdkmanager --licenses \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "emulator" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
+RUN yes | ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} --licenses \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}" \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "emulator" \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
 
 # Create Emulator
-RUN echo no | avdmanager create avd --force --name "testApi${ANDROID_COMPILE_SDK}" --abi google_apis/x86_64 --package "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
-
-RUN cargo install cargo-ndk --version 2.12.6
+RUN echo no | ${ANDROID_HOME}/cmdline-tools/bin/avdmanager create avd --force --name "testApi${ANDROID_COMPILE_SDK}" --abi google_apis/x86_64 --package "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
 
 RUN cargo install cargo-ndk --version 3.4.0
 
 # Install bindgen-cli
-RUN cargo install bindgen-cli --version 0.71.1
+RUN /usr/bin/cargo install bindgen-cli --version 0.71.1
 
 # Install grcov
-RUN cargo install grcov --version 0.10.0
+RUN /usr/bin/cargo install grcov --version 0.10.0
 
 # Install python dependencies
-RUN python3 -m pip install --break-system-packages beautifulsoup4
-RUN python3 -m pip install --break-system-packages git+https://gitlab.torproject.org/tpo/core/chutney.git
+RUN /usr/bin/python3 -m pip install --break-system-packages beautifulsoup4
+RUN /usr/bin/python3 -m pip install --break-system-packages git+https://gitlab.torproject.org/tpo/core/chutney.git
