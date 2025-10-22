@@ -28,10 +28,8 @@ RUN mkdir -p /usr/share/man/man1
 # Install remaining package dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     apt-utils bash unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
-    build-essential openjdk-21-jdk cmake \
-    lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
-    openjdk-21-jre-headless \
-    python3 python3-pip && \
+    build-essential openjdk-21-jdk cmake lib32stdc++6 lib32z1 libssl-dev libclang-dev \
+    gcc-multilib openjdk-21-jre-headless python3 python3-pip && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Get Rust
