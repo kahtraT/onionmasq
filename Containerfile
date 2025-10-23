@@ -29,17 +29,15 @@ RUN mkdir -p /usr/share/man/man1
 RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     apt-utils bash unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
     build-essential openjdk-21-jdk cmake lib32stdc++6 lib32z1 libssl-dev libclang-dev \
-    gcc-multilib openjdk-21-jre-headless python3 python3-pip && \
+    gcc-multilib openjdk-21-jre-headless python3 python3-pip rustup && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Get Rust
-RUN curl https://sh.rustup.rs -sSf | bash -s -- -y
-
-RUN rustup install "stable" \
-    && rustup default stable \
-    && rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
-    && rustup component add llvm-tools \
-    && rustup show
+RUN /usr/bin/rustup set profile minimal \
+    && /usr/bin/rustup toolchain install "stable" \
+    && /usr/bin/rustup default stable \
+    && /usr/bin/rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
+    && /usr/bin/rustup component add llvm-tools \
+    && /usr/bin/rustup show
 
 # Get Android ndk
 RUN install -d $ANDROID_HOME \
