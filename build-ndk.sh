@@ -34,7 +34,7 @@ function quit {
 set -e
 echo "starting time: `date`"
 
-EXPECTED_NDK_VERSION="25.2.9519653"
+EXPECTED_NDK_VERSION="27.3.13750724"
 
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK_HOME}"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK}"
