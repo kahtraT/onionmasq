@@ -1,20 +1,3 @@
-workflow:
-  rules:
-    # Always allow merge request pipelines (for merged result jobs)
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: always
-
-    # Allow tag pipelines (e.g., release builds)
-    - if: $CI_COMMIT_TAG
-      when: always
-
-    # Allow branch pipelines — even in forks — for developer feedback
-    - if: $CI_COMMIT_BRANCH
-      when: always
-
-    # Default fallback
-    - when: never
-
 stages:
   - build_image
   - build_rust
@@ -23,71 +6,138 @@ stages:
   - deploy
 
 variables:
-  IMAGE_TAG: 'main'
+  IMAGE_TAG: "$CI_COMMIT_REF_SLUG"
 
 cache:
   paths:
     # - ./android/OnionmasqAndroid/gradle/wrapper
     - ./android/OnionmasqAndroid/gradle/caches
 
+# MR in target project (merged-result), only if Containerfile changed: build & push MR tag
+.build-image-tag:
+  rules:
+    # Tags: build & push :$CI_COMMIT_TAG
+    - if: '$CI_COMMIT_TAG'
+      when: on_success
+      variables: 
+        IMAGE_TAG: "$CI_COMMIT_TAG"
+        IMAGE_TAG_REASON: "tag"
+
+    # Direct pushes to main, only if Containerfile changed: build & push :main
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: ["Containerfile"]
+      when: on_success
+      variables: 
+        IMAGE_TAG: "main"
+        IMAGE_TAG_REASON: "main-branch-with-change"
+
+    # MR in a fork (namespace != tpo), only if Containerfile changed: build & push :$CI_COMMIT_REF_SLUG
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_ROOT_NAMESPACE != "tpo"'
+      changes: ["Containerfile"]
+      when: on_success
+      variables: 
+        IMAGE_TAG: "$CI_COMMIT_REF_SLUG"
+        IMAGE_TAG_REASON: "mr-in-fork-with-change"
+
+    # MR in target project (merged-result), only if Containerfile changed: build & push MR tag
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_ROOT_NAMESPACE == "tpo"'
+      changes: ["Containerfile"]
+      when: on_success
+      variables: 
+        IMAGE_TAG: "mr-$CI_COMMIT_REF_SLUG"
+        IMAGE_TAG_REASON: "mr-merged-result-target-with-change"
+
+    # Other branches in main project, only if Containerfile changed: build & push :$CI_COMMIT_REF_SLUG
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_PROJECT_NAMESPACE == "tpo"'
+      changes: ["Containerfile"]
+      when: on_success
+      variables: 
+        IMAGE_TAG: "$CI_COMMIT_REF_SLUG"
+        IMAGE_TAG_REASON: "branch-in-main-project-with-change"
+    - when: never
+
+# Used by ALL other jobs: always run; just resolve which tag to pull
+.resolve-image-tag:
+  rules:
+    # Tags, :$CI_COMMIT_TAG
+    - if: '$CI_COMMIT_TAG'
+      when: always
+      variables: { IMAGE_TAG: "$CI_COMMIT_TAG" }
+
+    # main branch, :main
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: always
+      variables: { IMAGE_TAG: "main" }
+
+    # Merged-result MR in target, when Containerfile changed: MR tag
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_ROOT_NAMESPACE == "tpo"'
+      changes: ["Containerfile"]
+      when: always
+      variables: { IMAGE_TAG: "mr-$CI_COMMIT_REF_SLUG" }
+
+    # Branch in main project AND Containerfile changed: branch tag
+    - if: '$CI_COMMIT_BRANCH && $CI_PROJECT_ROOT_NAMESPACE == "tpo"'
+      changes: ["Containerfile"]
+      when: always
+      variables: { IMAGE_TAG: "$CI_COMMIT_REF_SLUG" }
+
+    # MR in a fork AND Containerfile changed: branch tag (pushed to fork)
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_NAMESPACE != "tpo"'
+      changes: ["Containerfile"]
+      when: always
+      variables: { IMAGE_TAG: "$CI_COMMIT_REF_SLUG" }
+
+    # Fallback for everything else, :main
+    - when: always
+      variables: { IMAGE_TAG: "main" }
+
 # Build the container only if the commit is to main, or it is a tag.
-# If the commit is to main, then the image tag should be set to `latest`.
+# If the commit is to main, then the image tag should be set to `main`.
 # If it is a git tag, then the image tag should be set to the tag name.
 build-container-image:
   stage: build_image
-  image:
-    name: "containers.torproject.org/tpo/tpa/base-images/podman:trixie"
-  script:
-    - set -euo pipefail
-    - export TMPDIR=$(pwd)/.tmp
-    - export BRANCH_TAG="${CI_COMMIT_REF_SLUG}"
-    # Always try to build; fail fast on build errors
-    - podman build --pull=always -f Containerfile -t ${CI_REGISTRY_IMAGE}:${BRANCH_TAG} .
-    # We want branch pipelines (same project) and downstream jobs run in the new
-    # image.
-    # Pipelines that run in a forked project push to the fork's registry, and
-    # downstream jobs in the fork use the new image so it is tested
-    # MRs that are from forked jobs should run in the target project
-    # (merged-results/parent project MR pipelines), but skip push
-    - |
-      # Default: do not push in MR pipelines
-      SHOULD_PUSH=false
+  image: containers.torproject.org/tpo/tpa/base-images/podman:trixie
+  extends: .build-image-tag
+  script: |
+    set -euo pipefail
 
-      echo "Project path: $CI_PROJECT_PATH"
-      if [ "${CI_PIPELINE_SOURCE:-}" != "merge_request_event" ]; then
-         echo "Not a merge request pipeline: safe to push."
-         SHOULD_PUSH=true
-      elif [ "${CI_PROJECT_PATH:-}" != "tpo/applications/vpn" ]; then
-           # We’re in a fork (source project), so CI_REGISTRY_IMAGE is the fork’s registry
-           echo "MR pipeline running in fork project: safe to push to fork registry."
-           SHOULD_PUSH=true
-      else
-         echo "MR pipeline running in target project, or merged result: skipping push"
-      fi
-      # Always create the dotenv file; only populate it when we pushed, GitLab may
-      # otherwise complain about the missing artifact
-      echo -n > image_tag.env
+    echo "DBG: CI_PIPELINE_SOURCE=${CI_PIPELINE_SOURCE:-}"
+    echo "DBG: CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE:-}"
+    echo "DBG: CI_PROJECT_ROOT_NAMESPACE=${CI_PROJECT_ROOT_NAMESPACE:-}"
+    echo "DBG: CI_COMMIT_BRANCH=${CI_COMMIT_BRANCH:-} CI_COMMIT_TAG=${CI_COMMIT_TAG:-}"
+    echo "DBG: CI_COMMIT_REF_SLUG=${CI_COMMIT_REF_SLUG:-}"
+    echo "DBG: IMAGE_TAG=${IMAGE_TAG:-} (reason: ${IMAGE_TAG_REASON:-unset})"
 
-      if [ "$SHOULD_PUSH" = "true" ]; then
-        echo "Pushing image ${CI_REGISTRY_IMAGE}:${BRANCH_TAG}"
-        podman login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
-        podman push "${CI_REGISTRY_IMAGE}:${BRANCH_TAG}"
-        echo "IMAGE_TAG=${BRANCH_TAG}" > image_tag.env
-      else
-        echo "Skipping push."
-      fi
-  artifacts:
-    reports:
-      dotenv: image_tag.env
-  rules:
-    - if: '$CI_PIPELINE_SOURCE != "schedule"'
-      changes: [ "Containerfile" ]
-      when: on_success
-    - when: never
+    podman build --pull=always -f Containerfile -t "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}" .
+
+    # Decide push: push for tags, branches, fork MRs, and merged-result MR in target (MR tag)
+    SHOULD_PUSH=false
+    if [[ -n "${CI_COMMIT_TAG:-}" ]]; then
+      SHOULD_PUSH=true
+    elif [[ "${CI_PIPELINE_SOURCE:-}" == "merge_request_event" ]]; then
+      # MRs (both fork and target project merged-result): push
+      SHOULD_PUSH=true
+    elif [[ -n "${CI_COMMIT_BRANCH:-}" ]]; then
+      # Normal branch pipelines: push
+      SHOULD_PUSH=true
+    fi
+
+    if $SHOULD_PUSH; then
+      podman login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
+      ok=false
+      for i in 1 2 3; do
+        if podman push "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"; then ok=true; break; fi
+        echo "Push failed (attempt $i), retrying..."; sleep $((i*10))
+      done
+      $ok || { echo "Push failed after retries"; exit 1; }
+    else
+      echo "Skipping push (merged-result MR in target project)."
+    fi
 
 # Rust build steps
 rust-latest:
   stage: build_rust
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - cargo build -p onionmasq --verbose
@@ -99,6 +149,7 @@ rust-clippy:
   interruptible: true
   allow_failure: true
   stage: build_rust
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - rustup show
@@ -111,6 +162,7 @@ rust-clippy:
 rust-android-crosscompile:
   interruptible: true
   stage: build_rust
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - rustup show
@@ -125,6 +177,7 @@ rust-android-crosscompile:
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: build_android
   needs:
@@ -145,6 +198,7 @@ android-build-debug-apk:
 
 android-build-release-aar:
   interruptible: true
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: build_android
   needs:
@@ -164,15 +218,16 @@ android-build-release-aar:
 
 rust-latest-test:
   stage: test_rust
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   script:
     - cargo test -p onionmasq -p onion-tunnel --verbose --all-features
   after_script:
     - cargo clean
 
-
 rust-coverage-aggregated:
   stage: test_rust
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   tags:
     - privileged
@@ -199,12 +254,13 @@ rust-coverage-aggregated:
 
 # deploy onionmasq
 deploy-onionmasq:
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: deploy
   dependencies:
     - android-build-release-aar
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew publishLibraryReleasePublicationToGitlabMavenRepository
@@ -213,12 +269,13 @@ deploy-onionmasq:
 
   # deploy onionmasq
 deploy-onionmasq-debug:
+  extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
   stage: deploy
   dependencies:
     - android-build-release-aar
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - pushd android/OnionmasqAndroid
     - ./gradlew publishLibraryDebugPublicationToGitlabMavenRepository
