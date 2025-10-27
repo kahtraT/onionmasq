@@ -1,5 +1,6 @@
 [package]
 name = "onionmasq"
+license = "BSD-3-Clause"
 version = "0.9.1"
 edition = "2021"
 

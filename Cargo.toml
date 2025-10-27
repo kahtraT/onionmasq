@@ -1,5 +1,7 @@
 [workspace]
 
+license = "BSD-3-Clause"
+
 resolver = "2"
 members = [
     "crates/onionmasq-device-testing",
