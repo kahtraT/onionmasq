@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "onion-tunnel"
-version = "0.9.1"
+version = "1.3.0"
 dependencies = [
  "arti-client",
  "async-trait",
@@ -2672,7 +2672,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq"
-version = "0.9.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2686,7 +2686,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq-apple"
-version = "0.9.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -2705,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq-device-testing"
-version = "0.9.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "bbqueue",
@@ -2720,7 +2720,7 @@ dependencies = [
 
 [[package]]
 name = "onionmasq-mobile"
-version = "0.9.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -3772,7 +3772,7 @@ dependencies = [
 
 [[package]]
 name = "simple-proc-net"
-version = "0.9.1"
+version = "1.3.0"
 
 [[package]]
 name = "simple_logger"
@@ -5431,7 +5431,7 @@ dependencies = [
 
 [[package]]
 name = "turn-tcp-client"
-version = "0.9.1"
+version = "1.3.0"
 dependencies = [
  "arti-client",
  "clap",
