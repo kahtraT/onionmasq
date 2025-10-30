@@ -64,7 +64,7 @@ echo "ok"
 
 echo -n "starting onionmasq ... "
 # TODO: It is kinda ugly having to start this here ...
-"${BASE}/maint/with_coverage" -o "coverage/integration" -c "${BASE}/target/debug/onionmasq" -a "${CHUTNEY_DATA_DIR}/nodes/arti.toml" --disable-fs-permission-checks --turn-server 127.0.0.1:3478 --turn-secret foobar --verbose &> "${LOG_DIR}/onionmasq" &
+"${BASE}/maint/with_coverage" -o "coverage/integration" -c "${BASE}/target/debug/onionmasq" -a "${CHUTNEY_DATA_DIR}/nodes/arti.toml" --disable-fs-permission-checks --turn-server 127.0.0.1:3478 --turn-secret foobar &> "${LOG_DIR}/onionmasq" &
 ONIONMASQ=$!
 sleep 5
 echo "ok (PID: ${ONIONMASQ})"
