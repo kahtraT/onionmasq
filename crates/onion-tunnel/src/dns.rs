@@ -28,6 +28,7 @@ use dns_message_parser::rr::RR;
 use dns_message_parser::RCode;
 use futures::stream::StreamExt;
 use rand::RngCore;
+use safelog::sensitive;
 use smoltcp::socket::udp;
 use smoltcp::wire::IpEndpoint;
 use smoltcp::{
@@ -207,12 +208,18 @@ impl IsolatedCookies {
         isolation: &IsolationToken,
         hostname: &str,
     ) -> ResolverResult {
-        trace!("Asynchronously resolving {:?}", hostname);
+        use safelog::sensitive;
+
+        trace!("Asynchronously resolving {:?}", sensitive(hostname));
         let mut stream_prefs = StreamPrefs::new();
         // TODO: Restrict the country code for DNS?
         stream_prefs.set_isolation(*isolation);
         let result = arti.resolve_with_prefs(hostname, &stream_prefs).await;
-        trace!("Asynchronously resolved {:?} -> {:?}", hostname, result);
+        trace!(
+            "Asynchronously resolved {:?} -> {:?}",
+            sensitive(hostname),
+            sensitive(&result)
+        );
         result
     }
 
@@ -509,7 +516,7 @@ where
             Err(e) => {
                 trace!(
                     "DNS query from {} failed due to isolate() call failure: {}",
-                    from,
+                    sensitive(from),
                     e
                 );
                 None
@@ -602,12 +609,12 @@ where
         let ret = dns_message_parser::Dns::decode(payload);
         match ret {
             Ok(p) => {
-                trace!("DNS question from {}: {}", from, p);
+                trace!("DNS question from {}: {}", sensitive(from), sensitive(&p));
                 let ret = self.build_answer(&p, from);
                 if let Some(ref r) = ret {
-                    trace!("DNS answer to {}: {}", from, r);
+                    trace!("DNS answer to {}: {}", sensitive(from), sensitive(r));
                 } else {
-                    trace!("no DNS answer for {}", from);
+                    trace!("no DNS answer for {}", sensitive(from));
                 }
                 ret
             }

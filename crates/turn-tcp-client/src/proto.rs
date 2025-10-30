@@ -3,6 +3,7 @@
 use crate::auth::{TurnAuth, TurnSession};
 use crate::error::Error;
 use futures::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use safelog::sensitive;
 use std::net::SocketAddr;
 use stun::attributes::ATTR_NONCE;
 use stun::error_code::{ErrorCodeAttribute, CODE_UNAUTHORIZED};
@@ -56,7 +57,7 @@ impl<T: AsyncWrite + Unpin> TurnTcpWrite<T> {
 
     /// Send and flush one STUN message
     pub async fn write_stun(&mut self, msg: &Message) -> Result<(), Error> {
-        log::trace!("Outgoing STUN message, {msg:?}");
+        log::trace!("Outgoing STUN message, {:?}", sensitive(msg));
         self.0.write_all(&msg.raw).await?;
         self.0.flush().await?;
         Ok(())
@@ -169,12 +170,12 @@ pub async fn transaction<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     reader: &mut TurnTcpRead<R>,
     msg: &Message,
 ) -> Result<Message, Error> {
-    log::trace!("STUN transaction -> {msg:?}");
+    log::trace!("STUN transaction -> {:?}", sensitive(msg));
     writer.write_stun(msg).await?;
     loop {
         if let TurnMessageOwned::Stun(incoming) = reader.read().await? {
             if incoming.transaction_id == msg.transaction_id {
-                log::trace!("STUN transaction reply <- {incoming:?}");
+                log::trace!("STUN transaction reply <- {:?}", sensitive(&incoming));
                 return Ok(incoming);
             }
         }
@@ -309,10 +310,13 @@ pub fn unsuccessful_transaction_error(reply: &Message) -> Error {
     if error_code.get_from(reply).is_ok() {
         log::warn!(
             "Unsuccessful transaction, {} -> {}",
-            reply.typ.method,
+            sensitive(&reply.typ.method),
             error_code
         );
     }
-    log::trace!("Raw reply to unsuccessful transaction: {reply:?}");
+    log::trace!(
+        "Raw reply to unsuccessful transaction: {:?}",
+        sensitive(reply)
+    );
     Error::UnsuccessfulStunTransaction
 }

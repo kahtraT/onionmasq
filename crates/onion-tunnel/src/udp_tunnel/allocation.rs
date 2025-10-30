@@ -12,6 +12,7 @@ use crate::{
     TunnelScaffolding,
 };
 use arti_client::{config::BoolOrAuto, DataReader, DataWriter, StreamPrefs, TorClient};
+use safelog::sensitive;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Instant};
 use tokio::{
@@ -89,18 +90,18 @@ impl<S: TunnelScaffolding> NewAllocationContext<S> {
                 Some(prebuilt) => {
                     tracing::debug!(
                         "Adopting prebuilt allocation for {:?} {:?}, connected to TURN server {:?}",
-                        self.isolation,
-                        self.instigator,
-                        self.config.tor_addr
+                        sensitive(&self.isolation),
+                        sensitive(&self.instigator),
+                        sensitive(&self.config.tor_addr)
                     );
                     prebuilt
                 }
                 None => {
                     tracing::debug!(
                         "Starting new allocation for {:?} {:?}, connecting to TURN server {:?}",
-                        self.isolation,
-                        self.instigator,
-                        self.config.tor_addr
+                        sensitive(&self.isolation),
+                        sensitive(&self.instigator),
+                        sensitive(&self.config.tor_addr)
                     );
                     match AllocationReaderWriter::new(&self).await {
                         Ok(v) => v,
@@ -137,8 +138,8 @@ impl<S: TunnelScaffolding> NewAllocationContext<S> {
             // Now handle incoming UdpData from the caller and signals from the reader task
             tracing::trace!(
                 "Starting write loop for {:?} {:?}",
-                self.isolation,
-                self.instigator
+                sensitive(self.isolation),
+                sensitive(self.instigator)
             );
             loop {
                 tokio::select! {
@@ -166,14 +167,14 @@ impl<S: TunnelScaffolding> NewAllocationContext<S> {
                                     None => {
                                         let resolver_result = DnsCookies::get_resolved(&dns_cookies, &self.arti, resolver_key.0, &resolver_key.1).await;
                                         resolver_memo.insert(resolver_key, resolver_result);
-                                        tracing::debug!("UDP from {:?} to {:?}, using real address {:?}", udp_data.source, udp_data.dest, resolver_result);
+                                        tracing::debug!("UDP from {:?} to {:?}, using real address {:?}", sensitive(udp_data.source), sensitive(udp_data.dest ), sensitive(resolver_result));
                                         resolver_result
                                     },
                                     Some(result) => result.to_owned()
                                 };
                                 match resolver_result {
                                     None => {
-                                        tracing::debug!("Dropping outgoing UDP, can't determine real destination IP for {:?}", resolver_key);
+                                        tracing::debug!("Dropping outgoing UDP, can't determine real destination IP for {:?}", sensitive(resolver_key));
                                     }
                                     Some(real_ip_addr) => {
                                         // Now that the real IP addr is known, pass it to the TURN client.
@@ -246,7 +247,7 @@ impl<S: TunnelScaffolding> NewAllocationContext<S> {
     ) -> JoinHandle<()> {
         tokio::task::spawn(async move {
             let mut peer_map: HashMap<ChannelNumber, SocketAddr> = HashMap::new();
-            tracing::trace!("Starting read loop for {:?}", mapped_addr);
+            tracing::trace!("Starting read loop for {:?}", sensitive(mapped_addr));
             loop {
                 let read_result = TurnAllocation::read(&mut reader).await;
 
@@ -358,9 +359,9 @@ impl AllocationReaderWriter {
         };
         tracing::debug!(
             "Connected to TURN server {:?}, for {:?} {:?}",
-            context.config.tor_addr,
-            context.isolation,
-            context.instigator
+            sensitive(&context.config.tor_addr),
+            sensitive(&context.isolation),
+            sensitive(&context.instigator)
         );
 
         let tor_circuit = &arti_stream
@@ -394,9 +395,9 @@ impl AllocationReaderWriter {
             Ok(allocation) => {
                 tracing::debug!(
                     "UDP allocation for {:?} {:?} complete, relayed address is {:?}",
-                    context.isolation,
-                    context.instigator,
-                    allocation.relayed_address()
+                    sensitive(&context.isolation),
+                    sensitive(&context.instigator),
+                    sensitive(&allocation.relayed_address())
                 );
                 Ok(Self {
                     allocation,
@@ -407,8 +408,8 @@ impl AllocationReaderWriter {
             Err(e) => {
                 tracing::error!(
                     "Can't establish a TURN allocation for {:?} {:?}, {:?}",
-                    context.isolation,
-                    context.instigator,
+                    sensitive(context.isolation),
+                    sensitive(&context.instigator),
                     e
                 );
                 Err(())

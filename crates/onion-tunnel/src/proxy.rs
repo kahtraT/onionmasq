@@ -3,6 +3,7 @@ use arti_client::config::BoolOrAuto;
 use arti_client::TorClient;
 use arti_client::{CountryCode, TorAddr};
 use arti_client::{DangerouslyIntoTorAddr, StreamPrefs};
+use safelog::sensitive;
 use smoltcp::wire::{IpAddress, IpEndpoint, IpVersion};
 use std::future::Future;
 use std::io;
@@ -150,7 +151,7 @@ where
         // `start_arti` instead of having a separate branch at the top that returns
         // early.
         if self.scaffolding.should_protect(self.isolation_key.app_id) {
-            trace!("Initating leaking connection to {:?}", dest.addr);
+            trace!("Initating leaking connection to {:?}", sensitive(dest.addr));
 
             let socket = match dest.addr.version() {
                 IpVersion::Ipv4 => tokio::net::TcpSocket::new_v4()?,
@@ -158,15 +159,15 @@ where
             };
             let fd = socket.as_fd().as_raw_fd();
             let sa = SocketAddr::new(dest.addr.into(), dest.port);
-            trace!("protecting fd {fd} for socket to {}", dest.addr);
+            trace!("protecting fd {fd} for socket to {}", sensitive(dest.addr));
             self.scaffolding.protect(fd, &sa)?;
             let mut leak = match socket.connect(sa).await {
                 Ok(s) => {
-                    trace!("Leaking connection to {sa} successful");
+                    trace!("Leaking connection to {} successful", sensitive(sa));
                     s
                 }
                 Err(e) => {
-                    warn!("Failed to connect leakingly to {sa}: {e}");
+                    warn!("Failed to connect leakingly to {}: {e}", sensitive(sa));
                     return Err(e);
                 }
             };
@@ -202,7 +203,10 @@ where
                 TorAddr::from((hostname, dest.port))
             } else if let Some(hostname) = cookies.get(None, &dest.addr) {
                 // Check if there are any fallback DNS entries.
-                trace!("Warning: using fallback isolation key for {}", dest.addr);
+                trace!(
+                    "Warning: using fallback isolation key for {}",
+                    sensitive(dest.addr)
+                );
                 TorAddr::from((hostname, dest.port))
             } else {
                 // FIXME(eta): This should reset the connection if we *should* have a cookie, but don't.
@@ -215,12 +219,13 @@ where
             Ok(v) => v,
             Err(e) => {
                 return Err(Error::other(format!(
-                    "failed to resolve {dest:?} into a TorAddr: {e:?}"
+                    "failed to resolve {:?} into a TorAddr: {e:?}",
+                    sensitive(dest)
                 )));
             }
         };
 
-        trace!("Initiating Arti connection to {:?}", tor_addr);
+        trace!("Initiating Arti connection to {:?}", sensitive(&tor_addr));
 
         let mut stream_prefs = StreamPrefs::new();
 
@@ -264,12 +269,13 @@ where
                     error: e.clone(),
                 });
                 return Err(Error::other(format!(
-                    "failed to connect to {tor_addr:?} via Arti: {e}"
+                    "failed to connect to {:?} via Arti: {e}",
+                    sensitive(tor_addr)
                 )));
             }
         };
 
-        trace!("Got Arti stream for {:?}", tor_addr);
+        trace!("Got Arti stream for {:?}", sensitive(&tor_addr));
         self.socket.pause_synack(false);
 
         let tor_circuit = &arti_stream

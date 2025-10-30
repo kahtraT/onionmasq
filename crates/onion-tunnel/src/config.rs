@@ -138,6 +138,8 @@ impl TunnelConfig {
 
         #[cfg(feature = "pluggable-transports")]
         {
+            use safelog::sensitive;
+
             trace!("Attempting to enable pluggable transports.");
 
             if let (Some(port), Some(transport_type)) =
@@ -153,7 +155,7 @@ impl TunnelConfig {
                 .proxy_addr(socket_addr);
 
                 builder.bridges().transports().push(tcb);
-                trace!("Registered obfs4 at {socket_addr}");
+                trace!("Registered obfs4 at {}", sensitive(socket_addr));
             }
         }
 

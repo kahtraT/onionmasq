@@ -5,6 +5,7 @@ use crate::{
     udp_tunnel::UdpData, TunnelScaffolding,
 };
 use arti_client::TorClient;
+use safelog::sensitive;
 use smoltcp::wire::IpEndpoint;
 use std::{
     collections::HashMap,
@@ -24,7 +25,7 @@ pub(super) struct IncomingDatagramSender {
 impl IncomingDatagramSender {
     /// Try to enqueue a UDP datagram for delivery into the VPN interior
     pub(super) async fn send(&self, data: UdpData) {
-        tracing::trace!("Dispatching received UDP datagram, {:?}", data);
+        tracing::trace!("Dispatching received UDP datagram, {:?}", sensitive(&data));
         if self.udp_sender.send(data).await.is_ok() {
             self.recv_notify.notify_one();
         } else {
@@ -78,15 +79,15 @@ impl<S: TunnelScaffolding> UdpSendContext<'_, '_, '_, '_, S> {
                     Ok(v) => {
                         if v != 0 {
                             tracing::warn!("Scaffolding finds UDP isolation from {:?} to {:?} only when retrying search with unspecified destination",
-                            data.source, data.dest);
+                            sensitive(data.source), sensitive(data.dest));
                         }
                         Ok(v)
                     }
                     Err(e) => {
                         tracing::error!(
                 "Dropping UDP from {:?} to {:?}, unable to determine app isolation ID, {:?}",
-                data.source,
-                data.dest,
+                sensitive(data.source),
+                sensitive(data.dest),
                 e
             );
                         Err(())

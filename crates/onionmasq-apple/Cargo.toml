@@ -24,6 +24,7 @@ once_cell = "1.19.0"
 futures = "0.3"
 tracing-subscriber = { version = "0.3.18", features = ["fmt", "tracing-log", "env-filter"] }
 dashmap = "6.0"
+safelog = "0.6.0"
 
 [lib]
 name = "onionmasq_apple"
