@@ -737,5 +737,9 @@ where
 }
 
 pub fn version_string() -> &'static str {
-    concat!(env!("CARGO_PKG_VERSION"), " ", env!("ONIONTUNNEL_COMMIT_HASH"))
+    concat!(
+        env!("CARGO_PKG_VERSION"),
+        " ",
+        env!("ONIONTUNNEL_COMMIT_HASH")
+    )
 }
