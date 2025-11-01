@@ -33,10 +33,10 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
 RUN /usr/bin/rustup set profile minimal \
- && /usr/bin/rustup toolchain install stable \
- && /usr/bin/rustup default stable \
+ && /usr/bin/rustup toolchain install 1.87 \
+ && /usr/bin/rustup default 1.87 \
  && /usr/bin/rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
- && /usr/bin/rustup component add --toolchain stable rustfmt clippy llvm-tools \
+ && /usr/bin/rustup component add --toolchain 1.87 rustfmt clippy llvm-tools \
  && /usr/bin/rustup show
 
 # Get Android ndk
