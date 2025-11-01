@@ -40,6 +40,10 @@ EXPECTED_NDK_VERSION="27.3.13750724"
 : "${ANDROID_NDK_ROOT:=$ANDROID_NDK}"
 if test -z "$ANDROID_NDK_ROOT"; then
     quit "Please set \$ANDROID_NDK environment variable"
+else
+    echo "ANDROID_NDK set to: $ANDROID_NDK"
+    echo "ANDROID_NDK_HOME set to: $ANDROID_NDK_HOME"
+    echo "ANDROID_NDK_ROOT set to: $ANDROID_NDK_ROOT"
 fi
 
 if [[ ! $(basename $ANDROID_NDK_ROOT) == $EXPECTED_NDK_VERSION ]]; then
