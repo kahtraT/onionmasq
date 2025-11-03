@@ -114,9 +114,9 @@ impl ConnectionDetails<'_> {
                     CircuitRelayDetails {
                         rsa_identity: x.rsa_identity().copied(),
                         ed_identity: x.ed_identity().copied(),
-                        addresses: x.addrs().to_vec(),
+                        addresses: x.addrs().collect(),
                         country_code: db
-                            .lookup_country_code_multi(x.addrs().iter().map(|x| x.ip()))
+                            .lookup_country_code_multi(x.addrs().map(|x| x.ip()))
                             .copied(),
                     }
                 } else {
