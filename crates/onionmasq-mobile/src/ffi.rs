@@ -248,3 +248,13 @@ pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_setBridgeLines(
         }
     })
 }
+
+#[no_mangle]
+pub extern "C" fn Java_org_torproject_onionmasq_OnionMasqJni_getVersion<'a>(
+    mut env: JNIEnv<'a>,
+    _: JClass,
+) -> JString<'a> {
+    panic_handling::capture_unwind!(env, {
+        env.new_string(onion_tunnel::version_string()).unwrap()
+    })
+}
