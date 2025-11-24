@@ -138,7 +138,7 @@ public class BridgeLineParser {
             addStringParameter(CERT)+
             addIntParameter(IAT_MODE)+
             ")*\\s*$");
-    private static final Pattern snowflake = Pattern.compile("^snowflake\\s+(\\S+)\\s+(\\S+)(?:"+
+    private static final Pattern snowflakeRegex = Pattern.compile("^snowflake\\s+(\\S+)\\s+(\\S+)(?:"+
             addStringParameter(FINGERPRINT)+
             addStringParameter(URL)+
             addListParameter(FRONTS)+
@@ -175,7 +175,7 @@ public class BridgeLineParser {
             return;
         }
 
-        Matcher snowflakeMatcher = snowflake.matcher(bridgeLine);
+        Matcher snowflakeMatcher = snowflakeRegex.matcher(bridgeLine);
         if (snowflakeMatcher.matches()) {
             IPtConfig iptConfig = typeConfigsMap.getOrDefault(SNOWFLAKE, new IPtConfig(SNOWFLAKE));
             iptConfig.parseBridgeConfigOptions(snowflakeMatcher, snowflakeOptions);
