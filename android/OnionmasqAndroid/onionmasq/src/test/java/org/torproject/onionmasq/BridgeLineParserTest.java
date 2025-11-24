@@ -129,4 +129,44 @@ public class BridgeLineParserTest {
 
       assertTrue(randomlySelected);
     }
+
+    @Test
+    public void getConfigBridgeLine_webtunnel() {
+        String webtunnel = "webtunnel 10.0.0.2:443 10A6CD36A537FCE513A322361547444B393989F0 url=https://yourdomain/path";
+        String webtunnel2 = "webtunnel 10.0.0.2:443   10A6CD36A537FCE513A322361547444B393989F0    url=https://yourdomain/path    ";
+
+        BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(webtunnel);
+        assertNotNull(config);
+        assertEquals("webtunnel", config.getBridgeType());
+        assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals(webtunnel.trim(), config.getBridgeLines());
+
+        config = BridgeLineParser.getIPtConfigFrom(webtunnel2);
+        assertNotNull(config);
+        assertEquals("webtunnel", config.getBridgeType());
+        assertEquals(1, config.getBridgeConfigs().size());
+        assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals(webtunnel2.trim(), config.getBridgeLines());
+    }
+
+    @Test
+    public void getConfigBridgeLine_missingFingerprint_webtunnel() {
+        String webtunnel = "webtunnel 10.0.0.2:443 url=https://yourdomain/path";
+        String webtunnel2 = "webtunnel  10.0.0.2:443      url=https://yourdomain/path    ";
+
+        BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(webtunnel);
+        assertNotNull(config);
+        assertEquals("webtunnel", config.getBridgeType());
+        assertEquals(1, config.getBridgeConfigs().size());
+        assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals(webtunnel.trim(), config.getBridgeLines());
+
+        config = BridgeLineParser.getIPtConfigFrom(webtunnel2);
+        assertNotNull(config);
+        assertEquals("webtunnel", config.getBridgeType());
+        assertEquals(1, config.getBridgeConfigs().size());
+        assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals(webtunnel2.trim(), config.getBridgeLines());
+    }
+
 }
