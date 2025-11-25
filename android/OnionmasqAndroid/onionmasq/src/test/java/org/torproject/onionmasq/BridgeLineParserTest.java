@@ -8,6 +8,7 @@ import static org.torproject.onionmasq.BridgeLineParser.IAT_MODE;
 import static org.torproject.onionmasq.BridgeLineParser.ICE;
 import static org.torproject.onionmasq.BridgeLineParser.URL;
 import static org.torproject.onionmasq.BridgeLineParser.UTLS_IMITATE;
+import static org.torproject.onionmasq.BridgeLineParser.VER;
 
 import org.junit.Test;
 
@@ -138,6 +139,7 @@ public class BridgeLineParserTest {
         BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(webtunnel);
         assertNotNull(config);
         assertEquals("webtunnel", config.getBridgeType());
+        assertEquals(1, config.getBridgeConfigs().size());
         assertEquals("https://yourdomain/path", config.getOption(URL));
         assertEquals(webtunnel.trim(), config.getBridgeLines());
 
@@ -166,6 +168,27 @@ public class BridgeLineParserTest {
         assertEquals("webtunnel", config.getBridgeType());
         assertEquals(1, config.getBridgeConfigs().size());
         assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals(webtunnel2.trim(), config.getBridgeLines());
+    }
+
+    @Test
+    public void getConfigBridgeLine_optionalVersionParameter_webtunnel() {
+        String webtunnel = "webtunnel 10.0.0.2:443 10A6CD36A537FCE513A322361547444B393989F0 ver=0.0.1 url=https://yourdomain/path";
+        String webtunnel2 = "webtunnel [fe80::615:220f:cf3e:3478]:443   10A6CD36A537FCE513A322361547444B393989F0    url=https://yourdomain/path    ver=0.0.1";
+
+        BridgeLineParser.IPtConfig config = BridgeLineParser.getIPtConfigFrom(webtunnel);
+        assertNotNull(config);
+        assertEquals("webtunnel", config.getBridgeType());
+        assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals("0.0.1", config.getOption(VER));
+        assertEquals(webtunnel.trim(), config.getBridgeLines());
+
+        config = BridgeLineParser.getIPtConfigFrom(webtunnel2);
+        assertNotNull(config);
+        assertEquals("webtunnel", config.getBridgeType());
+        assertEquals(1, config.getBridgeConfigs().size());
+        assertEquals("https://yourdomain/path", config.getOption(URL));
+        assertEquals("0.0.1", config.getOption(VER));
         assertEquals(webtunnel2.trim(), config.getBridgeLines());
     }
 

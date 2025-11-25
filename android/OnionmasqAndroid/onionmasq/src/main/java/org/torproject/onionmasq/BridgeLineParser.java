@@ -129,10 +129,11 @@ public class BridgeLineParser {
     public static final String SQS_QUEUE_URL = "sqs-queue-url";
     public static final String SQS_CREDS_STR = "sqs-creds-str";
     public static final String WEBTUNNEL = "webtunnel";
+    public static final String VER="ver";
 
     public static final HashSet<String> obfs4Options = new HashSet<>(Arrays.asList(CERT, IAT_MODE));
     public static final HashSet<String> snowflakeOptions = new HashSet<>(Arrays.asList(FINGERPRINT, URL, ICE, FRONTS, UTLS_IMITATE, AMP_CACHE, SQS_CREDS_STR, SQS_CREDS_STR));
-    public static final HashSet<String> webtunnelOptions = new HashSet<>(List.of(URL));
+    public static final HashSet<String> webtunnelOptions = new HashSet<>(Arrays.asList(URL, VER));
 
     private static final Pattern obfs4Regex = Pattern.compile("^obfs4\\s+(\\S+)\\s+(\\S+)(?:"+
             addStringParameter(CERT)+
@@ -151,7 +152,8 @@ public class BridgeLineParser {
 
     private static final Pattern webtunnelRegex = Pattern.compile("^webtunnel\\s+(\\S+)(?:\\s+([A-Za-z0-9]+))?(?:" +
                     addStringParameter(URL) +
-                    ")\\s*$");
+                    addStringParameter(VER) +
+                    ")*\\s*$");
 
 
     private static String addStringParameter(String key) {
