@@ -8,6 +8,7 @@ import static org.torproject.onionmasq.BridgeLineParser.SNOWFLAKE;
 import static org.torproject.onionmasq.BridgeLineParser.SQS_CREDS_STR;
 import static org.torproject.onionmasq.BridgeLineParser.SQS_QUEUE_URL;
 import static org.torproject.onionmasq.BridgeLineParser.URL;
+import static org.torproject.onionmasq.BridgeLineParser.WEBTUNNEL;
 
 import android.annotation.TargetApi;
 import android.content.ComponentName;
@@ -156,6 +157,7 @@ public class OnionMasq {
                 switch (iPtConfig.getBridgeType()) {
                     case OBFS4 -> startObfs4Proxy();
                     case SNOWFLAKE -> startSnowflakeProxy(iPtConfig);
+                    case WEBTUNNEL -> startWebtunnelProxy();
                     default -> Log.e(TAG, "Unknown bridge type: " + iPtConfig.getBridgeType());
                 }
 
@@ -177,6 +179,10 @@ public class OnionMasq {
 
     private static void startObfs4Proxy() throws Exception {
         getInstance().iptController.start(IPtProxy.Obfs4, "");
+    }
+
+    private static void startWebtunnelProxy() throws Exception {
+        getInstance().iptController.start(IPtProxy.Webtunnel, "");
     }
 
     /**
@@ -212,6 +218,7 @@ public class OnionMasq {
         synchronized (BRIDGE_CONFIG_LOCK) {
             getInstance().iptController.stop(IPtProxy.Snowflake);
             getInstance().iptController.stop(IPtProxy.Obfs4);
+            getInstance().iptController.stop(IPtProxy.Webtunnel);
         }
     }
 

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -127,15 +128,18 @@ public class BridgeLineParser {
     public static final String AMP_CACHE = "amp-cache";
     public static final String SQS_QUEUE_URL = "sqs-queue-url";
     public static final String SQS_CREDS_STR = "sqs-creds-str";
+    public static final String WEBTUNNEL = "webtunnel";
+    public static final String VER="ver";
 
     public static final HashSet<String> obfs4Options = new HashSet<>(Arrays.asList(CERT, IAT_MODE));
     public static final HashSet<String> snowflakeOptions = new HashSet<>(Arrays.asList(FINGERPRINT, URL, ICE, FRONTS, UTLS_IMITATE, AMP_CACHE, SQS_CREDS_STR, SQS_CREDS_STR));
+    public static final HashSet<String> webtunnelOptions = new HashSet<>(Arrays.asList(URL, VER));
 
     private static final Pattern obfs4Regex = Pattern.compile("^obfs4\\s+(\\S+)\\s+(\\S+)(?:"+
             addStringParameter(CERT)+
             addIntParameter(IAT_MODE)+
             ")*\\s*$");
-    private static final Pattern snowflake = Pattern.compile("^snowflake\\s+(\\S+)\\s+(\\S+)(?:"+
+    private static final Pattern snowflakeRegex = Pattern.compile("^snowflake\\s+(\\S+)\\s+(\\S+)(?:"+
             addStringParameter(FINGERPRINT)+
             addStringParameter(URL)+
             addListParameter(FRONTS)+
@@ -145,6 +149,12 @@ public class BridgeLineParser {
             addStringParameter(SQS_QUEUE_URL)+
             addStringParameter(UTLS_IMITATE)+
             ")*\\s*$");
+
+    private static final Pattern webtunnelRegex = Pattern.compile("^webtunnel\\s+(\\S+)(?:\\s+([A-Za-z0-9]+))?(?:" +
+                    addStringParameter(URL) +
+                    addStringParameter(VER) +
+                    ")*\\s*$");
+
 
     private static String addStringParameter(String key) {
         return "(?:\\s+("+ key +"=\\S+))?";
@@ -167,7 +177,7 @@ public class BridgeLineParser {
             return;
         }
 
-        Matcher snowflakeMatcher = snowflake.matcher(bridgeLine);
+        Matcher snowflakeMatcher = snowflakeRegex.matcher(bridgeLine);
         if (snowflakeMatcher.matches()) {
             IPtConfig iptConfig = typeConfigsMap.getOrDefault(SNOWFLAKE, new IPtConfig(SNOWFLAKE));
             iptConfig.parseBridgeConfigOptions(snowflakeMatcher, snowflakeOptions);
@@ -175,6 +185,13 @@ public class BridgeLineParser {
             return;
         }
 
+        Matcher webtunnelMatcher = webtunnelRegex.matcher(bridgeLine);
+        if (webtunnelMatcher.matches()) {
+            IPtConfig iptConfig = typeConfigsMap.getOrDefault(WEBTUNNEL, new IPtConfig(WEBTUNNEL));
+            iptConfig.parseBridgeConfigOptions(webtunnelMatcher, webtunnelOptions);
+            typeConfigsMap.put(WEBTUNNEL, iptConfig);
+            return;
+        }
         throw new IllegalArgumentException("Bridge line could not be parsed.");
     }
 
