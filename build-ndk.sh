@@ -73,9 +73,35 @@ CARGO_TARGET_DIR=$ROOT_DIR/target
 LLVM_PREBUILD=$TOOLCHAIN/bin
 export PATH=$LLVM_PREBUILD:$PATH
 
-# Check if the argument is a correct architecture:
-if test $1 && echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -vwq $1; then
-    quit "Architecture '$1' not known, possible values are armeabi-v7a, arm64-v8a, x86 and x86_64."
+RELEASE="release"
+ARCH=
+# parse args
+for arg in "$@"
+do
+  # Check if the argument is a correct architecture or --debug
+  if test $arg && echo "armeabi-v7a arm64-v8a x86 x86_64 --debug" | grep -vwq -- $arg; then
+      quit "Argument '$arg' not known: possible values are architectures armeabi-v7a, arm64-v8a, x86 and x86_64 or --debug"
+  fi
+  if echo "armeabi-v7a arm64-v8a x86 x86_64" | grep -wq -- $arg; then
+    echo "Fast, partial build."
+    ARCH=$arg
+  fi
+  if [ "$arg" == "--debug" ]; then
+    RELEASE="debug"
+    echo "Debug build. DO NOT UPLOAD THE APK ANYWHERE."
+    RELEASEFLAG=
+  fi
+done
+
+if test -z $ARCH; then
+    echo "Full build"
+fi
+
+if [ $RELEASE == "release" ]; then
+  # According to 1.45.0 changelog in https://github.com/rust-lang/rust/blob/master/RELEASES.md,
+  # "The recommended way to control LTO is with Cargo profiles, either in Cargo.toml or .cargo/config, or by setting CARGO_PROFILE_<name>_LTO in the environment."
+  export CARGO_PROFILE_RELEASE_LTO=on
+  RELEASEFLAG="--release"
 fi
 
 # fix build on MacOS Catalina
@@ -84,20 +110,7 @@ unset CPATH
 # Support 16k page sizes on newer Android devices.
 export RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384'
 
-if test -z $1; then
-  echo Full build
 
-  # According to 1.45.0 changelog in https://github.com/rust-lang/rust/blob/master/RELEASES.md,
-  # "The recommended way to control LTO is with Cargo profiles, either in Cargo.toml or .cargo/config, or by setting CARGO_PROFILE_<name>_LTO in the environment."
-  export CARGO_PROFILE_RELEASE_LTO=on
-  RELEASE="release"
-  RELEASEFLAG="--release"
-else
-  echo Fast, partial debug build. DO NOT UPLOAD THE APK ANYWHERE.
-
-  RELEASE="debug"
-  RELEASEFLAG=
-fi
 
 export SOURCE_DATE_EPOCH="0"
 export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix $(pwd)=/build/ --remap-path-prefix $HOME/.cargo=/cargo/  --remap-path-prefix $HOME/.rustup=/rustup/"
@@ -112,7 +125,7 @@ fi
 # Lint checking
 cargo fmt --check --package onionmasq-mobile || quit "Please fix your formatting"
 
-if test -z $1 || test $1 = armeabi-v7a; then
+if test -z $ARCH || test $ARCH = armeabi-v7a; then
     echo "-- cross compiling to armv7-linux-androideabi (arm) --"
     if [[ ! -f ${BUILD_DIR}/armeabi-v7a ]]; then mkdir -p $BUILD_DIR/armeabi-v7a; fi
     cargo ndk --target armv7-linux-androideabi build $RELEASEFLAG $FEATURES_FLAG --lib
@@ -120,7 +133,7 @@ if test -z $1 || test $1 = armeabi-v7a; then
     llvm-strip $BUILD_DIR/armeabi-v7a/libonionmasq_mobile.so
 fi
 
-if test -z $1 || test $1 = arm64-v8a; then
+if test -z $ARCH || test $ARCH = arm64-v8a; then
     echo "-- cross compiling to aarch64-linux-android (arm64) --"
     if [[ ! -f ${BUILD_DIR}/arm64-v8a ]]; then mkdir -p $BUILD_DIR/arm64-v8a; fi
     cargo ndk --target aarch64-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
@@ -128,7 +141,7 @@ if test -z $1 || test $1 = arm64-v8a; then
     llvm-strip $BUILD_DIR/arm64-v8a/libonionmasq_mobile.so
 fi
 
-if test -z $1 || test $1 = x86; then
+if test -z $ARCH || test $ARCH = x86; then
     echo "-- cross compiling to i686-linux-android (x86) --"
     if [[ ! -f ${BUILD_DIR}/x86 ]]; then mkdir -p $BUILD_DIR/x86; fi
     cargo ndk --target i686-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
@@ -136,7 +149,7 @@ if test -z $1 || test $1 = x86; then
     llvm-strip $BUILD_DIR/x86/libonionmasq_mobile.so
 fi
 
-if test -z $1 || test $1 = x86_64; then
+if test -z $ARCH || test $ARCH = x86_64; then
     echo "-- cross compiling to x86_64-linux-android (x86_64) --"
     if [[ ! -f ${BUILD_DIR}/x86_64 ]]; then mkdir -p $BUILD_DIR/x86_64; fi
     cargo ndk --target x86_64-linux-android build -p onionmasq-mobile $RELEASEFLAG $FEATURES_FLAG --lib
