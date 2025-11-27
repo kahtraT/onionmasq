@@ -1,4 +1,5 @@
 use safelog::sensitive;
+use smoltcp::time::Duration;
 #[cfg(feature = "udp-tunnel")]
 use smoltcp::wire::UdpPacket;
 use smoltcp::wire::{
@@ -29,6 +30,8 @@ pub enum ParseResult {
 }
 
 pub struct Parser {}
+
+const SOCKET_TIMEOUT: Option<Duration> = Some(Duration::from_secs(120));
 
 impl Parser {
     fn maybe_make_tcp_socket(packet: &TcpPacket<&[u8]>) -> Option<TcpSocket<'static>> {
@@ -77,6 +80,9 @@ impl Parser {
 
                     assert!(!socket.is_open());
                     assert!(!socket.is_active());
+
+                    socket.set_timeout(SOCKET_TIMEOUT);
+                    trace!("Setted socket timeout to {SOCKET_TIMEOUT:?}");
 
                     if let Err(e) = socket.listen((dst_addr, dst_port)) {
                         // This is either because it's unaddressable or already open. Either way,
