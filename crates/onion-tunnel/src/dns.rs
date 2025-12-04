@@ -153,7 +153,7 @@ impl IsolatedCookies {
         assert!(self.map_v4.cache_size() < 16777214);
 
         loop {
-            rand::thread_rng().fill_bytes(&mut ret.0[1..]);
+            rand::rng().fill_bytes(&mut ret.0[1..]);
             if self.map_v4.cache_get(&ret).is_none() {
                 break;
             }
@@ -191,7 +191,7 @@ impl IsolatedCookies {
 
         let mut ret = Ipv6Address([0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         loop {
-            rand::thread_rng().fill_bytes(&mut ret.0[2..]);
+            rand::rng().fill_bytes(&mut ret.0[2..]);
             if self.map_v6.cache_get(&ret).is_none() {
                 break;
             }

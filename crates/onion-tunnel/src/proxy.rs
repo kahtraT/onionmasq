@@ -313,7 +313,7 @@ where
 mod test {
     use crate::accounting::BandwidthCounter;
     use crate::proxy::InteractiveCopier;
-    use rand::prelude::*;
+    use rand::{prelude::*, rng};
     use std::cmp;
     use std::io::Error;
     use std::pin::Pin;
@@ -370,7 +370,7 @@ mod test {
         let mut data = vec![0u8; 4096];
         let mut out = vec![];
 
-        thread_rng().fill_bytes(&mut data);
+        rng().fill_bytes(&mut data);
 
         InteractiveCopier::new(&data as &[u8], &mut out, false, None)
             .await
@@ -384,7 +384,7 @@ mod test {
         let mut data = vec![0u8; 4096];
         let mut out = vec![];
 
-        thread_rng().fill_bytes(&mut data);
+        rng().fill_bytes(&mut data);
 
         let counter = Arc::new(BandwidthCounter::new());
 
@@ -408,7 +408,7 @@ mod test {
             inner: &mut out,
         };
 
-        thread_rng().fill_bytes(&mut data);
+        rng().fill_bytes(&mut data);
 
         InteractiveCopier::new(&data as &[u8], &mut writer, false, None)
             .await
