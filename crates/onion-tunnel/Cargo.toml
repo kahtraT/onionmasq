@@ -36,6 +36,6 @@ rand = "0.8"
 turn-tcp-client = { path = "../turn-tcp-client", optional = true }
 # Avoid having to link liblzma.
 lzma-sys = { version = "0.1", features = ["static"] }
-cached = "0.55.1"
+cached = "0.56.0"
 static_assertions = "1.1.0"
 safelog = "0.7.0"
