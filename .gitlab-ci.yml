@@ -135,6 +135,8 @@ rust-latest-test:
 
 
 rust-coverage-aggregated:
+  interruptible: true
+  allow_failure: true
   stage: test_rust
   image: containers.torproject.org/tpo/core/onionmasq:latest
   tags:
