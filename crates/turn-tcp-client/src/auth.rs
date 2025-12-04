@@ -53,9 +53,9 @@ impl TurnAuth {
                 // the underlying library, which only actually occurs if the
                 // system clock is set earlier than the UNIX epoch.
 
-                let mut rng = rand::thread_rng();
+                let mut rng = rand::rng();
                 let duration_range = (60 * 30)..(60 * 90);
-                let duration = Duration::from_secs(rng.gen_range(duration_range));
+                let duration = Duration::from_secs(rng.random_range(duration_range));
                 Ok(turn::auth::generate_long_term_credentials(
                     secret, duration,
                 )?)
