@@ -120,8 +120,8 @@ impl IsolatedCookies {
     #[cfg(feature = "udp-tunnel")]
     fn ip_in_randomized_range(addr: &IpAddress) -> bool {
         match addr {
-            IpAddress::Ipv4(v4) => v4.0[0] == 10,
-            IpAddress::Ipv6(v6) => v6.0[..2] == [0xfe, 0xc0],
+            IpAddress::Ipv4(v4) => v4.octets()[0] == 10,
+            IpAddress::Ipv6(v6) => v6.octets()[..2] == [0xfe, 0xc0],
         }
     }
 
@@ -146,18 +146,20 @@ impl IsolatedCookies {
         }
 
         // Make a random IPv4 address in the range 10.0.0.0/8.
-        let mut ret = Ipv4Address([10, 0, 0, 0]);
+        let mut ret = [10, 0, 0, 0];
 
         // 16777214 = 2^24 - 2, the total amount of IPv4 addresses in 10.0.0.0/8.
         // It is unlikely that this is reached before TTL expires.
         assert!(self.map_v4.cache_size() < 16777214);
 
         loop {
-            rand::rng().fill_bytes(&mut ret.0[1..]);
+            rand::rng().fill_bytes(&mut ret[1..]);
+            let ret = Ipv4Address::from_octets(ret);
             if self.map_v4.cache_get(&ret).is_none() {
                 break;
             }
         }
+        let ret = Ipv4Address::from_octets(ret);
 
         self.map_v4.cache_set(ret, hostname);
         Some(ret)
@@ -189,13 +191,15 @@ impl IsolatedCookies {
         // as other operating system limits are more likely to be hit,
         // before self.map_v6.len() exceeds 2^118.
 
-        let mut ret = Ipv6Address([0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let mut ret = [0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         loop {
-            rand::rng().fill_bytes(&mut ret.0[2..]);
+            rand::rng().fill_bytes(&mut ret[2..]);
+            let ret = Ipv6Addr::from_octets(ret);
             if self.map_v6.cache_get(&ret).is_none() {
                 break;
             }
         }
+        let ret = Ipv6Addr::from_octets(ret);
 
         self.map_v6.cache_set(ret, hostname);
         Some(ret)
@@ -556,7 +560,7 @@ where
                     RR::A(dns_message_parser::rr::A {
                         domain_name: question.domain_name.clone(),
                         ttl: TIME_TO_LIVE_IN_DNS as u32,
-                        ipv4_addr: Ipv4Addr::from(cookie),
+                        ipv4_addr: cookie,
                     })
                 }
                 &QType::AAAA => {
@@ -578,7 +582,7 @@ where
                     RR::AAAA(dns_message_parser::rr::AAAA {
                         domain_name: question.domain_name.clone(),
                         ttl: TIME_TO_LIVE_IN_DNS as u32,
-                        ipv6_addr: Ipv6Addr::from(cookie),
+                        ipv6_addr: cookie,
                     })
                 }
                 &QType::HTTPS | &QType::SVCB => {
@@ -716,7 +720,10 @@ mod test {
         assert_eq!(cookies.get(Some(0), &v4), Some(hostname_4));
         assert_eq!(cookies.get(Some(0), &v6), Some(hostname_6));
         assert_eq!(
-            cookies.get(Some(0), &IpAddress::Ipv4(Ipv4Address([1, 2, 3, 4]))),
+            cookies.get(
+                Some(0),
+                &IpAddress::Ipv4(Ipv4Address::from_octets([1, 2, 3, 4]))
+            ),
             None
         );
     }

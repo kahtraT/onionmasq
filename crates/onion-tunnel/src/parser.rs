@@ -137,7 +137,7 @@ impl Parser {
                             || v4.is_unspecified())
                     }
                     IpAddress::Ipv6(v6) => {
-                        !(v6.is_link_local() || v6.is_multicast() || v6.is_unspecified())
+                        !(v6.is_unicast_link_local() || v6.is_multicast() || v6.is_unspecified())
                     }
                 };
 
@@ -312,8 +312,8 @@ mod test {
     const TCP_INITIAL_SEQ: i32 = 32434;
     const TCP_INITIAL_ACK: i32 = 64641;
 
-    const IP4_SRC_ADDR: Ipv4Address = Ipv4Address([192, 168, 0, 1]);
-    const IP4_DST_ADDR: Ipv4Address = Ipv4Address([192, 168, 0, 2]);
+    const IP4_SRC_ADDR: Ipv4Address = Ipv4Address::from_octets([192, 168, 0, 1]);
+    const IP4_DST_ADDR: Ipv4Address = Ipv4Address::from_octets([192, 168, 0, 2]);
 
     //const IP6_SRC_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
     //const IP6_DST_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
