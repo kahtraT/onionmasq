@@ -67,14 +67,14 @@ struct IsolatedCookies {
     resolver_recv: mpsc::Receiver<(String, ResolverResult)>,
 }
 
-/// The time to live value returned in DNS responses.
+/// The time to live value returned in DNS responses (in seconds).
 const TIME_TO_LIVE_IN_DNS: u64 = 60;
 
-/// The time to live of a value in the actual cache.
+/// The seconds to live of a value in the actual cache.
 ///
 /// This should be larger than [`TIME_TO_LIVE_IN_DNS`] because otherwise we
 /// could get a weird race condition.
-const TIME_TO_LIVE_IN_CACHE: u64 = 70;
+const SECONDS_TO_LIVE_IN_CACHE: u64 = 70;
 
 /// The amount in seconds on how long a rate limit window is open.
 const RATE_LIMIT_WINDOW: u64 = 180;
@@ -85,8 +85,8 @@ const RATE_LIMIT_WINDOW: u64 = 180;
 const RATE_LIMIT_MAX_REQS: u64 = 65535;
 
 // Static assertion for TTL_DNS < TTL_CACHE < REGULAR_CLEANUP.
-static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS < TIME_TO_LIVE_IN_CACHE);
-static_assertions::const_assert!(TIME_TO_LIVE_IN_CACHE < RATE_LIMIT_WINDOW);
+static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS < SECONDS_TO_LIVE_IN_CACHE);
+static_assertions::const_assert!(SECONDS_TO_LIVE_IN_CACHE < RATE_LIMIT_WINDOW);
 static_assertions::const_assert!(TIME_TO_LIVE_IN_DNS <= 4294967295);
 
 impl IsolatedCookies {
@@ -98,8 +98,8 @@ impl IsolatedCookies {
         Self {
             #[cfg(feature = "udp-tunnel")]
             isolation_token: IsolationToken::new(),
-            map_v4: TimedCache::with_lifespan(TIME_TO_LIVE_IN_CACHE),
-            map_v6: TimedCache::with_lifespan(TIME_TO_LIVE_IN_CACHE),
+            map_v4: TimedCache::with_lifespan(Duration::from_secs(SECONDS_TO_LIVE_IN_CACHE)),
+            map_v6: TimedCache::with_lifespan(Duration::from_secs(SECONDS_TO_LIVE_IN_CACHE)),
             #[cfg(feature = "udp-tunnel")]
             resolver_map: Default::default(),
             #[cfg(feature = "udp-tunnel")]
