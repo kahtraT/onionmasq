@@ -1,30 +1,26 @@
-# Build a build-environment image which is used by CI, and optionally by developers.
-# The output of this build ends up at "registry.0xacab.org/leap/tor/onionmasq".
+# Build a build-environment image in CI
+# The output of this build ends up at containers.torproject.org/tpo/core/onionmasq
 # This does not build the onionmasq project itself.
 
-FROM containers.torproject.org/tpo/tpa/base-images/golang:bookworm@sha256:977a5bf0e0f77ad8d39144c56089e4360a71dfcecaf14d812c45f97f6554b9c3
+FROM containers.torproject.org/tpo/tpa/base-images/golang:trixie
 
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
     ANDROID_HOME="${PWD}/android-home" \
-    ANDROID_COMPILE_SDK="34" \
-    ANDROID_BUILD_TOOLS="34.0.0" \
-    ANDROID_SDK_TOOLS="10406996" \
-    ANDROID_NDK_VERSION="25.2.9519653" \
-    ANDROID_NDK_SHA256="769ee342ea75f80619d985c2da990c48b3d8eaf45f48783a2d48870d04b46108" \
-    ANDROID_CLT_SHA256="8919e8752979db73d8321e9babe2caedcc393750817c1a5f56c128ec442fb540" \
-    ANDROID_NDK_RELNAME="r25c" \
-    GOLANG_VERSION="1.21.1" \
-    GOLANG_SHA256="b3075ae1ce5dab85f89bc7905d1632de23ca196bd8336afd93fa97434cfa55ae"
+    ANDROID_COMPILE_SDK="36" \
+    ANDROID_BUILD_TOOLS="35.0.0" \
+    ANDROID_CLT="13114758" \
+    ANDROID_CLT_SHA256="7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee" \
+    ANDROID_NDK_VERSION="27.3.13750724" \
+    ANDROID_NDK_SHA256="601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9" \
+    ANDROID_NDK_RELNAME="r27d"
 
 # Computed NDK paths based on ANDROID_NDK_VERSION
 ENV ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" \
     LLVM_PREBUILD="${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ENV ANDROID_NDK="${ANDROID_NDK_HOME}"
-# ensure GL compatibility
-ENV ANDROID_EMULATOR_USE_SYSTEM_LIBS=1
 
 # Search paths
-ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/cmdline-tools/bin/:${PATH}"
+ENV PATH="/root/.cargo/bin:/usr/local/go/bin:${JAVA_HOME}/bin:${ANDROID_NDK}:${ANDROID_HOME}/cmdline-tools/bin/:${PATH}"
 
 # Workaround for a dpkg configuration failure (openjdk-17-jre-headless without manpage directory)
 RUN mkdir -p /usr/share/man/man1
@@ -32,21 +28,16 @@ RUN mkdir -p /usr/share/man/man1
 # Install remaining package dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     apt-utils bash unzip curl git pkg-config coturn uuid dnsmasq iproute2 dnsutils tor \
-    build-essential openjdk-17-jdk cmake \
-    lib32stdc++6 lib32z1 libssl-dev libclang-dev gcc-multilib \
-    mesa-utils \
-    openjdk-17-jre-headless \
-    python3 python3-pip && \
+    build-essential openjdk-21-jdk cmake lib32stdc++6 lib32z1 libssl-dev libclang-dev \
+    gcc-multilib openjdk-21-jre-headless python3 python3-pip rustup && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Get Rust
-RUN curl https://sh.rustup.rs -sSf | bash -s -- -y
-
-RUN rustup install "stable" \
-    && rustup default stable \
-    && rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
-    && rustup component add llvm-tools \
-    && rustup show
+RUN /usr/bin/rustup set profile minimal \
+ && /usr/bin/rustup toolchain install 1.87 \
+ && /usr/bin/rustup default 1.87 \
+ && /usr/bin/rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
+ && /usr/bin/rustup component add --toolchain 1.87 rustfmt clippy llvm-tools \
+ && /usr/bin/rustup show
 
 # Get Android ndk
 RUN install -d $ANDROID_HOME \
@@ -58,34 +49,30 @@ RUN install -d $ANDROID_HOME \
     && mv ndk/android-ndk-${ANDROID_NDK_RELNAME}/ ndk/${ANDROID_NDK_VERSION}/ \
     && cd ..
 
-# Get Android sdk
-RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_TOOLS}_latest.zip \
+# Get Android command line tools
+RUN curl -s --output ${ANDROID_HOME}/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CLT}_latest.zip \
     && cd $ANDROID_HOME \
     && echo "${ANDROID_CLT_SHA256} cmdline-tools.zip" | sha256sum --strict -c - \
-    && unzip -qq -d cmdline-tools cmdline-tools.zip \
+    && unzip -qq cmdline-tools.zip -d ${ANDROID_HOME}/ \
     && rm -f cmdline-tools.zip \
     && cd ..
 
+RUN rm -rf ${ANDROID_HOME}/.android
+
 # Accepting licences before using sdkmanager
-RUN yes | sdkmanager --licenses \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "emulator" \
-    && sdkmanager --sdk_root=${ANDROID_HOME} "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
+RUN yes | ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} --licenses \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-${ANDROID_COMPILE_SDK}" \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
+    && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
 
-# Create Emulator
-RUN echo no | avdmanager create avd --force --name "testApi${ANDROID_COMPILE_SDK}" --abi google_apis/x86_64 --package "system-images;android-${ANDROID_COMPILE_SDK};google_apis;x86_64"
-
-# Install cargo-ndk
-RUN cargo install cargo-ndk --version 2.12.6
+RUN cargo install cargo-ndk --version 3.4.0
 
 # Install bindgen-cli
-RUN cargo install bindgen-cli --version 0.71.1
+RUN /usr/bin/cargo install bindgen-cli --version 0.71.1
 
 # Install grcov
-RUN cargo install grcov --version 0.10.0
+RUN /usr/bin/cargo install grcov --version 0.10.0
 
 # Install python dependencies
-RUN python3 -m pip install --break-system-packages beautifulsoup4
-RUN python3 -m pip install --break-system-packages git+https://gitlab.torproject.org/tpo/core/chutney.git
+RUN /usr/bin/python3 -m pip install --break-system-packages beautifulsoup4
+RUN /usr/bin/python3 -m pip install --break-system-packages git+https://gitlab.torproject.org/tpo/core/chutney.git
