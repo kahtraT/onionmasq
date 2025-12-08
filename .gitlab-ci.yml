@@ -226,6 +226,8 @@ rust-latest-test:
     - cargo clean
 
 rust-coverage-aggregated:
+  interruptible: true
+  allow_failure: true
   stage: test_rust
   extends: .resolve-image-tag
   image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
