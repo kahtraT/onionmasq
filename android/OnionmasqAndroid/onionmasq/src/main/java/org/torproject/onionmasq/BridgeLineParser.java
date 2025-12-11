@@ -38,7 +38,7 @@ public class BridgeLineParser {
             }
         }
     }
-    static class IPtConfig {
+    public static class IPtConfig {
         private final String bridgeType;
 
         private final ArrayList<BridgeConfig> bridgeConfigs = new ArrayList<>();
@@ -173,7 +173,7 @@ public class BridgeLineParser {
         if (obfs4Matcher.matches()) {
             IPtConfig iptConfig = typeConfigsMap.getOrDefault(OBFS4, new IPtConfig(OBFS4));
             iptConfig.parseBridgeConfigOptions(obfs4Matcher, obfs4Options);
-            typeConfigsMap.put(iptConfig.bridgeType, iptConfig);
+            typeConfigsMap.put(iptConfig.getBridgeType(), iptConfig);
             return;
         }
 
@@ -181,7 +181,7 @@ public class BridgeLineParser {
         if (snowflakeMatcher.matches()) {
             IPtConfig iptConfig = typeConfigsMap.getOrDefault(SNOWFLAKE, new IPtConfig(SNOWFLAKE));
             iptConfig.parseBridgeConfigOptions(snowflakeMatcher, snowflakeOptions);
-            typeConfigsMap.put(SNOWFLAKE, iptConfig);
+            typeConfigsMap.put(iptConfig.getBridgeType(), iptConfig);
             return;
         }
 
@@ -189,7 +189,7 @@ public class BridgeLineParser {
         if (webtunnelMatcher.matches()) {
             IPtConfig iptConfig = typeConfigsMap.getOrDefault(WEBTUNNEL, new IPtConfig(WEBTUNNEL));
             iptConfig.parseBridgeConfigOptions(webtunnelMatcher, webtunnelOptions);
-            typeConfigsMap.put(WEBTUNNEL, iptConfig);
+            typeConfigsMap.put(iptConfig.getBridgeType(), iptConfig);
             return;
         }
         throw new IllegalArgumentException("Bridge line could not be parsed.");
@@ -228,7 +228,7 @@ public class BridgeLineParser {
 
         // 3. select only one bridge configuration in case of snowflake, since IPtProxy can - in contrast to obfs4 -
         // only handle one snowflake configuration
-        if (config != null && SNOWFLAKE.equals(config.bridgeType)) {
+        if (config != null && SNOWFLAKE.equals(config.getBridgeType())) {
             config.selectSingleBridgeConfig();
         }
         return config;
