@@ -13,7 +13,7 @@ turn = "0.11"
 safelog = "0.7.0"
 
 [dev-dependencies]
-arti-client = { version = "0.37.0" }
+arti-client = { version = "0.37.0", features = ["static-native-tls"] }
 clap = { version = "4.5", features = [ "derive" ] }
 dns-message-parser = "0.9"
 env_logger = "0.11.7"

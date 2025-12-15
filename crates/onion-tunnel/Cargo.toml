@@ -20,7 +20,7 @@ simple-proc-net = { path = "../simple-proc-net" }
 smoltcp = { git = "https://gitlab.torproject.org/tpo/core/smoltcp", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
 tokio = { version = "1.37.0", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
-arti-client = { version = "0.37.0", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr"] }
+arti-client = { version = "0.37.0", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr", "static-native-tls"] }
 tor-config = { version = "0.37.0" }
 tor-rtcompat = { version = "0.37.0" }
 tor-linkspec = { version = "0.37.0" }
