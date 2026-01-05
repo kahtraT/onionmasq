@@ -9,31 +9,20 @@ use crate::CountryCode;
 pub use arti_client::IsolationToken;
 pub use arti_client::TorAddr;
 use futures::Stream;
-#[cfg(target_os = "linux")]
-use simple_proc_net::ProcNetEntry;
 use smoltcp::wire::IpEndpoint;
 use std::collections::HashMap;
-#[cfg(target_os = "linux")]
-use std::ffi::c_void;
 use std::io;
 use std::net::SocketAddr;
-#[cfg(target_os = "linux")]
-use std::os::fd::AsRawFd;
 use std::os::fd::RawFd;
 use std::sync::Arc;
-#[cfg(target_os = "linux")]
-use tokio::net::TcpSocket;
 use tor_geoip::GeoipDb;
 use tor_linkspec::{HasAddrs, HasRelayIds};
 use tor_llcrypto::pk::ed25519::Ed25519Identity;
 use tor_llcrypto::pk::rsa::RsaIdentity;
 use tor_proto::client::circuit::ClientCirc;
+
 #[cfg(target_os = "linux")]
-use tracing::info;
-#[cfg(target_os = "linux")]
-use tracing::trace;
-#[cfg(target_os = "linux")]
-use tracing::warn;
+pub mod linux;
 
 /// Information about a failed connection.
 ///
@@ -354,138 +343,6 @@ pub trait TunnelScaffolding: Send + Sync + 'static {
 }
 
 impl TunnelScaffolding for () {}
-
-#[cfg(target_os = "linux")]
-pub struct LinuxScaffolding {
-    pub cc: Option<CountryCode>,
-    pub can_mark: bool,
-    #[cfg(feature = "udp-tunnel")]
-    pub udp_config: UdpTunnelChoice,
-}
-
-#[cfg(target_os = "linux")]
-impl LinuxScaffolding {
-    /// Check whether we can call setsockopt().
-    pub fn can_mark() -> bool {
-        // TODO: Somehow propegate the errors instead of ignoring them
-        let dummy_socket = match TcpSocket::new_v4() {
-            Ok(s) => s,
-            Err(_) => return false,
-        };
-        Self::mark_fd(dummy_socket.as_raw_fd()).is_ok()
-    }
-
-    /// The fwmark to set on arti connections (so policy routing can avoid them being routed
-    /// recursively back into the tunnel).
-    ///
-    /// This is just a randomly generated set of 2 bytes that hopefully won't conflict with
-    /// anything else.
-    pub const FWMARK: libc::c_int = 0xc185;
-
-    /// Mark the provided socket file descriptor with the `FWMARK`.
-    fn mark_fd(fd: RawFd) -> io::Result<()> {
-        let ret = unsafe {
-            libc::setsockopt(
-                fd,
-                libc::SOL_SOCKET,
-                libc::SO_MARK,
-                &Self::FWMARK as *const libc::c_int as *const c_void,
-                size_of::<libc::c_int>() as _,
-            )
-        };
-        if ret != 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl TunnelScaffolding for LinuxScaffolding {
-    fn protect(&self, fd: RawFd, _: &SocketAddr) -> io::Result<()> {
-        if self.can_mark {
-            Self::mark_fd(fd)?;
-        }
-        Ok(())
-    }
-
-    fn should_protect(&self, _: u64) -> bool {
-        // On normal Linux we will never leak.
-        false
-    }
-
-    fn locate(&self, _: IpEndpoint, _: IpEndpoint, _: u64) -> Option<CountryCode> {
-        self.cc
-    }
-
-    fn on_bootstrapped(&self) {
-        info!("Connection to Tor complete!");
-    }
-
-    fn isolate(&self, src: IpEndpoint, dst: IpEndpoint, ip_proto: u8) -> io::Result<u64> {
-        use safelog::sensitive;
-
-        let iter = match ip_proto {
-            6 => ProcNetEntry::tcp4()?.chain(ProcNetEntry::tcp6()?),
-            17 => ProcNetEntry::udp4()?.chain(ProcNetEntry::udp6()?),
-            x => panic!("unknown ip_proto {x}"),
-        };
-        for entry in iter {
-            match entry? {
-                Ok(v) => {
-                    if IpEndpoint::from(v.local_addr) == src
-                        && IpEndpoint::from(v.remote_addr) == dst
-                    {
-                        use safelog::sensitive;
-
-                        trace!(
-                            "isolated {} -> {} proto {ip_proto} as {}",
-                            sensitive(src),
-                            sensitive(dst),
-                            sensitive(v.uid)
-                        );
-                        return Ok(v.uid as u64);
-                    }
-                }
-                Err(e) => {
-                    warn!("Failed to parse /proc line: {}", e.offending_line);
-                    warn!("Error encountered: {}", e.error);
-                }
-            }
-        }
-        warn!(
-            "no isolation found for {} -> {} proto {ip_proto}",
-            sensitive(src),
-            sensitive(dst)
-        );
-        Ok(0)
-    }
-
-    #[cfg(feature = "udp-tunnel")]
-    fn udp_tunnel(&self, context: &UdpTunnelContext) -> UdpTunnelChoice {
-        use safelog::sensitive;
-
-        info!("requesting new UDP tunnel for {:?}", sensitive(context));
-        self.udp_config.clone()
-    }
-
-    #[cfg(feature = "udp-tunnel")]
-    fn udp_prebuild(&self, isolation_key: u64) -> HashMap<UdpTunnelChoice, usize> {
-        use safelog::sensitive;
-
-        const NUM_EXTRA_TUNNELS: usize = 2;
-        trace!(
-            "maintaining pre-built UDP tunnels, request {:?} for isolation {:?}",
-            NUM_EXTRA_TUNNELS,
-            sensitive(isolation_key)
-        );
-        let choice = self.udp_config.clone();
-        let mut result: HashMap<UdpTunnelChoice, usize> = Default::default();
-        result.insert(choice, NUM_EXTRA_TUNNELS);
-        result
-    }
-}
 
 #[cfg(test)]
 mod test {
