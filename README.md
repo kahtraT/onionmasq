@@ -71,15 +71,16 @@ Create this `onion0` interface using:
     $ sudo ip tuntap add name onion0 mode tun user $(whoami)
     $ sudo ip link set onion0 up
     $ sudo ip addr add 169.254.42.1/24 dev onion0
-    $ sudo ip -6 route add ::/0 dev onion0
 
 To route traffic to a specific IP:
 
-    $ ip route add <IP>/32 via 169.254.42.2 dev onion0
+    $ ip route add <IPv4>/32 dev onion0
+    $ ip route add <IPv6>/128 dev onion0
 
 To remove it:
 
-    $ ip route del <IP>/32 via 169.254.42.2 dev onion0
+    $ ip route del <IPv4>/32 dev onion0
+    $ ip route del <IPv6>/128 dev onion0
 
 ### Additional notes for macOS Apple Silicon users
 
