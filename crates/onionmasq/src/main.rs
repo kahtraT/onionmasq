@@ -176,6 +176,10 @@ async fn main() -> anyhow::Result<()> {
             }
         };
 
+        if let Err(_) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
+            warn!("pre-installed crypto provider?");
+        }
+
         let scaffolding = LinuxScaffolding {
             can_mark,
             cc: country_code,
