@@ -24,8 +24,6 @@ arti-client = { version = "0.37.0", default-features = false, features = ["tokio
 tor-config = { version = "0.37.0" }
 tor-rtcompat = { version = "0.37.0" }
 tor-linkspec = { version = "0.37.0" }
-tor-netdir = { version = "0.37.0" }
-tor-dirmgr = { version = "0.37.0" }
 tor-proto = { version = "0.37.0", features = ["experimental-api", "stream-ctrl"] }
 tor-llcrypto = { version = "0.37.0" }
 tor-geoip = { version = "0.37.0" }
