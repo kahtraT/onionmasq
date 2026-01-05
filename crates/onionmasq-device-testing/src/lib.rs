@@ -236,7 +236,7 @@ pub struct AsyncDeviceRxToken<'a, const N: usize> {
 impl<const N: usize> phy::RxToken for AsyncDeviceRxToken<'_, N> {
     fn consume<R, F>(mut self, f: F) -> R
     where
-        F: FnOnce(&mut [u8]) -> R,
+        F: FnOnce(&[u8]) -> R,
     {
         let ret = f(&mut self.grant);
         self.grant.release();
