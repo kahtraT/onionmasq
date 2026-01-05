@@ -10,7 +10,7 @@ use onion_tunnel::config::TurnAuth;
 #[cfg(target_os = "linux")]
 use onion_tunnel::config::TurnConfig;
 #[cfg(target_os = "linux")]
-use onion_tunnel::scaffolding::LinuxScaffolding;
+use onion_tunnel::scaffolding::linux::LinuxScaffolding;
 #[cfg(target_os = "linux")]
 use onion_tunnel::scaffolding::UdpTunnelChoice;
 #[cfg(target_os = "linux")]
