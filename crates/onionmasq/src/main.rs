@@ -176,7 +176,10 @@ async fn main() -> anyhow::Result<()> {
             }
         };
 
-        if let Err(_) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
+        if rustls::crypto::aws_lc_rs::default_provider()
+            .install_default()
+            .is_err()
+        {
             warn!("pre-installed crypto provider?");
         }
 
