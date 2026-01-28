@@ -154,12 +154,19 @@ impl IsolatedCookies {
 
         loop {
             rand::rng().fill_bytes(&mut ret[1..]);
+            /* TODO MSRV 1.91: when ip_from is stable, switch to
             let ret = Ipv4Address::from_octets(ret);
+            */
+            let ret = Ipv4Address::from(ret);
+
             if self.map_v4.cache_get(&ret).is_none() {
                 break;
             }
         }
+        /* TODO MSRV 1.91: when ip_from is stable, switch to
         let ret = Ipv4Address::from_octets(ret);
+         */
+        let ret = Ipv4Address::from(ret);
 
         self.map_v4.cache_set(ret, hostname);
         Some(ret)
@@ -194,12 +201,18 @@ impl IsolatedCookies {
         let mut ret = [0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         loop {
             rand::rng().fill_bytes(&mut ret[2..]);
+            /* TODO MSRV 1.91: when ip_from is stable, switch to
             let ret = Ipv6Addr::from_octets(ret);
+             */
+            let ret = Ipv6Addr::from(ret);
             if self.map_v6.cache_get(&ret).is_none() {
                 break;
             }
         }
+        /* TODO MSRV 1.91: when ip_from is stable, switch to
         let ret = Ipv6Addr::from_octets(ret);
+         */
+        let ret = Ipv6Addr::from(ret);
 
         self.map_v6.cache_set(ret, hostname);
         Some(ret)
@@ -722,7 +735,10 @@ mod test {
         assert_eq!(
             cookies.get(
                 Some(0),
+                /* TODO MSRV 1.91: when ip_from is stable, switch to
                 &IpAddress::Ipv4(Ipv4Address::from_octets([1, 2, 3, 4]))
+                */
+                &IpAddress::Ipv4(Ipv4Address::from([1, 2, 3, 4]))
             ),
             None
         );

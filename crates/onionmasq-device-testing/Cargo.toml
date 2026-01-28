@@ -2,6 +2,7 @@
 name = "onionmasq-device-testing"
 version = "0.0.0"
 edition = "2021"
+rust-version = "1.87"
 
 [dependencies]
 smoltcp = { git = "https://github.com/smoltcp-rs/smoltcp.git", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"], rev = "08c7be0f067debcfef564f98066659c24752c439" }
