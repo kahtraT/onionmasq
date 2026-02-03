@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
-smoltcp = { git = "https://github.com/smoltcp-rs/smoltcp", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"] }
+smoltcp = { git = "https://github.com/smoltcp-rs/smoltcp.git", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async"], rev = "39cd44e585aae109f37a2bc9f31376414968456d" }
 tokio = { version = "1.37.0", features = ["full"] }
 tracing = "0.1.40"
 bbqueue = "0.5"
