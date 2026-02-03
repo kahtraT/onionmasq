@@ -27,7 +27,7 @@ def client():
     print("creating IPv6 UDP client socket ... ", end="", flush=True)
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM, 0)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, str(INTERFACE + "\0").encode("utf-8"))
-    s.bind(("fe80::", 0))
+    s.bind(("fe80:1337:1337:1337::1", 0))
     s.connect(SERVER)
     print("ok")
 

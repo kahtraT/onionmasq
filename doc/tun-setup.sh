@@ -17,12 +17,12 @@ $SUDO ip tuntap add name $DEV mode tun user $USER
 $SUDO ip link set $DEV up
 
 $SUDO ip addr add 169.254.42.127/24 dev $DEV
-$SUDO ip addr add fe80::127/96 dev $DEV
+$SUDO ip addr add fe80:1337:1337:1337::127/64 dev $DEV
 
 # Add new default routes that only work when the MARK is unset.
 # Everything except Arti's own outgoing traffic will be sent to the tun device.
 $SUDO ip route add default via 169.254.42.128 dev $DEV table $TABLE
-$SUDO ip route add default via fe80::128 dev $DEV table $TABLE
+$SUDO ip route add default via fe80:1337:1337:1337::128 dev $DEV table $TABLE
 $SUDO ip rule add not fwmark $MARK table $TABLE
 
 # Use a globally routable resolver inside and outside the VPN

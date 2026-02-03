@@ -227,7 +227,9 @@ where
         #[allow(clippy::expect_used)]
         iface
             .routes_mut()
-            .add_default_ipv6_route(Ipv6Address::from_segments([0xfe80, 0, 0, 0, 0, 0, 0, 0x1]))
+            .add_default_ipv6_route(Ipv6Address::from_segments([
+                0xfe80, 0x1337, 0x1337, 0x1337, 0, 0, 0, 0x1,
+            ]))
             .expect("smoltcp routing table full?");
 
         iface.update_ip_addrs(|ip_addrs| {
@@ -240,7 +242,10 @@ where
         iface.update_ip_addrs(|ip_addrs| {
             #[allow(clippy::expect_used)]
             ip_addrs
-                .push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 0x1), 0))
+                .push(IpCidr::new(
+                    IpAddress::v6(0xfe80, 0x1337, 0x1337, 0x1337, 0, 0, 0, 0x1),
+                    0,
+                ))
                 .expect("smoltcp IP address vector not big enough?")
         });
 

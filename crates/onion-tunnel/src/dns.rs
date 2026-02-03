@@ -434,8 +434,8 @@ where
     const V4_ADDRESS: Ipv4Addr = Ipv4Addr::new(169, 254, 42, 53);
     /// The IPv6 address the DNS server listens on.
     ///
-    /// Uses the fe80::/10 link-local block.
-    const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x53);
+    /// Uses the fe80:1337:1337:1337::/64 link-local block.
+    const V6_ADDRESS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0x1337, 0x1337, 0x1337, 0, 0, 0, 0x53);
 
     pub fn new<D>(tunnel: &OnionTunnel<S, D>) -> TunnelResult<Self> {
         Ok(Self {

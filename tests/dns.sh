@@ -3,7 +3,7 @@
 set -euo pipefail
 
 dns4="169.254.42.53"
-dns6="fe80::53%onion0"
+dns6="fe80:1337:1337:1337::53"
 
 echo -n "basic DNS check ... "
 first=$(dig +short @$dns4 A example.home.arpa)

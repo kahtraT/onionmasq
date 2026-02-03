@@ -72,7 +72,7 @@ echo "ok (PID: ${ONIONMASQ})"
 echo -n "configuring the onionmasq interface ... "
 ip link set onion0 up
 ip addr add 169.254.42.1/24 dev onion0
-ip addr add fe80::/64 dev onion0
+ip addr add fe80:1337:1337:1337::1/64 dev onion0
 ip route add 10.0.0.0/8 dev onion0
 ip -6 route add ::/0 dev onion0
 sysctl net.ipv4.conf.onion0.accept_local=1 &> "${LOG_DIR}/sysctl"
@@ -80,7 +80,7 @@ echo "ok"
 
 ONIONMASQ_RESOLV_CONF="$(mktemp)"
 echo "nameserver 169.254.42.53" > "${ONIONMASQ_RESOLV_CONF}"
-echo "nameserver fe80::53" >> "${ONIONMASQ_RESOLV_CONF}"
+echo "nameserver fe80:1337:1337:1337::53" >> "${ONIONMASQ_RESOLV_CONF}"
 
 unshare --mount bash <<:
 mount --bind "${ONIONMASQ_RESOLV_CONF}" /etc/resolv.conf
