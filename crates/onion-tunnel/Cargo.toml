@@ -20,13 +20,13 @@ simple-proc-net = { path = "../simple-proc-net" }
 smoltcp = { git = "https://github.com/smoltcp-rs/smoltcp", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async", "socket-tcp-pause-synack"] }
 tokio = { version = "1.37.0", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
-arti-client = { version = "0.38.0", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr"] }
-tor-config = { version = "0.38.0" }
-tor-rtcompat = { version = "0.38.0" }
-tor-linkspec = { version = "0.38.0" }
-tor-proto = { version = "0.38.0", features = ["experimental-api", "stream-ctrl"] }
-tor-llcrypto = { version = "0.38.0" }
-tor-geoip = { version = "0.38.0" }
+arti-client = { version = "0.39.0", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr"] }
+tor-config = { version = "0.39.0" }
+tor-rtcompat = { version = "0.39.0" }
+tor-linkspec = { version = "0.39.0" }
+tor-proto = { version = "0.39.0", features = ["experimental-api", "stream-ctrl"] }
+tor-llcrypto = { version = "0.39.0" }
+tor-geoip = { version = "0.39.0" }
 fs-mistrust = { version = "0.13.0" }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 thiserror = "1.0"
