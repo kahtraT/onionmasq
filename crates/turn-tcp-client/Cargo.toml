@@ -8,7 +8,7 @@ futures = "0.3"
 log = "0.4"
 rand = "0.9.2"
 stun = "0.17"
-thiserror = "1.0"
+thiserror = "2.0"
 turn = "0.17"
 safelog = "0.7.0"
 
