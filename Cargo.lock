@@ -4010,7 +4010,7 @@ checksum = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
 [[package]]
 name = "smoltcp"
 version = "0.12.0"
-source = "git+https://github.com/smoltcp-rs/smoltcp#39cd44e585aae109f37a2bc9f31376414968456d"
+source = "git+https://github.com/smoltcp-rs/smoltcp.git?rev=39cd44e585aae109f37a2bc9f31376414968456d#39cd44e585aae109f37a2bc9f31376414968456d"
 dependencies = [
  "bitflags 1.3.2",
  "byteorder",
