@@ -1,5 +1,6 @@
 package org.torproject.onionmasq;
 
+import static android.os.Process.INVALID_UID;
 import static org.torproject.onionmasq.BridgeLineParser.AMP_CACHE;
 import static org.torproject.onionmasq.BridgeLineParser.FRONTS;
 import static org.torproject.onionmasq.BridgeLineParser.ICE;
@@ -100,12 +101,12 @@ public class OnionMasq {
                 InetSocketAddress sourceSocketAddress = new InetSocketAddress(InetAddress.getByAddress(rawSourceAddress), sourcePort);
                 InetSocketAddress destinationSocketAddress = new InetSocketAddress(InetAddress.getByAddress(rawDestinationAddress), destinationPort);
                 return getInstance().connectivityManager.getConnectionOwnerUid(protocol, sourceSocketAddress, destinationSocketAddress);
-            } catch (UnknownHostException | IllegalStateException e) {
+            } catch (UnknownHostException | IllegalStateException | SecurityException e) {
                 e.printStackTrace();
             }
         }
 
-        return -1; // Process.INVALID_UID
+        return INVALID_UID;
     }
 
     public static void bindVPNService(Class vpnServiceClass) {
