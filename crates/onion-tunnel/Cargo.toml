@@ -18,7 +18,7 @@ futures = "0.3"
 libc = "0.2"
 onionmasq-device-testing = { path = "../onionmasq-device-testing" }
 simple-proc-net = { path = "../simple-proc-net" }
-smoltcp = { git = "https://github.com/smoltcp-rs/smoltcp.git", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async", "socket-tcp-pause-synack"], rev = "08c7be0f067debcfef564f98066659c24752c439" }
+smoltcp = { git = "https://github.com/smoltcp-rs/smoltcp.git", default-features = false, features = ["log", "phy-tuntap_interface", "medium-ip", "socket-udp", "socket-tcp", "proto-ipv4", "proto-ipv6", "socket", "async", "socket-tcp-pause-synack"] }
 tokio = { version = "1.37.0", features = ["net", "rt", "time", "sync", "io-util", "macros"] }
 tracing = "0.1.40"
 arti-client = { version = "0.39.0", default-features = false, features = ["tokio", "rustls", "static", "geoip", "onion-service-client", "experimental-api", "bridge-client", "pt-client", "keymgr"] }
