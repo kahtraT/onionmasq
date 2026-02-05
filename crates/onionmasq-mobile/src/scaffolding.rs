@@ -270,6 +270,8 @@ pub fn get_connection_owner_uid(
 
     match u64::try_from(ret) {
         Ok(v) => Ok(v),
-        Err(_) => Err(io::Error::other("got negative response from JNI")),
+        Err(_) => Err(io::Error::other(
+            "got invalid owner UID Process.INVALID (-1)",
+        )),
     }
 }
