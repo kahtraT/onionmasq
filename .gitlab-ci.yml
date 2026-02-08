@@ -1,144 +1,70 @@
 stages:
-  - build_image
+  - container_image
   - build_rust
   - build_android
   - test_rust
   - deploy
 
+# Container image selection policy is centralized in: .gitlab/resolve-image.sh
+#
+# That script outputs a dotenv file (image.env) with appropriate variables set,
+# the jobs here consume those variables via `needs: - job: resolve-image` job.
 variables:
-  IMAGE_TAG: "$CI_COMMIT_REF_SLUG"
+  DEFAULT_IMAGE_TAG: "main"
+  CANONICAL_IMAGE_REPO: "$CI_REGISTRY/tpo/core/onionmasq"
+
+resolve-image:
+  stage: container_image
+  image: containers.torproject.org/tpo/tpa/base-images/git:stable
+  rules:
+    - when: always
+  script:
+    - bash .gitlab/resolve-image.sh
+  artifacts:
+    reports:
+      dotenv: image.env
 
 cache:
   paths:
     # - ./android/OnionmasqAndroid/gradle/wrapper
     - ./android/OnionmasqAndroid/gradle/caches
 
-# MR in target project (merged-result), only if Containerfile changed: build & push MR tag
-.build-image-tag:
-  rules:
-    # Tags: build & push :$CI_COMMIT_TAG
-    - if: '$CI_COMMIT_TAG'
-      when: on_success
-      variables: 
-        IMAGE_TAG: "$CI_COMMIT_TAG"
-        IMAGE_TAG_REASON: "tag"
-
-    # Direct pushes to main, only if Containerfile changed: build & push :main
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes: ["Containerfile"]
-      when: on_success
-      variables: 
-        IMAGE_TAG: "main"
-        IMAGE_TAG_REASON: "main-branch-with-change"
-
-    # MR in a fork (namespace != tpo), only if Containerfile changed: build & push :$CI_COMMIT_REF_SLUG
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_ROOT_NAMESPACE != "tpo"'
-      changes: ["Containerfile"]
-      when: on_success
-      variables: 
-        IMAGE_TAG: "$CI_COMMIT_REF_SLUG"
-        IMAGE_TAG_REASON: "mr-in-fork-with-change"
-
-    # MR in target project (merged-result), only if Containerfile changed: build & push MR tag
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_ROOT_NAMESPACE == "tpo"'
-      changes: ["Containerfile"]
-      when: on_success
-      variables: 
-        IMAGE_TAG: "mr-$CI_COMMIT_REF_SLUG"
-        IMAGE_TAG_REASON: "mr-merged-result-target-with-change"
-
-    # Other branches in main project, only if Containerfile changed: build & push :$CI_COMMIT_REF_SLUG
-    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_PROJECT_NAMESPACE == "tpo"'
-      changes: ["Containerfile"]
-      when: on_success
-      variables: 
-        IMAGE_TAG: "$CI_COMMIT_REF_SLUG"
-        IMAGE_TAG_REASON: "branch-in-main-project-with-change"
-    - when: never
-
-# Used by ALL other jobs: always run; just resolve which tag to pull
-.resolve-image-tag:
-  rules:
-    # Tags, :$CI_COMMIT_TAG
-    - if: '$CI_COMMIT_TAG'
-      when: always
-      variables: { IMAGE_TAG: "$CI_COMMIT_TAG" }
-
-    # main branch, :main
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      when: always
-      variables: { IMAGE_TAG: "main" }
-
-    # Merged-result MR in target, when Containerfile changed: MR tag
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_ROOT_NAMESPACE == "tpo"'
-      changes: ["Containerfile"]
-      when: always
-      variables: { IMAGE_TAG: "mr-$CI_COMMIT_REF_SLUG" }
-
-    # Branch in main project AND Containerfile changed: branch tag
-    - if: '$CI_COMMIT_BRANCH && $CI_PROJECT_ROOT_NAMESPACE == "tpo"'
-      changes: ["Containerfile"]
-      when: always
-      variables: { IMAGE_TAG: "$CI_COMMIT_REF_SLUG" }
-
-    # MR in a fork AND Containerfile changed: branch tag (pushed to fork)
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_PROJECT_NAMESPACE != "tpo"'
-      changes: ["Containerfile"]
-      when: always
-      variables: { IMAGE_TAG: "$CI_COMMIT_REF_SLUG" }
-
-    # Fallback for everything else, :main
-    - when: always
-      variables: { IMAGE_TAG: "main" }
-
 # Build the container only if the commit is to main, or it is a tag.
 # If the commit is to main, then the image tag should be set to `main`.
 # If it is a git tag, then the image tag should be set to the tag name.
 build-container-image:
-  stage: build_image
+  stage: container_image
   image: containers.torproject.org/tpo/tpa/base-images/podman:trixie
-  extends: .build-image-tag
+  needs:
+    - job: resolve-image
+  rules:
+    - when: always
   script: |
     set -euo pipefail
 
-    echo "DBG: CI_PIPELINE_SOURCE=${CI_PIPELINE_SOURCE:-}"
-    echo "DBG: CI_PROJECT_NAMESPACE=${CI_PROJECT_NAMESPACE:-}"
-    echo "DBG: CI_PROJECT_ROOT_NAMESPACE=${CI_PROJECT_ROOT_NAMESPACE:-}"
-    echo "DBG: CI_COMMIT_BRANCH=${CI_COMMIT_BRANCH:-} CI_COMMIT_TAG=${CI_COMMIT_TAG:-}"
-    echo "DBG: CI_COMMIT_REF_SLUG=${CI_COMMIT_REF_SLUG:-}"
-    echo "DBG: IMAGE_TAG=${IMAGE_TAG:-} (reason: ${IMAGE_TAG_REASON:-unset})"
+    echo "DBG: IMAGE_REF=${IMAGE_REF}"
+    echo "DBG: SHOULD_BUILD=${SHOULD_BUILD} SHOULD_PUSH=${SHOULD_PUSH}"
 
-    podman build --pull=always -f Containerfile -t "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}" .
-
-    # Decide push: push for tags, branches, fork MRs, and merged-result MR in target (MR tag)
-    SHOULD_PUSH=false
-    if [[ -n "${CI_COMMIT_TAG:-}" ]]; then
-      SHOULD_PUSH=true
-    elif [[ "${CI_PIPELINE_SOURCE:-}" == "merge_request_event" ]]; then
-      # MRs (both fork and target project merged-result): push
-      SHOULD_PUSH=true
-    elif [[ -n "${CI_COMMIT_BRANCH:-}" ]]; then
-      # Normal branch pipelines: push
-      SHOULD_PUSH=true
+    if [[ "${SHOULD_BUILD}" != "true" ]]; then
+      echo "Skipping build (SHOULD_BUILD=${SHOULD_BUILD})."
+      exit 0
     fi
 
-    if $SHOULD_PUSH; then
+    podman build --pull=always -f Containerfile -t "${IMAGE_REF}" .
+
+    if [[ "${SHOULD_PUSH}" == "true" ]]; then
       podman login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
-      ok=false
-      for i in 1 2 3; do
-        if podman push "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"; then ok=true; break; fi
-        echo "Push failed (attempt $i), retrying..."; sleep $((i*10))
-      done
-      $ok || { echo "Push failed after retries"; exit 1; }
+      podman push "${IMAGE_REF}"
     else
-      echo "Skipping push (merged-result MR in target project)."
+      echo "Skipping push (SHOULD_PUSH=${SHOULD_PUSH})."
     fi
 
 # Rust build steps
 rust-latest:
   stage: build_rust
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+  image: "$IMAGE_REF"
   script:
     - cargo build -p onionmasq --verbose
     - cargo fmt -- --check
@@ -149,8 +75,9 @@ rust-clippy:
   interruptible: true
   allow_failure: true
   stage: build_rust
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+  image: "$IMAGE_REF"
   script:
     - rustup show
     - cargo clippy -p onionmasq -- -D warnings
@@ -162,8 +89,9 @@ rust-clippy:
 rust-android-crosscompile:
   interruptible: true
   stage: build_rust
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+  image: "$IMAGE_REF"
   script:
     - rustup show
     - ./build-ndk.sh
@@ -177,10 +105,10 @@ rust-android-crosscompile:
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  image: "$IMAGE_REF"
   stage: build_android
   needs:
+    - job: resolve-image
     - job: rust-android-crosscompile
       artifacts: true
   script:
@@ -198,10 +126,10 @@ android-build-debug-apk:
 
 android-build-release-aar:
   interruptible: true
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  image: "$IMAGE_REF"
   stage: build_android
   needs:
+    - job: resolve-image
     - job: rust-android-crosscompile
       artifacts: true
   script:
@@ -218,8 +146,9 @@ android-build-release-aar:
 
 rust-latest-test:
   stage: test_rust
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+  image: "$IMAGE_REF"
   script:
     - cargo test -p onionmasq -p onion-tunnel --verbose --all-features
   after_script:
@@ -229,8 +158,9 @@ rust-coverage-aggregated:
   interruptible: true
   allow_failure: true
   stage: test_rust
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+  image: "$IMAGE_REF"
   tags:
     - privileged
   script:
@@ -256,11 +186,12 @@ rust-coverage-aggregated:
 
 # deploy onionmasq
 deploy-onionmasq:
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+    - job: android-build-release-aar
+      artifacts: true
+  image: "$IMAGE_REF"
   stage: deploy
-  dependencies:
-    - android-build-release-aar
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
@@ -271,11 +202,12 @@ deploy-onionmasq:
 
   # deploy onionmasq
 deploy-onionmasq-debug:
-  extends: .resolve-image-tag
-  image: "${CI_REGISTRY_IMAGE}:${IMAGE_TAG}"
+  needs: 
+    - job: resolve-image
+    - job: android-build-release-aar
+      artifacts: true
+  image: "$IMAGE_REF"
   stage: deploy
-  dependencies:
-    - android-build-release-aar
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
