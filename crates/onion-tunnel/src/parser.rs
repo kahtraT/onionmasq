@@ -312,8 +312,9 @@ mod test {
     const TCP_INITIAL_SEQ: i32 = 32434;
     const TCP_INITIAL_ACK: i32 = 64641;
 
-    const IP4_SRC_ADDR: Ipv4Address = Ipv4Address::from_octets([192, 168, 0, 1]);
-    const IP4_DST_ADDR: Ipv4Address = Ipv4Address::from_octets([192, 168, 0, 2]);
+    /* TODO MSRV 1.91: when ip_from is stable, switch to `from_octets` */
+    const IP4_SRC_ADDR: Ipv4Address = Ipv4Address::new(192, 168, 0, 1);
+    const IP4_DST_ADDR: Ipv4Address = Ipv4Address::new(192, 168, 0, 2);
 
     //const IP6_SRC_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
     //const IP6_DST_ADDR: Ipv6Address = Ipv6Address::LOOPBACK;
