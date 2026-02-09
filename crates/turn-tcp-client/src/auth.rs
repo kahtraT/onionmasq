@@ -1,7 +1,7 @@
 //! Additional TURN authentication support
 
 use crate::error::Error;
-use rand::Rng;
+use rand::RngExt;
 use std::time::Duration;
 use stun::{
     attributes::{ATTR_NONCE, ATTR_REALM, ATTR_USERNAME},
