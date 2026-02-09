@@ -101,7 +101,7 @@ rust-android-crosscompile:
     expire_in: 12h
     paths:
       - build/
-    
+
 # Android debug build steps
 android-build-debug-apk:
   interruptible: true

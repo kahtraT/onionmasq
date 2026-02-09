@@ -227,8 +227,14 @@ where
         #[allow(clippy::expect_used)]
         iface
             .routes_mut()
+            .add_default_ipv6_route(Ipv6Address::from([0xfe80, 0, 0, 0, 0, 0, 0, 0x1]))
+            .expect("smoltcp routing table full?");
+        /* TODO MSRV 1.91: use from_segments when ip_from is stable
+        iface
+            .routes_mut()
             .add_default_ipv6_route(Ipv6Address::from_segments([0xfe80, 0, 0, 0, 0, 0, 0, 0x1]))
             .expect("smoltcp routing table full?");
+        */
 
         iface.update_ip_addrs(|ip_addrs| {
             #[allow(clippy::expect_used)]

@@ -82,6 +82,14 @@ To remove it:
     $ ip route del <IPv4>/32 dev onion0
     $ ip route del <IPv6>/128 dev onion0
 
+### Minimum supported Rust Version
+
+Our current Minimum Supported Rust Version (MSRV) is 1.87.
+
+We are following policy set by [upstream Arti](https://gitlab.torproject.org/tpo/core/arti/-/blob/main/README.md).
+We currently are one version ahead of them for historical project reasons
+but aim to synchronize following their next MSRV update.
+
 ### Additional notes for macOS Apple Silicon users
 
 You can't run the `onionmasq` crate on macOS yet. However, you can set up

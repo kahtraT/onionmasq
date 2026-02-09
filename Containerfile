@@ -32,11 +32,13 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get -qy update && apt-get -yq install \
     gcc-multilib openjdk-21-jre-headless python3 python3-pip rustup && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
+ENV ONIONMASQ_MSRV="1.87.0"
+
 RUN /usr/bin/rustup set profile minimal \
- && /usr/bin/rustup toolchain install 1.91 \
- && /usr/bin/rustup default 1.91 \
+ && /usr/bin/rustup toolchain install $ONIONMASQ_MSRV \
+ && /usr/bin/rustup default $ONIONMASQ_MSRV \
  && /usr/bin/rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android \
- && /usr/bin/rustup component add --toolchain 1.91 rustfmt clippy llvm-tools \
+ && /usr/bin/rustup component add --toolchain $ONIONMASQ_MSRV rustfmt clippy llvm-tools \
  && /usr/bin/rustup show
 
 # Get Android ndk
@@ -65,13 +67,13 @@ RUN yes | ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME
     && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" \
     && ${ANDROID_HOME}/cmdline-tools/bin/sdkmanager --sdk_root=${ANDROID_HOME} "build-tools;${ANDROID_BUILD_TOOLS}"
 
-RUN cargo install cargo-ndk --version 3.4.0
+RUN cargo install cargo-ndk --version 3.4.0 --locked
 
 # Install bindgen-cli
-RUN /usr/bin/cargo install bindgen-cli --version 0.71.1
+RUN /usr/bin/cargo install bindgen-cli --version 0.71.1 --locked
 
 # Install grcov
-RUN /usr/bin/cargo install grcov --version 0.10.0
+RUN /usr/bin/cargo install grcov --version 0.10.0 --locked
 
 # Install python dependencies
 RUN /usr/bin/python3 -m pip install --break-system-packages beautifulsoup4
