@@ -27,7 +27,7 @@ use dns_message_parser::question::QType;
 use dns_message_parser::rr::RR;
 use dns_message_parser::RCode;
 use futures::stream::StreamExt;
-use rand::RngCore;
+use rand::Rng;
 use safelog::sensitive;
 use smoltcp::socket::udp;
 use smoltcp::wire::IpEndpoint;

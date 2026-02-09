@@ -53,7 +53,7 @@ use crate::{parser::Parser, socket::TcpSocket};
 pub use arti_client::config as tor_config;
 pub use arti_client::{config::TorClientConfigBuilder, TorClientConfig};
 use futures::FutureExt;
-use rand::RngCore;
+use rand::Rng;
 use smoltcp::iface::{SocketHandle, SocketSet};
 #[cfg(feature = "pcap")]
 use smoltcp::phy::{PcapMode, PcapWriter};
