@@ -4,6 +4,8 @@
 
 FROM containers.torproject.org/tpo/tpa/base-images/golang:trixie
 
+ENV CHUTNEY_COMMIT="89b0e0e2be5ed20ede6f8eeea575cc16c8104541"
+
 ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
     ANDROID_HOME="${PWD}/android-home" \
     ANDROID_COMPILE_SDK="36" \
@@ -77,4 +79,4 @@ RUN /usr/bin/cargo install grcov --version 0.10.0 --locked
 
 # Install python dependencies
 RUN /usr/bin/python3 -m pip install --break-system-packages beautifulsoup4
-RUN /usr/bin/python3 -m pip install --break-system-packages git+https://gitlab.torproject.org/tpo/core/chutney.git
+RUN /usr/bin/python3 -m pip install --break-system-packages "git+https://gitlab.torproject.org/tpo/core/chutney.git@$CHUTNEY_COMMIT"
